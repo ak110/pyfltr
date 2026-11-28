@@ -170,13 +170,17 @@ def _project(root: pathlib.Path, name: str) -> pathlib.Path:
     return project
 
 
-_SLOT_WAIT_SERVER = """import sys
+_SLOT_WAIT_SERVER = """import pathlib
+import sys
 
 import anyio
 
 import pyfltr.cli.main
+import pyfltr.cli.run_storage
 
 _open_process = anyio.open_process
+_interrupt_archive = pyfltr.cli.run_storage.interrupt_archive
+_interrupted = {interrupted!r}
 
 
 async def _open(command, **kwargs):
@@ -184,16 +188,26 @@ async def _open(command, **kwargs):
     return await _open_process([command[0], "-I", {worker!r}, command[-1]], **kwargs)
 
 
+def _interrupt_and_mark(*args, **kwargs):
+    _interrupt_archive(*args, **kwargs)
+    pathlib.Path(_interrupted).touch()
+
+
 anyio.open_process = _open
+if _interrupted is not None:
+    pyfltr.cli.run_storage.interrupt_archive = _interrupt_and_mark
 sys.argv = [sys.argv[0], "mcp"]
 pyfltr.cli.main.main()
 """
 
 
-def _slot_wait_server(root: pathlib.Path, marker: pathlib.Path) -> list[str]:
+def _slot_wait_server(root: pathlib.Path, marker: pathlib.Path, *, interrupted: pathlib.Path | None = None) -> list[str]:
     worker = write_slot_wait_worker(root / "slot_wait_worker.py", marker)
     server = root / "slot_wait_server.py"
-    server.write_text(_SLOT_WAIT_SERVER.format(worker=str(worker)), encoding="utf-8")
+    server.write_text(
+        _SLOT_WAIT_SERVER.format(worker=str(worker), interrupted=str(interrupted) if interrupted is not None else None),
+        encoding="utf-8",
+    )
     return [sys.executable, str(server)]
 
 
@@ -299,22 +313,22 @@ def test_stdio_records_cancelled_run_waiting_for_slot(monkeypatch: pytest.Monkey
     first_cwd = str(first.resolve())
     second_cwd = str(second.resolve())
     store = pyfltr.state.archive.ArchiveStore(cache_root=tmp_path / "cache")
+    waiting = tmp_path / "slot-waiting"
+    interrupted = tmp_path / "archive-interruption-recorded"
 
-    def second_is_waiting() -> bool:
-        for summary in store.list_runs():
-            if summary.cwd == second_cwd:
-                waits = store.read_meta(summary.run_id)[pyfltr.state.archive.SLOT_WAITS_META_KEY]
-                return summary.status == "running" and bool(waits) and waits[0].get("finished_at") is None
-        return False
-
-    with _client(tmp_path, [sys.executable, "-m", "pyfltr", "mcp"]) as client:
+    with _client(tmp_path, _slot_wait_server(tmp_path, waiting, interrupted=interrupted)) as client:
         _run_request(client, 2, first)
         _wait_for((first / "child-started").exists)
         _run_request(client, 3, second)
-        _wait_for(second_is_waiting)
+        # Windowsではmeta.jsonの置換と読取りが競合する。待機通知は区間開始の記録より後に出る。 pyfltr: allow-comment
+        _wait_for(waiting.exists, observed=lambda: _describe_slot_wait(tmp_path, waiting, client))
         run_id = next(summary.run_id for summary in store.list_runs() if summary.cwd == second_cwd)
+        meta = store.read_meta(run_id)
+        waits = meta[pyfltr.state.archive.SLOT_WAITS_META_KEY]
+        assert meta["status"] == "running" and waits and waits[0].get("finished_at") is None
         client.send("notifications/cancelled", {"requestId": 3})
-        _wait_for(lambda: store.read_meta(run_id)["status"] == "interrupted")
+        _wait_for(interrupted.exists, observed=lambda: _describe_slot_wait(tmp_path, waiting, client))
+        assert store.read_meta(run_id)["status"] == "interrupted"
         assert not (second / "started.json").exists()
         assert not (first / "finished").exists()
 
