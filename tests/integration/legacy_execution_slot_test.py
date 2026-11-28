@@ -14,6 +14,7 @@ from tests.integration import concurrent_runs_helper as helper
 _LEGACY_COMMIT = "60855c2a81737bac9fd717781b8b98c01d29f6f2"
 _PRE_PRIORITY_COMMIT = "4b566edcfad9a5e17dd46300501577fbaf37f9b8"
 _WORKER = """import json
+import os
 import pathlib
 import sys
 import time
@@ -29,6 +30,9 @@ import pyfltr.file_lock
 root = pathlib.Path(directory)
 priority = {"priority": True} if role.startswith("priority") else {}
 with slot.hold(lock_dir=root / "locks", on_wait=lambda _: (root / (role + "-waiting")).touch(), **priority):
+    if role.endswith("-gated"):
+        # Windowsの仮想環境ではPopenが返すランチャーのPIDとここで保持するPIDが異なる。
+        (root / (role + "-pid")).write_text(str(os.getpid()), encoding="utf-8")
     (root / (role + "-entered")).touch()
     # oldとholdは標準入力が閉じられるまで枠を保持し続ける。
     if role in ("old", "hold"):
@@ -213,7 +217,9 @@ def test_pre_priority_two_slot_version_shares_capacity_and_progress(
         return (tmp_path / f"{role}-entered").exists()
 
     def observed() -> str:
-        return helper.describe(tmp_path / "mixed.log", *runs.values())
+        launchers = {role: run.process.pid for role, run in runs.items()}
+        markers = sorted(path.name for path in tmp_path.glob("*-entered"))
+        return f"起動側PID: {launchers}\n取得済みの印: {markers}\n" + helper.describe(tmp_path / "mixed.log", *runs.values())
 
     with contextlib.ExitStack() as stack:
         try:
@@ -236,8 +242,9 @@ def test_pre_priority_two_slot_version_shares_capacity_and_progress(
             first, second = (normal, priority) if entered(normal) else (priority, normal)
             for role in (first, second):
                 helper.wait_for(functools.partial(entered, role), expected=f"{role}が進む", observed=observed, timeout=20)
+                expected_pids = {int((tmp_path / f"{owner}-pid").read_text(encoding="utf-8")) for owner in (older, role)}
                 owners = pyfltr.command.execution_slot.read_owners(tmp_path / "locks")
-                assert {owner.pid for owner in owners} == {runs[older].process.pid, runs[role].process.pid}, observed()
+                assert len(owners) == 2 and {owner.pid for owner in owners} == expected_pids, observed()
                 (tmp_path / f"{role}-release").touch()
                 assert runs[role].wait() == 0, observed()
             assert runs[older].process.poll() is None
