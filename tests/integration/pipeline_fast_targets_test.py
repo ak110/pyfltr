@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections.abc
 import pathlib
 import subprocess
 
@@ -51,15 +52,11 @@ def test_fast_with_explicit_pytest_command_uses_fast_targets(tmp_path: pathlib.P
     assert _pytest_file_args(mock_run) == [["tests/repo_invariant_test.py"]]
 
 
-def test_run_commands_fast_with_changed_since_reports_failure(tmp_path: pathlib.Path, mocker) -> None:
+def test_run_commands_fast_with_changed_since_reports_failure(
+    tmp_path: pathlib.Path, mocker, commit_initial_snapshot: collections.abc.Callable[[], None]
+) -> None:
     _write_project(tmp_path, extra=FAST_CONFIG)
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"],
-        cwd=tmp_path,
-        check=True,
-    )
+    commit_initial_snapshot()
     (tmp_path / "README.md").write_text("# changed\n", encoding="utf-8")
 
     def _fake(commandline, *_args, **_kwargs):

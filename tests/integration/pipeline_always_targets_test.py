@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections.abc
 import json
 import pathlib
 import subprocess
@@ -67,15 +68,11 @@ async def test_mcp_run_adds_always_targets_and_reports_failure(tmp_path: pathlib
     assert _pytest_file_args(mock_run) == [["repo_invariant_test.py", "selected_test.py"]]
 
 
-def test_non_python_only_and_changed_since_reach_always_targets(tmp_path: pathlib.Path, mocker) -> None:
+def test_non_python_only_and_changed_since_reach_always_targets(
+    tmp_path: pathlib.Path, mocker, commit_initial_snapshot: collections.abc.Callable[[], None]
+) -> None:
     _write_project(tmp_path, extra=ALWAYS_CONFIG)
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"],
-        cwd=tmp_path,
-        check=True,
-    )
+    commit_initial_snapshot()
     (tmp_path / "README.md").write_text("# changed\n", encoding="utf-8")
     proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
