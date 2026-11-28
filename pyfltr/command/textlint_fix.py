@@ -231,7 +231,7 @@ def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
     if request.ctx.base.fail_fast and step1_proc.returncode != 0 and not step1_proc.timeout_exceeded:
         if request.verbose and request.ctx.on_output is not None:
             request.ctx.on_output(f"commandline: {shlex.join(step2_commandline)}\n")
-        step2_proc = pyfltr.command.process.run_process(dataclasses.replace(request, verbose=False), step2_commandline)
+        step2_proc = pyfltr.command.process.run_recorded_process(dataclasses.replace(request, verbose=False), step2_commandline)
         procs.append(step2_proc)
         steps.append(step_result.classify(step2_proc.returncode, timeout=step2_proc.timeout_exceeded))
 

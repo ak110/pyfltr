@@ -14,9 +14,13 @@ from pyfltr.command.snapshot import changed_files, snapshot_file_digests
 from pyfltr.command.two_step.base import _relative_to_cwd
 
 
+def check_arguments(config: pyfltr.config.model.Config) -> list[str]:
+    return pyfltr.command.invocation.expanduser_args(list(config["ruff-format-check-args"]))
+
+
 def execute_ruff_format_two_step(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.core_.CommandResult:
     check_commandline: list[str] = list(request.params.commandline_prefix)
-    check_commandline.extend(pyfltr.command.invocation.expanduser_args(list(request.ctx.config["ruff-format-check-args"])))
+    check_commandline.extend(check_arguments(request.ctx.config))
     if request.cwd is not None and request.ctx.base.start_cwd is not None:
         check_commandline.extend(
             _relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd) for t in request.params.targets
@@ -31,7 +35,7 @@ def _run_ruff_two_step(request: pyfltr.command.core_.ExecutionRequest, *, check_
     digests_before = snapshot_file_digests(request.params.targets, base_cwd=request.ctx.base.start_cwd)
 
     run_step = functools.partial(pyfltr.command.process.run_process, request)
-    step1_proc = run_step(check_commandline)
+    step1_proc = pyfltr.command.process.run_recorded_process(request, check_commandline, success_codes=(0, 1))
     digests_after_step1 = snapshot_file_digests(request.params.targets, base_cwd=request.ctx.base.start_cwd)
     step1_changed = digests_after_step1 != digests_before
 

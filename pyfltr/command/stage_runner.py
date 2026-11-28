@@ -4,6 +4,7 @@ import dataclasses
 import datetime as dt
 import threading
 import time
+import typing
 
 import pyfltr.command.core_
 import pyfltr.command.execution_slot
@@ -20,6 +21,7 @@ def make_skipped_result(
     config: pyfltr.config.model.Config,
     *,
     reason: str | None = None,
+    interrupted: bool = False,
 ) -> pyfltr.command.core_.CommandResult:
     command_info = config.commands[command]
     output = (
@@ -35,6 +37,10 @@ def make_skipped_result(
         files=0,
         output=output,
         elapsed=0.0,
+        execution_interrupted=interrupted,
+        execution_units=[]
+        if command_info.type == "linter" or command_info.execution_kind in {"precommit", "ruff-format"}
+        else None,
     )
 
 
@@ -68,6 +74,10 @@ class StageCallbacks:
     通知を出した待機が終わった時点で再開を渡す。
     `pyfltr.warnings_.emit_warning`は要約へ蓄積されるため、待機中の逐次表示には使わない。
     """
+
+
+if typing.TYPE_CHECKING:
+    import pyfltr.command.execution_details
 
 
 _SLOT_PROGRESS_DELAY = 10.0
@@ -200,10 +210,11 @@ def run_stages(
             hooks.on_slot_wait(wait)
 
     def archive(result: pyfltr.command.core_.CommandResult) -> None:
-        if hooks.archive is not None and not result.cached:
+        if hooks.archive is not None and (not result.cached or result.execution_units is not None):
             hooks.archive(result)
 
     fix_failures: dict[str, pyfltr.command.core_.CommandResult] = {}
+    completed_fix_checks: dict[str, list[pyfltr.command.execution_details.ExecutionUnit]] = {}
 
     def record(result: pyfltr.command.core_.CommandResult, stage: str) -> None:
         if hooks.replace_result is not None:
@@ -211,6 +222,8 @@ def run_stages(
         fix_failure = fix_failures.pop(result.command, None)
         if fix_failure is not None:
             result = merge_fix_failure(fix_failure, result)
+        if earlier := completed_fix_checks.pop(result.command, None):
+            result.execution_units = [*earlier, *(result.execution_units or [])]
         collected.append(result)
         archive(result)
         if hooks.on_result is not None:
@@ -218,9 +231,10 @@ def run_stages(
 
     def skip(remaining: list[str], *, reason: str | None = None) -> None:
         pyfltr.command.process.terminate_active_processes()
-        reason = "Ctrl+C により中断しました。" if hooks.is_interrupted() else reason
+        interrupted = hooks.is_interrupted()
+        reason = "Ctrl+C により中断しました。" if interrupted else reason
         for command in remaining:
-            record(make_skipped_result(command, config, reason=reason), "skipped")
+            record(make_skipped_result(command, config, reason=reason, interrupted=interrupted), "skipped")
             if hooks.on_skipped is not None:
                 hooks.on_skipped(command)
 
@@ -234,6 +248,8 @@ def run_stages(
             if result.failed:
                 fix_failures[command] = result
             else:
+                if result.execution_units:
+                    completed_fix_checks[command] = result.execution_units
                 archive(result)
             if hooks.is_interrupted():
                 if hooks.on_interrupted is not None:
@@ -400,6 +416,8 @@ def merge_fix_failure(
 ) -> pyfltr.command.core_.CommandResult:
     fix_part = dataclasses.replace(fix_result, errors=[]) if result.errors else fix_result
     merged = pyfltr.command.core_.CommandResult.merge([result, fix_part])
+    if fix_result.execution_units:
+        merged.execution_units = [*fix_result.execution_units, *(result.execution_units or [])]
     return dataclasses.replace(
         merged,
         output="\n".join(output for output in (fix_result.output, result.output) if output),

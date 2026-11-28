@@ -721,3 +721,29 @@ def test_pytest_impact_preserves_explicit_scope(
     request = process.call_args.args[0]
     assert request.env["TESTSCOPE"] == ("off" if enabled else "existing")
     assert "--testscope-record" not in request.params.commandline
+
+
+@pytest.mark.parametrize("launched", [False, True])
+def test_interrupted_linter_preserves_observed_delivery(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launched: bool
+) -> None:
+    def interrupt(request: pyfltr.command.core_.ExecutionRequest) -> typing.NoReturn:
+        if launched:
+            assert request.ctx.on_subprocess_start is not None
+            request.ctx.on_subprocess_start()
+        raise pyfltr.command.process.InterruptedExecution
+
+    config = pyfltr.config.config.create_default_config()
+    config.values["ruff-check-path"] = "stub"
+    ctx = _testconf.make_execution_context(config, [pathlib.Path("target.py")], start_cwd=tmp_path)
+    monkeypatch.setattr(pyfltr.command.process, "run_process", interrupt)
+
+    result = pyfltr.command.dispatcher.execute_command("ruff-check", _testconf.make_args(), ctx)
+
+    assert result.execution_interrupted
+    assert result.execution_units is not None
+    (unit,) = result.execution_units
+    assert unit.outcome == "interrupted"
+    assert unit.selected_files == ["target.py"]
+    assert unit.file_arguments == (["target.py"] if launched else [])
+    assert not unit.to_dict()["file_scope_confirmed"]

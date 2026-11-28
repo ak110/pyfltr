@@ -6,6 +6,7 @@ __lazy_modules__ = ["psutil"]
 
 import atexit
 import contextlib
+import dataclasses
 import os
 import pathlib
 import shlex
@@ -21,6 +22,9 @@ import psutil
 import pyfltr.command.core_
 import pyfltr.config.model
 from pyfltr.command.env import get_env_path
+
+if typing.TYPE_CHECKING:
+    import pyfltr.command.execution_details
 
 logger = __import__("logging").getLogger(__name__)
 
@@ -354,3 +358,53 @@ def run_process(
         cwd=request.cwd,
         **request.retry_options,
     )
+
+
+def run_recorded_process(
+    request: pyfltr.command.core_.ExecutionRequest,
+    commandline: list[str] | None = None,
+    *,
+    success_codes: tuple[int, ...] = (0,),
+) -> CompletedProcessWithTimeoutInfo:
+    def execute(observed: pyfltr.command.core_.ExecutionRequest) -> CompletedProcessWithTimeoutInfo:
+        return run_process(observed) if commandline is None else run_process(observed, commandline)
+
+    return record_execution(request, execute, success_codes=success_codes)
+
+
+def record_execution(
+    request: pyfltr.command.core_.ExecutionRequest,
+    execute: typing.Callable[[pyfltr.command.core_.ExecutionRequest], CompletedProcessWithTimeoutInfo],
+    *,
+    success_codes: tuple[int, ...] = (0,),
+) -> CompletedProcessWithTimeoutInfo:
+    unit = request.params.planned_unit
+    if unit is None:
+        return execute(request)
+    launched = False
+
+    def on_start() -> None:
+        nonlocal launched
+        launched = True
+        if request.ctx.on_subprocess_start is not None:
+            request.ctx.on_subprocess_start()
+
+    try:
+        observed = dataclasses.replace(request, ctx=dataclasses.replace(request.ctx, on_subprocess_start=on_start))
+        process = execute(observed)
+    except InterruptedExecution:
+        request.execution_units.append(unit.finished("interrupted", launched=launched))
+        raise
+    outcome: pyfltr.command.execution_details.Outcome
+    if process.timeout_exceeded:
+        outcome = "timed_out"
+    elif not launched:
+        outcome = "not_started"
+    elif process.returncode in success_codes:
+        outcome = "executed"
+    elif process.returncode < 0:
+        outcome = "interrupted"
+    else:
+        outcome = "failed"
+    request.execution_units.append(unit.finished(outcome, launched=launched, retry_count=process.retry_count))
+    return process

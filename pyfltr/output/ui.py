@@ -361,13 +361,15 @@ class UIApp(App):
     def _execute_command(self, command: str, *, fix_stage: bool = False) -> pyfltr.command.core_.CommandResult:
         if self._is_interrupted():
             self._record_interrupted(command)
-            return pyfltr.command.stage_runner.make_skipped_result(command, self.config, reason="Ctrl+C により中断しました。")
+            return pyfltr.command.stage_runner.make_skipped_result(
+                command, self.config, reason="Ctrl+C により中断しました。", interrupted=True
+            )
 
         with pyfltr.command.executor.serial_group_lock(self.config.commands[command].serial_group):
             if self._is_interrupted():
                 self._record_interrupted(command)
                 return pyfltr.command.stage_runner.make_skipped_result(
-                    command, self.config, reason="Ctrl+C により中断しました。"
+                    command, self.config, reason="Ctrl+C により中断しました。", interrupted=True
                 )
 
             self._start_times[command] = time.perf_counter()
@@ -408,7 +410,7 @@ class UIApp(App):
             except pyfltr.command.process.InterruptedExecution:
                 self._record_interrupted(command)
                 result = pyfltr.command.stage_runner.make_skipped_result(
-                    command, self.config, reason="Ctrl+C により中断しました。"
+                    command, self.config, reason="Ctrl+C により中断しました。", interrupted=True
                 )
 
         with self.lock:
@@ -538,9 +540,12 @@ class UIApp(App):
         if stage in {"formatter", "parallel"} and (result.command in phase.results.snapshot or result.skipped):
             self._record_interrupted(result.command)
             self._safe_call_from_thread(self._update_summary, result.command, "skipped", 0, 0.0)
-            return pyfltr.command.stage_runner.make_skipped_result(
+            skipped = pyfltr.command.stage_runner.make_skipped_result(
                 result.command,
                 self.config,
                 reason="Ctrl+C により中断しました。",
+                interrupted=True,
             )
+            skipped.execution_units = result.execution_units if result.execution_units is not None else skipped.execution_units
+            return skipped
         return result

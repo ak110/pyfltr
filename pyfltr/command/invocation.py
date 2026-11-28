@@ -21,7 +21,7 @@ def _strip_format_option(args: list[str]) -> list[str]:
     return result
 
 
-def _build_auto_args(command: str, config: pyfltr.config.model.Config, user_args: list[str]) -> list[str]:
+def build_auto_args(command: str, config: pyfltr.config.model.Config, user_args: list[str]) -> list[str]:
     auto_entries = AUTO_ARGS.get(command, [])
     value_entries = AUTO_VALUE_ARGS.get(command, [])
     if not auto_entries and not value_entries:
@@ -99,7 +99,7 @@ def build_invocation_argv(
         raw = pyfltr.config.model.command_setting(config.values, command, "fix-args", None)
         fix_args_value = expanduser_args(list(raw)) if raw is not None else None
 
-    auto_args = _build_auto_args(command, config, user_args + extra)
+    auto_args = build_auto_args(command, config, user_args + extra)
     commandline: list[str] = [*commandline_prefix, *auto_args, *user_args]
     if fix_args_value is not None:
         commandline.extend(fix_args_value)

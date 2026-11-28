@@ -22,6 +22,7 @@ def is_failed_status(status: str | None) -> bool:
 
 if typing.TYPE_CHECKING:
     import pyfltr.command.cache_policy
+    import pyfltr.command.execution_details
     import pyfltr.command.only_failed
     import pyfltr.command.process
     import pyfltr.command.subprojects
@@ -332,6 +333,9 @@ class CommandResult:
     区間幅の1秒は更新時刻を秒単位で保持するファイルシステムを前提とし、2秒単位のFATなどは対象外とする。
     """
 
+    execution_units: "list[pyfltr.command.execution_details.ExecutionUnit] | None" = None
+    execution_interrupted: bool = False
+
     @classmethod
     def from_run(
         cls,
@@ -553,6 +557,12 @@ class CommandResult:
             severity=worst.severity,
             retry_count=total_retry_count,
             slow_tests=pyfltr.command.slow_tests.take_slowest(merged_slow_tests),
+            execution_units=(
+                [unit for result in results for unit in (result.execution_units or [])]
+                if any(result.execution_units is not None for result in results)
+                else None
+            ),
+            execution_interrupted=any(result.execution_interrupted for result in results),
         )
 
     def get_status_text(self) -> str:
@@ -612,6 +622,7 @@ class ExecutionParams:
     `ensure_mise_available` 通過後の値を採用し、mise不在時のdirectフォールバック分岐も反映する。
     `_with_targets` 経由で `CommandResult.runner_fallback` へ転記する。
     """
+    planned_unit: "pyfltr.command.execution_details.ExecutionUnit | None" = None
     file_path_remap: dict[str, str] | None = None
     """一時ファイルパスから元ファイルパスへ戻すための辞書。"""
     injected_config_path: pathlib.Path | None = None
@@ -632,6 +643,8 @@ class ExecutionRequest:
     verbose: bool = False
     cwd: pathlib.Path | None = None
     nodeid_base_cwd: pathlib.Path | None = None
+
+    execution_units: "list[pyfltr.command.execution_details.ExecutionUnit]" = dataclasses.field(default_factory=list)
 
     @property
     def timeout(self) -> float | None:

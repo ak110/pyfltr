@@ -32,6 +32,7 @@ import pyfltr.command.targets
 import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.config.selection
+import pyfltr.output.auxiliary
 import pyfltr.output.formatters
 import pyfltr.output.heartbeat
 import pyfltr.output.logging_
@@ -470,7 +471,8 @@ def _execute_pipeline_commands(
     if archive_hook is not None:
 
         def _composed_archive_hook(result: pyfltr.command.core_.CommandResult) -> None:
-            attach_retry_command(result)
+            if not result.cached:
+                attach_retry_command(result)
             archive_hook(result)
 
         composed_hook = _composed_archive_hook
@@ -653,6 +655,43 @@ def _resolve_output_format(
     )
 
 
+def _show_static_plan(
+    args: pyfltr.run_options.RunOptions,
+    config: pyfltr.config.model.Config,
+    commands: list[str],
+    cwd: pathlib.Path,
+) -> int:
+    prepared = pyfltr.cli.pipeline_targets.prepare_execution_targets(args, commands, config, cwd)
+    tools: dict[str, list[dict[str, typing.Any]]] = {}
+    if isinstance(prepared, pyfltr.cli.pipeline_targets.TargetPreparationExit):
+        if prepared.reason != "only-failed":
+            return 1
+    else:
+        base = _prepare_execution_context(
+            config,
+            dataclasses.replace(prepared, commands=[command for command in prepared.commands if command != "pytest"]),
+            cwd,
+            None,
+            None,
+            fail_fast=args.fail_fast,
+            exclude_always_targets=args.no_always_targets,
+        )
+        for command in prepared.commands:
+            ctx = pyfltr.command.core_.ExecutionContext(
+                base=base, only_failed_targets=pyfltr.command.targets.pick_targets(prepared.only_failed_targets, command)
+            )
+            units = pyfltr.command.dispatcher.plan_static_checks(command, args, ctx)
+            if units:
+                tools[command] = [unit.to_dict() for unit in units]
+
+    pyfltr.output.auxiliary.print_json(
+        {"kind": "static_check_plan", "cwd": cwd.as_posix(), "tools": tools},
+        output_file=args.output_file,
+        compact=args.output_format == "jsonl",
+    )
+    return 0
+
+
 def run_impl(
     parser: argparse.ArgumentParser,
     args: argparse.Namespace,
@@ -679,7 +718,7 @@ def run_impl(
         return 0
 
     subcommand = getattr(args, "subcommand", None)
-    if subcommand in {"ci", "fast"}:
+    if subcommand in {"ci", "fast"} and not args.plan:
         cwd = args.work_dir if args.work_dir is not None else pathlib.Path(original_cwd)
         try:
             sync_diagnostics = pyfltr.verification_sync.check(cwd, staged=subcommand == "fast")
@@ -691,8 +730,13 @@ def run_impl(
                 logger.error(f"verification-sync: {diagnostic}")
             return 1
 
-    resolution = _resolve_output_format(parser, args)
-    output_format, format_source = resolution.format, resolution.source
+    if args.plan:
+        if args.output_format not in (None, "jsonl"):
+            parser.error("--plan の出力形式はJSONです。1行で取得する場合は --output-format=jsonl を指定してください。")
+        output_format, format_source = args.output_format, None
+    else:
+        resolution = _resolve_output_format(parser, args)
+        output_format, format_source = resolution.format, resolution.source
     output_file: pathlib.Path | None = args.output_file
 
     try:
@@ -729,11 +773,19 @@ def run_impl(
     except ValueError as e:
         parser.error(str(e))
 
+    start_cwd = options.work_dir if options.work_dir is not None else pathlib.Path(original_cwd)
+    if args.plan:
+        try:
+            return _show_static_plan(options, config, commands, start_cwd)
+        except (ValueError, OSError) as error:
+            logger.error("静的検査の予定を取得できません: %s。対象パスと設定を確認してください。", error)
+            return 1
+
     outcome = run_pipeline(
         options,
         commands,
         config,
-        start_cwd=options.work_dir if options.work_dir is not None else pathlib.Path(original_cwd),
+        start_cwd=start_cwd,
         original_sys_args=options.retry_arguments(),
     )
     return outcome.exit_code

@@ -177,6 +177,36 @@ class ArchiveStore:
             meta["launch_boundary_at"] = result.launch_boundary_at
         (tool_dir / _TOOL_META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    def write_execution_details(self, run_id: str, result: pyfltr.command.core_.CommandResult) -> None:
+        if result.execution_units is None:
+            return
+        path = self._execution_details_path(run_id, result.command)
+        path.parent.mkdir(exist_ok=True)
+        status = "recorded" if result.execution_units else "not_started"
+        if result.execution_interrupted:
+            status = "interrupted"
+        _write_json_replacing(
+            path,
+            {"command": result.command, "status": status, "units": [unit.to_dict() for unit in result.execution_units]},
+        )
+
+    def read_execution_details(self, run_id: str, tool: str) -> dict[str, typing.Any]:
+        path = self._execution_details_path(run_id, tool)
+        try:
+            detail = json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError, UnicodeError):
+            detail = None
+        if isinstance(detail, dict) and detail.get("command") == tool and isinstance(detail.get("units"), list):
+            return detail
+        return {"command": tool, "status": "unavailable", "units": None}
+
+    def _execution_details_path(self, run_id: str, tool: str) -> pathlib.Path:
+        # pyfltr: allow-comment — 大文字小文字を区別しないFSでも別のカスタムコマンドを同名にしない。
+        name = "".join(
+            chr(byte) if byte in b"abcdefghijklmnopqrstuvwxyz0123456789-_" else f"%{byte:02x}" for byte in tool.encode("utf-8")
+        )
+        return self._runs_dir / run_id / "execution-details" / f"tool-{name}.json"
+
     def record_slot_wait(self, run_id: str, wait: dict[str, typing.Any]) -> None:
 
         def update(meta: dict[str, typing.Any]) -> bool:

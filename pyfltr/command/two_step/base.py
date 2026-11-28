@@ -35,28 +35,34 @@ def _relative_to_cwd(target: pathlib.Path, *, cwd: pathlib.Path, start_cwd: path
     return pyfltr.paths.normalize_separators(rel)
 
 
+def resolve_step_args(
+    command: str,
+    config: pyfltr.config.model.Config,
+    additional_args: list[str],
+    *,
+    step: typing.Literal["check", "write"],
+) -> list[str]:
+    step_args = pyfltr.config.model.required_command_setting(config.values, command, f"{step}-args")
+    return [
+        *pyfltr.command.invocation.resolve_user_args(command, config),
+        *pyfltr.command.invocation.expanduser_args(list(step_args)),
+        *additional_args,
+    ]
+
+
 def _prepare_check_write_execution(
     request: pyfltr.command.core_.ExecutionRequest,
 ) -> tuple[list[str], list[str], typing.Callable[[list[str]], pyfltr.command.process.CompletedProcessWithTimeoutInfo]]:
-    common_args = pyfltr.command.invocation.resolve_user_args(request.command, request.ctx.config)
     if request.cwd is not None:
         external_targets = [
             _relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd) for t in request.params.targets
         ]
     else:
         external_targets = [str(t) for t in request.params.targets]
-    check_commandline, write_commandline = _build_commandlines(
-        request.params.commandline_prefix,
-        common_args,
-        pyfltr.command.invocation.expanduser_args(
-            list(pyfltr.config.model.required_command_setting(request.ctx.config.values, request.command, "check-args"))
-        ),
-        pyfltr.command.invocation.expanduser_args(
-            list(pyfltr.config.model.required_command_setting(request.ctx.config.values, request.command, "write-args"))
-        ),
-        request.params.additional_args,
-        external_targets,
-    )
+    step_args = functools.partial(resolve_step_args, request.command, request.ctx.config, request.params.additional_args)
+    prefix = request.params.commandline_prefix
+    check_commandline = [*prefix, *step_args(step="check"), *external_targets]
+    write_commandline = [*prefix, *step_args(step="write"), *external_targets]
     return check_commandline, write_commandline, functools.partial(pyfltr.command.process.run_process, request)
 
 
@@ -68,7 +74,7 @@ def _run_check_then_write(
     run_step: typing.Callable[[list[str]], "pyfltr.command.process.CompletedProcessWithTimeoutInfo"],
 ) -> CommandResult:
     digests_before = snapshot_file_digests(request.params.targets, base_cwd=request.ctx.base.start_cwd)
-    check_proc = run_step(check_commandline)
+    check_proc = pyfltr.command.process.run_recorded_process(request, check_commandline)
     check_rc = check_proc.returncode
     checked = step_result.classify(check_rc, timeout=check_proc.timeout_exceeded, change_codes=range(1, max(2, check_rc + 1)))
 
@@ -175,28 +181,3 @@ def _run_fix_mode(
     if not formatter_failed and changed:
         result.fixed_files = changed_files(digests_before, digests_after)
     return result
-
-
-def _build_commandlines(
-    commandline_prefix: list[str],
-    common_args: list[str],
-    check_args: list[str],
-    write_args: list[str],
-    additional_args: list[str],
-    target_strs: list[str],
-) -> tuple[list[str], list[str]]:
-    check_commandline: list[str] = [
-        *commandline_prefix,
-        *common_args,
-        *check_args,
-        *additional_args,
-        *target_strs,
-    ]
-    write_commandline: list[str] = [
-        *commandline_prefix,
-        *common_args,
-        *write_args,
-        *additional_args,
-        *target_strs,
-    ]
-    return check_commandline, write_commandline

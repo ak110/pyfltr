@@ -63,7 +63,7 @@ def execute_pre_commit(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
             request.ctx.on_output(f"SKIP={pre_commit_env.get('SKIP', '')}\n")
 
     def _run_stage() -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
-        return pyfltr.command.process.run_process(
+        return pyfltr.command.process.run_recorded_process(
             dataclasses.replace(request, verbose=False, env=pre_commit_env), request.params.commandline
         )
 

@@ -54,6 +54,7 @@ plugins:
         - `pyfltr verification-sync --update <skill>`: 形式検証の記録を更新
         - `pyfltr generate-shell-completion <shell>`: シェル補完スクリプト生成
         - `pyfltr list-runs` / `pyfltr show-run <run_id>`: 実行履歴参照
+        - `pyfltr run --plan` / `pyfltr show-run <run_id> --execution-details`: 静的検査の予定と保存実績の取得
         - `pyfltr command-info <tool>`: ツール起動方式確認（`--check`オプションあり）
         - `pyfltr grep <pattern> [paths...]`: ファイル横断の正規表現検索（pyfltr exclude/.gitignore尊重）
         - `pyfltr replace <pattern> <replacement> [paths...]`: 横断置換（既定で書き込み・`--undo`で取消）

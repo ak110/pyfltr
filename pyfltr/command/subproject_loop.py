@@ -31,20 +31,13 @@ def _run_one(
     command: str,
     args: pyfltr.run_options.RunOptions,
     ctx: ExecutionContext,
-    sub: typing.Any,
-    sub_config: typing.Any,
+    relative: str,
     *,
     dispatch_fn: typing.Callable[[str, pyfltr.run_options.RunOptions, ExecutionContext], CommandResult],
 ) -> CommandResult:
-    sub_base = dataclasses.replace(
-        ctx.base,
-        config=sub_config,
-        pytest_impact_root_config=ctx.config if command == "pytest" else None,
-    )
-    sub_ctx = dataclasses.replace(ctx, base=sub_base, subproject_cwd=sub.cwd)
-    sub_result = dispatch_fn(command, args, sub_ctx)
+    sub_result = dispatch_fn(command, args, ctx)
     if sub_result.output:
-        sub_result.output = f"# subproject: {sub.relative}\n{sub_result.output}"
+        sub_result.output = f"# subproject: {relative}\n{sub_result.output}"
     return sub_result
 
 
@@ -74,27 +67,15 @@ def run_subproject_loop(
     disabled_skip_fn: typing.Callable[[str, ExecutionContext], CommandResult],
 ) -> CommandResult:
     with pyfltr.warnings_.suppress_duplicates():
-        base = ctx.base
-        start_enabled = base.config.values.get(command) is True
+        projects, external, empty = split_contexts(command, args, ctx)
         subproject_results: list[CommandResult] = []
-        skipped_by_config = False
-        targets: list[tuple[typing.Any, typing.Any]] = []
-        for sub in _subprojects_with_start_cwd(base.subprojects, base.start_cwd, base.subproject_files):
-            sub_files = base.subproject_files.get(sub.cwd, [])
-            if not sub_files:
-                continue
-            sub_config = base.subproject_configs.get(sub.cwd, base.config)
-            if sub_config.values.get(command) is not True:
-                skipped_by_config = True
-                continue
-            targets.append((sub, sub_config))
-
-        if targets:
-            workers = min(len(targets), resolve_subproject_workers(command, ctx, [sub.cwd for sub, _ in targets]))
-            ordered = sorted(targets, key=lambda item: item[0].relative)
+        if projects:
+            workers = min(
+                len(projects), resolve_subproject_workers(command, ctx, [sub_ctx.subproject_cwd for _, sub_ctx in projects])
+            )
             if workers <= 1:
                 subproject_results.extend(
-                    [_run_one(command, args, ctx, sub, sub_config, dispatch_fn=dispatch_fn) for sub, sub_config in ordered]
+                    _run_one(command, args, sub_ctx, relative, dispatch_fn=dispatch_fn) for relative, sub_ctx in projects
                 )
             else:
                 with concurrent.futures.ThreadPoolExecutor(
@@ -103,39 +84,63 @@ def run_subproject_loop(
                     initargs=(pyfltr.warnings_.current_suppression_state(),),
                 ) as executor:
                     futures = [
-                        executor.submit(_run_one, command, args, ctx, sub, sub_config, dispatch_fn=dispatch_fn)
-                        for sub, sub_config in ordered
+                        executor.submit(_run_one, command, args, sub_ctx, relative, dispatch_fn=dispatch_fn)
+                        for relative, sub_ctx in projects
                     ]
-                    subproject_results.extend([future.result() for future in futures])
+                    subproject_results.extend(future.result() for future in futures)
 
-        info = ctx.config.commands.get(command)
-        external_files = base.external_files
-        if external_files and info is not None and start_enabled:
-            relevant_external = pyfltr.command.targets.filter_by_globs(external_files, info.target_globs())
-            if relevant_external:
-                if info.allows_external_paths or args.allow_external_paths:
-                    ext_base = dataclasses.replace(
-                        base, all_files=relevant_external, subprojects=[], subproject_files={}, external_files=[]
-                    )
-                    ext_ctx = dataclasses.replace(ctx, base=ext_base, subproject_cwd=None)
-                    ext_result = dispatch_fn(command, args, ext_ctx)
-                    if ext_result.output:
-                        ext_result.output = f"# external paths\n{ext_result.output}"
-                    subproject_results.append(ext_result)
-                else:
-                    for t in relevant_external:
-                        normalized_target = pyfltr.paths.normalize_separators(t)
-                        pyfltr.command.targets.emit_external_path_warning(command, normalized_target)
+        if external is not None:
+            ext_result = dispatch_fn(command, args, external)
+            if ext_result.output:
+                ext_result.output = f"# external paths\n{ext_result.output}"
+            subproject_results.append(ext_result)
 
         if subproject_results:
             if len(subproject_results) == 1:
                 return subproject_results[0]
             return CommandResult.merge(subproject_results)
 
-        if skipped_by_config or not start_enabled:
+        if empty is None:
             return disabled_skip_fn(command, ctx)
+        return dispatch_fn(command, args, empty)
+
+
+def split_contexts(
+    command: str, args: pyfltr.run_options.RunOptions, ctx: ExecutionContext
+) -> tuple[list[tuple[str, ExecutionContext]], ExecutionContext | None, ExecutionContext | None]:
+    base = ctx.base
+    start_enabled = base.config.values.get(command) is True
+    skipped_by_config = False
+    projects: list[tuple[str, ExecutionContext]] = []
+    for sub in _subprojects_with_start_cwd(base.subprojects, base.start_cwd, base.subproject_files):
+        if not base.subproject_files.get(sub.cwd):
+            continue
+        sub_config = base.subproject_configs.get(sub.cwd, base.config)
+        if sub_config.values.get(command) is not True:
+            skipped_by_config = True
+            continue
+        sub_base = dataclasses.replace(
+            base, config=sub_config, pytest_impact_root_config=ctx.config if command == "pytest" else None
+        )
+        projects.append((sub.relative, dataclasses.replace(ctx, base=sub_base, subproject_cwd=sub.cwd)))
+    projects.sort(key=lambda item: item[0])
+
+    external: ExecutionContext | None = None
+    info = ctx.config.commands[command]
+    if base.external_files and start_enabled:
+        relevant = pyfltr.command.targets.filter_by_globs(base.external_files, info.target_globs())
+        if relevant and (info.allows_external_paths or args.allow_external_paths):
+            ext_base = dataclasses.replace(base, all_files=relevant, subprojects=[], subproject_files={}, external_files=[])
+            external = dataclasses.replace(ctx, base=ext_base, subproject_cwd=None)
+        else:
+            for target in relevant:
+                pyfltr.command.targets.emit_external_path_warning(command, pyfltr.paths.normalize_separators(target))
+
+    empty: ExecutionContext | None = None
+    if not projects and external is None and not skipped_by_config and start_enabled:
         empty_base = dataclasses.replace(base, all_files=[], subprojects=[], subproject_files={}, external_files=[])
-        return dispatch_fn(command, args, dataclasses.replace(ctx, base=empty_base))
+        empty = dataclasses.replace(ctx, base=empty_base)
+    return projects, external, empty
 
 
 def _subprojects_with_start_cwd(

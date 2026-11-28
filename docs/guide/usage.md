@@ -196,7 +196,7 @@ CLIとMCPの実行履歴は、次の状態を表示する。
 ### サブコマンド: show-run {#show-run}
 
 ```shell
-pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format text|json|jsonl]
+pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-details] [--output-format text|json|jsonl]
 ```
 
 指定runの詳細を表示する。
@@ -219,14 +219,56 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format
 - `--commands NAME[,NAME...]`: 指定ツールの`tool.json`と`diagnostics.jsonl`全件を表示。
   カンマ区切りで複数指定可（入力順で並ぶ）
 - `--commands NAME --output`: 指定ツールの生出力（`output.log`）全文を表示（単一指定のみ）
+- `--execution-details`: [静的チェックの実績](#static-check-details)を表示する。
+  対象ツールは`--commands`で限定できる。
+  JSONまたはJSONLを使用し、`--output`とは併用しない
 - `--output-format`: `text`は行形式`key: value`、`json`は単発dictとして表示する。
-  `jsonl`は`kind`ごとの1行1レコードとして表示し、`kind`は`meta`・`timing`・`command`・`diagnostic`・`output`の
+  `jsonl`は`kind`ごとの1行1レコードとして表示し、`kind`は`meta`・`timing`・`command`・`diagnostic`・`output`・`static_check_execution`の
   いずれかとなる
 
-存在しない`run_id`・`--commands`指定時は終了コード1で標準エラーにメッセージを出力する。
+存在しないrunの指定と、通常の診断・生出力で存在しないツールを指定した場合は終了コード1となる。
 
-同じツールが`fix`ステージと通常ステージの両方で実行された場合、アーカイブの保存キーはツール名固定のため
-通常ステージ側の結果で上書きされる（`show-run`で参照できるのは各ツールの最終保存結果のみ）。
+同じツールが`fix`ステージと通常ステージの両方で実行された場合、通常診断ではツール名を保存キーとし、
+通常ステージ側の結果で上書きする。
+
+### 静的チェックの予定と実績 {#static-check-details}
+
+実行前に、普段のコマンドに `--plan` を足すと、型チェックやlintに割り当てるファイルと設定をJSONで取得できる。
+
+```shell
+pyfltr run --plan --commands=ruff-check,mypy src/
+pyfltr run --commands=ruff-check,mypy src/ --output-format=jsonl
+pyfltr show-run <run_id> --execution-details --output-format=json
+```
+
+同じ実行モード・パス・ツール・設定上書きで得た結果を比べる。
+予定は取得時点のファイル選択を表す。
+ツールの起動、導入、実行履歴への保存は行わない。
+自動修正によるファイルの変化や、後続ツールを実行する前の中断は予測しない。
+テスト、整形だけの段、書式差分だけの確認は含めない。
+`ruff-format`に付随する`check`と、`taplo check`によるTOMLの検証は対象となる。
+予定はJSONを標準出力へ送る。
+1行で取得するには `--output-format=jsonl`、
+ファイルに保存するには `--output-file` を指定する。
+
+実績は保存時のファイルと設定を返す。
+単一ツールでも、サブプロジェクトや実行段ごとに別の単位で得られる。
+フック統合の再実行や失敗後の追加lintも、実績では別の単位として扱う。
+ファイルのパスは実行起点を基準とし、起点外では絶対パスとなる。
+一時ファイルに差し替えて渡した場合も元のファイルを示す。
+`selected_files`はpyfltrが選んだファイル、`file_arguments`は位置引数に追加したファイルである。
+`pass-filenames = false`では、pyfltrが選んだファイルがあっても後者は空になる。
+`file_scope_confirmed`は起動した静的チェックへ位置引数として対象を渡し、チェックが正常に終わったことを表す。
+ツール内でファイルを除外したかどうかは分からない。
+`prek`と`pre-commit`では個別フックの到達を確認できないため、偽となる。
+
+`cached`・`not_started`・`interrupted`などの結果は、新たに完了したチェックではない。
+ツールの実績が `units: null` なら旧run・中断などによる記録なし、空配列なら記録あり・実行単位なしを示す。
+`no_targets`は対象ファイルを選んだ結果が空であることを示す。
+設定に一致しない開示値があれば相違を判別できる。
+`settings.redacted`が空でなければ、開示部分が一致しても設定全体の一致は確認できない。
+任意の引数や実行ファイル指定は伏せ、環境変数や外部ツールが読む設定ファイルの内容は保存しない。
+既存の実行履歴が削除されると実績も参照できなくなる。
 
 ### サブコマンド: grep {#grep}
 

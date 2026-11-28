@@ -65,6 +65,11 @@ def preflight_tool_name_as_subcommand(sys_args: typing.Sequence[str]) -> None:
 
 def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "_HelpOnErrorArgumentParser":
     common = _HelpOnErrorArgumentParser(add_help=False)
+    common.add_argument(
+        "--plan",
+        action="store_true",
+        help="ツールを起動せず、静的検査が選ぶ対象と設定をJSONで表示します。",
+    )
     common.add_argument("-v", "--verbose", default=False, action="store_true", help="詳細な出力を表示します。")
     common.add_argument(
         "--exit-zero-even-if-formatted",

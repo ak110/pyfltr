@@ -33,7 +33,7 @@ def execute_glab_ci_lint(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
     if request.verbose and request.ctx.on_output is not None:
         request.ctx.on_output(f"commandline: {shlex.join(request.params.commandline)}\n")
 
-    proc = pyfltr.command.process.run_process(
+    proc = pyfltr.command.process.run_recorded_process(
         dataclasses.replace(request, env=glab_env, verbose=False), request.params.commandline
     )
     returncode = proc.returncode

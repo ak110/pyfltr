@@ -53,6 +53,11 @@ def register_subparsers(subparsers: typing.Any) -> None:
         help="特定ツールに限定して diagnostics を全件表示する。カンマ区切りで複数指定可。",
     )
     sr.add_argument(
+        "--execution-details",
+        action="store_true",
+        help="静的検査の対象・実効設定を保存記録から取得する（JSONまたはJSONL）。",
+    )
+    sr.add_argument(
         "--output",
         default=False,
         action="store_true",
@@ -98,6 +103,7 @@ def execute_show_run(parser: argparse.ArgumentParser, args: argparse.Namespace) 
         args.output_format,
         valid_values=pyfltr.output.auxiliary.VALID_OUTPUT_FORMATS,
         ai_agent_default="jsonl",
+        final_default="json" if args.execution_details else "text",
     ).format
     raw_run_id: str = args.run_id
     commands_arg: str | None = args.commands
@@ -106,6 +112,12 @@ def execute_show_run(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     tools: list[str] = []
     if commands_arg:
         tools = [t.strip() for t in commands_arg.split(",") if t.strip()]
+
+    if args.execution_details and (output_mode or output_fmt not in {"json", "jsonl"}):
+        sys.stderr.write(
+            "エラー: --execution-details は --output と併用できません。出力形式には json または jsonl を指定してください。\n"
+        )
+        return 1
 
     if output_mode and not tools:
         sys.stderr.write("エラー: --output は --commands と併用してください。\n")
@@ -128,6 +140,19 @@ def execute_show_run(parser: argparse.ArgumentParser, args: argparse.Namespace) 
             sys.stderr.write(f"エラー: {pyfltr.state.runs.format_run_not_found(run_id, list_runs='`pyfltr list-runs`')}\n")
             return 1
 
+        if args.execution_details:
+            payload = {
+                "kind": "static_check_execution",
+                "run_id": run_id,
+                "status": meta["status"],
+                "cwd": meta.get("cwd"),
+                "tools": {tool: store.read_execution_details(run_id, tool) for tool in (tools or meta.get("commands", []))},
+            }
+            if output_fmt == "jsonl":
+                _print_jsonl_line(payload)
+            else:
+                _print_json(payload)
+            return 0
         if output_mode and tools:
             return _show_tool_output(store, run_id, tools[0], output_fmt)
         if tools:

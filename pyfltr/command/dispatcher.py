@@ -10,6 +10,7 @@ import natsort
 import pyfltr.command.cache_policy
 import pyfltr.command.core_
 import pyfltr.command.env
+import pyfltr.command.execution_details
 import pyfltr.command.glab
 import pyfltr.command.invocation
 import pyfltr.command.linter_fix
@@ -44,6 +45,7 @@ import pyfltr.tool_types
 import pyfltr.tools
 import pyfltr.warnings_
 from pyfltr.command.core_ import CacheContext, CommandResult, ExecutionContext, ExecutionParams
+from pyfltr.command.execution_details import ExecutionUnit, Outcome
 
 logger = __import__("logging").getLogger(__name__)
 
@@ -200,6 +202,108 @@ def _collect_targets(
     return targets
 
 
+def _non_file_invocation(
+    command: str,
+    config: pyfltr.config.model.Config,
+    extra: list[str],
+    *,
+    start_cwd: pathlib.Path | None,
+    fix_stage: bool,
+    prefix: list[str] | None = None,
+) -> tuple[list[str], list[str], pathlib.Path | None]:
+    arguments = pyfltr.command.invocation.build_invocation_argv(command, config, prefix or [], extra, fix_stage=fix_stage)
+    info = config.commands[command]
+    if not info.config_arg_template or not info.config_inject_candidates:
+        return arguments, [], None
+    user_args: list[str] = pyfltr.config.model.command_setting(config.values, command, "args", [])
+    extend_args: list[str] = pyfltr.config.model.command_setting(config.values, command, "extend-args", [])
+    if _user_overrides_config(info.config_arg_template[0], user_args, extend_args, extra):
+        return arguments, [], None
+    selected = _resolve_config_inject_path(start_cwd or pathlib.Path.cwd(), info.config_inject_candidates)
+    if selected is None:
+        return arguments, [], None
+    return arguments, [token.format(path=str(selected)) for token in info.config_arg_template], selected
+
+
+def _describe_invocation(
+    command: str,
+    args: pyfltr.run_options.RunOptions,
+    ctx: ExecutionContext | None,
+    targets: list[pathlib.Path],
+    arguments: list[str],
+    injected_config: pathlib.Path | None,
+    additional_args: list[str],
+) -> ExecutionUnit | None:
+    if ctx is None:
+        return None
+    stage = pyfltr.command.execution_details.static_stage(command, ctx)
+    if stage is None:
+        return None
+    if stage == "check":
+        if ctx.config.commands[command].execution_kind == "ruff-format":
+            arguments = pyfltr.command.two_step.ruff.check_arguments(ctx.config)
+        else:
+            arguments = pyfltr.command.two_step.base.resolve_step_args(command, ctx.config, additional_args, step="check")
+        injected_config = None
+    return pyfltr.command.execution_details.make_unit(
+        command, ctx, args, stage, targets, arguments, injected_config=injected_config
+    )
+
+
+def _select_tool_targets(
+    command: str,
+    args: pyfltr.run_options.RunOptions,
+    config: pyfltr.config.model.Config,
+    all_files: list[pathlib.Path],
+    *,
+    start_cwd: pathlib.Path | None,
+    only_failed_targets: pyfltr.command.only_failed.ToolTargets | None,
+    pytest_fast_targets_active: bool = False,
+    pytest_always_targets_active: bool = False,
+) -> list[pathlib.Path]:
+    source_files = only_failed_targets.resolve_files(all_files) if only_failed_targets is not None else all_files
+    return _collect_targets(
+        command,
+        args,
+        config,
+        source_files,
+        start_cwd=start_cwd,
+        pytest_fast_targets_active=pytest_fast_targets_active,
+        pytest_always_targets_active=pytest_always_targets_active,
+    )
+
+
+def plan_static_checks(command: str, args: pyfltr.run_options.RunOptions, ctx: ExecutionContext) -> list[ExecutionUnit]:
+    if pyfltr.command.subproject_loop.should_run_subproject_loop(command, ctx):
+        projects, external, empty = pyfltr.command.subproject_loop.split_contexts(command, args, ctx)
+        contexts = [sub_ctx for _, sub_ctx in projects] + [sub_ctx for sub_ctx in (external, empty) if sub_ctx is not None]
+    else:
+        contexts = [ctx]
+
+    units: list[ExecutionUnit] = []
+    for sub_ctx in contexts:
+        if pyfltr.command.execution_details.static_stage(command, sub_ctx) is None:
+            continue
+        targets = _select_tool_targets(
+            command,
+            args,
+            sub_ctx.config,
+            sub_ctx.all_files,
+            start_cwd=sub_ctx.base.start_cwd,
+            only_failed_targets=sub_ctx.only_failed_targets,
+        )
+        extra = shlex.split(args.tool_arguments(command)) if targets else []
+        arguments, _, config_path = (
+            _non_file_invocation(command, sub_ctx.config, extra, start_cwd=sub_ctx.base.start_cwd, fix_stage=False)
+            if targets
+            else ([], [], None)
+        )
+        unit = _describe_invocation(command, args, sub_ctx, natsort.natsorted(targets, key=str), arguments, config_path, extra)
+        assert unit is not None
+        units.append(unit if targets else unit.finished("no_targets"))
+    return units
+
+
 def _prepare_execution_params(
     command: str,
     args: pyfltr.run_options.RunOptions,
@@ -215,15 +319,16 @@ def _prepare_execution_params(
     temporary_dir_factory: typing.Callable[[], pathlib.Path] | None = None,
     pytest_fast_targets_active: bool = False,
     pytest_always_targets_active: bool = False,
+    detail_ctx: ExecutionContext | None = None,
 ) -> "ExecutionParams | CommandResult":
     command_info = config.commands[command]
-    source_files = only_failed_targets.resolve_files(all_files) if only_failed_targets is not None else all_files
-    targets = _collect_targets(
+    targets = _select_tool_targets(
         command,
         args,
         config,
-        source_files,
+        all_files,
         start_cwd=start_cwd,
+        only_failed_targets=only_failed_targets,
         pytest_fast_targets_active=pytest_fast_targets_active,
         pytest_always_targets_active=pytest_always_targets_active,
     )
@@ -255,6 +360,7 @@ def _prepare_execution_params(
             effective_runner=None,
             runner_source=None,
             runner_fallback=None,
+            planned_unit=_describe_invocation(command, args, detail_ctx, [], [], None, []),
         )
 
     try:
@@ -272,40 +378,44 @@ def _prepare_execution_params(
                 timeout=pyfltr.config.model.resolve_command_timeout(config.values, command),
             )
         pyfltr.command.tool_version.ensure_package_manager_version(resolved, config, command, cwd=cwd)
-    except ValueError as e:
+    except (ValueError, FileNotFoundError) as e:
         hint = e.hint if isinstance(e, pyfltr.command.runner.RunnerMismatchError) else None
-        return pyfltr.command.tool_resolution.failed_resolution_result(
-            command, command_info, str(e), files=len(targets), hint=hint
+        message = (
+            pyfltr.command.tool_resolution.format_tool_resolution_failure(command, str(e), config)
+            if isinstance(e, FileNotFoundError)
+            else str(e)
         )
-    except FileNotFoundError as e:
-        message = pyfltr.command.tool_resolution.format_tool_resolution_failure(command, str(e), config)
-        return pyfltr.command.tool_resolution.failed_resolution_result(command, command_info, message, files=len(targets))
+        result = pyfltr.command.tool_resolution.failed_resolution_result(
+            command, command_info, message, files=len(targets), hint=hint
+        )
+        if detail_ctx is not None and pyfltr.command.execution_details.static_stage(command, detail_ctx) is not None:
+            try:
+                extra = shlex.split(args.tool_arguments(command))
+            except ValueError:
+                extra = [args.tool_arguments(command)]
+            arguments, _, config_path = _non_file_invocation(command, config, extra, start_cwd=start_cwd, fix_stage=False)
+            unit = _describe_invocation(command, args, detail_ctx, targets, arguments, config_path, extra)
+            assert unit is not None
+            result.execution_units = [unit.finished("resolution_failed")]
+        return result
     commandline_prefix = resolved.commandline
-
-    additional_args_str = args.tool_arguments(command)
-    additional_args = shlex.split(additional_args_str) if additional_args_str else []
-
-    commandline = pyfltr.command.invocation.build_invocation_argv(
-        command,
-        config,
-        commandline_prefix,
-        additional_args,
-        fix_stage=fix_args is not None,
+    additional_args = shlex.split(args.tool_arguments(command))
+    invocation, injection, injected_config_path = _non_file_invocation(
+        command, config, additional_args, start_cwd=start_cwd, fix_stage=fix_args is not None, prefix=commandline_prefix
     )
-
-    injected_config_path: pathlib.Path | None = None
-    if command_info.config_arg_template and command_info.config_inject_candidates:
-        user_args_list: list[str] = list(pyfltr.config.model.command_setting(config.values, command, "args", []))
-        extend_args_list: list[str] = list(pyfltr.config.model.command_setting(config.values, command, "extend-args", []))
-        config_flag = command_info.config_arg_template[0]
-        if not _user_overrides_config(config_flag, user_args_list, extend_args_list, additional_args):
-            start_for_inject = start_cwd if start_cwd is not None else pathlib.Path.cwd()
-            config_path = _resolve_config_inject_path(start_for_inject, command_info.config_inject_candidates)
-            if config_path is not None:
-                injected_config_path = config_path
-                injection = [tok.format(path=str(config_path)) for tok in command_info.config_arg_template]
-                prefix_len = len(commandline_prefix)
-                commandline = commandline[:prefix_len] + injection + commandline[prefix_len:]
+    prefix_len = len(commandline_prefix)
+    commandline = invocation[:prefix_len] + injection + invocation[prefix_len:]
+    arguments = invocation[prefix_len:] if invocation[:prefix_len] == commandline_prefix else invocation
+    planned_unit = _describe_invocation(command, args, detail_ctx, targets, arguments, injected_config_path, additional_args)
+    if detail_ctx is not None and detail_ctx.fix_stage and detail_ctx.base.fail_fast and command == "textlint":
+        fallback_args = pyfltr.command.invocation.build_invocation_argv(
+            command, config, commandline_prefix, additional_args, fix_stage=False
+        )[prefix_len:]
+        planned_unit = pyfltr.command.execution_details.make_unit(
+            command, detail_ctx, args, "fix_fallback_lint", targets, fallback_args, injected_config=None
+        )
+    if planned_unit is not None:
+        planned_unit = dataclasses.replace(planned_unit, effective_runner=resolved.effective_runner)
 
     file_path_remap: dict[str, str] | None = None
     cache_commandline = list(commandline)
@@ -346,6 +456,7 @@ def _prepare_execution_params(
         runner_fallback=resolved.runner_fallback,
         file_path_remap=file_path_remap,
         injected_config_path=injected_config_path,
+        planned_unit=planned_unit,
     )
 
 
@@ -415,19 +526,9 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
             return cached_result
 
     proc = (
-        pyfltr.command.lychee.run_lychee(
-            request.params.commandline,
-            request.ctx.config,
-            request.env,
-            request.ctx.on_output,
-            verbose=request.verbose,
-            is_interrupted=request.ctx.is_interrupted,
-            on_subprocess_start=request.ctx.on_subprocess_start,
-            on_subprocess_end=request.ctx.on_subprocess_end,
-            cwd=request.cwd,
-        )
+        pyfltr.command.process.record_execution(request, _run_lychee)
         if request.command == "lychee"
-        else pyfltr.command.process.run_process(request)
+        else pyfltr.command.process.run_recorded_process(request)
     )
     returncode = proc.returncode
 
@@ -470,6 +571,20 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
     return result
 
 
+def _run_lychee(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
+    return pyfltr.command.lychee.run_lychee(
+        request.params.commandline,
+        request.ctx.config,
+        request.env,
+        request.ctx.on_output,
+        verbose=request.verbose,
+        is_interrupted=request.ctx.is_interrupted,
+        on_subprocess_start=request.ctx.on_subprocess_start,
+        on_subprocess_end=request.ctx.on_subprocess_end,
+        cwd=request.cwd,
+    )
+
+
 def execute_command(
     command: str,
     args: pyfltr.run_options.RunOptions,
@@ -507,6 +622,8 @@ def _make_disabled_skip_result(command: str, ctx: ExecutionContext) -> CommandRe
         elapsed=0.0,
     )
     result.not_applicable = True
+    if not ctx.fix_stage and (info.type == "linter" or info.execution_kind in {"precommit", "ruff-format"}):
+        result.execution_units = []
     return result
 
 
@@ -637,6 +754,7 @@ def _dispatch_command(
         cwd=ctx.effective_cwd,
         uv_workspace_root=ctx.uv_workspace_root,
         start_cwd=ctx.base.start_cwd,
+        detail_ctx=ctx,
         temporary_dir_factory=ctx.base.ensure_temporary_directory,
         pytest_fast_targets_active=ctx.base.pytest_fast_targets_active,
         pytest_always_targets_active=ctx.base.pytest_always_targets_active
@@ -673,6 +791,8 @@ def _dispatch_command(
             elapsed=0,
         )
         no_target_result.not_applicable = True
+        if params.planned_unit is not None:
+            no_target_result.execution_units = [params.planned_unit.finished("no_targets")]
         return _with_targets(no_target_result)
 
     start_time = time.perf_counter()
@@ -700,7 +820,43 @@ def _dispatch_command(
         kind = "plain"
     if fix_args is not None and command_info.type != "formatter":
         kind = command_info.fix_execution_kind
-    return _with_targets(_EXECUTORS[kind](request), preserve_targets=kind == "textlint-fix")
+    result = _execute_with_details(kind, request)
+    return _with_targets(result, preserve_targets=kind == "textlint-fix")
+
+
+def _execute_with_details(
+    kind: pyfltr.tool_types.ExecutionKind, request: pyfltr.command.core_.ExecutionRequest
+) -> CommandResult:
+    unit = request.params.planned_unit
+    if unit is None:
+        return _EXECUTORS[kind](request)
+    try:
+        result = _EXECUTORS[kind](request)
+    except pyfltr.command.process.InterruptedExecution:
+        result = CommandResult.from_run(
+            command=request.command,
+            command_info=request.params.command_info,
+            commandline=request.params.commandline,
+            returncode=None,
+            output="Ctrl+C により中断しました。",
+            files=len(request.params.targets),
+            elapsed=time.perf_counter() - request.start_time,
+        )
+        result.execution_interrupted = True
+
+    if request.execution_units:
+        result.execution_units = request.execution_units
+        return result
+    if unit.stage == "fix_fallback_lint":
+        return result
+
+    outcome: Outcome = "not_started"
+    if result.execution_interrupted:
+        outcome = "interrupted"
+    elif result.cached:
+        outcome = "cached"
+    result.execution_units = [unit.finished(outcome)]
+    return result
 
 
 _EXECUTORS: dict[pyfltr.tool_types.ExecutionKind, typing.Callable[[pyfltr.command.core_.ExecutionRequest], CommandResult]] = {
