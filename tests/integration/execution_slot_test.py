@@ -1,4 +1,6 @@
+import contextlib
 import datetime as dt
+import functools
 import json
 import os
 import pathlib
@@ -37,6 +39,41 @@ with pyfltr.command.execution_slot.hold(label="external-check"):
         time.sleep(0.02)
     with log.open("a", encoding="utf-8") as f:
         f.write(f"x end {time.time()}\\n")
+"""
+
+_PRIORITY_API_SCRIPT = """import subprocess
+import sys
+
+from pyfltr.command.execution_slot import hold
+
+with hold(priority=True):
+    subprocess.run([sys.executable, *sys.argv[1:]], check=True)
+"""
+
+_PRIORITY_MCP_CLIENT = """import asyncio
+import json
+import os
+import sys
+
+import mcp
+import mcp.client.stdio
+
+
+async def main():
+    params = mcp.client.stdio.StdioServerParameters(
+        command=sys.executable, args=["-m", "pyfltr", "mcp"], env=dict(os.environ)
+    )
+    async with mcp.client.stdio.stdio_client(params) as (reader, writer):
+        async with mcp.ClientSession(reader, writer) as client:
+            await client.initialize()
+            result = await client.call_tool(
+                "run", {"paths": ["sample.txt"], "commands": ["slot-probe"], "no_cache": True, "slot_priority": True}
+            )
+            assert not result.is_error, result
+            print(json.dumps(result.structured_content))
+
+
+asyncio.run(main())
 """
 
 
@@ -133,6 +170,134 @@ def test_mcp_run_waits_for_cli(tmp_path: pathlib.Path) -> None:
     assert response["exit_code"] == 0
     assert [warning["source"] for warning in response["warnings"]] == ["execution-slot"]
     _assert_after(log, "a", "b")
+
+
+@pytest.mark.timeout(240)
+@pytest.mark.parametrize("entry", ["normal", "run", "fast", "mcp", "python"])
+def test_slot_priority_starts_first_through_public_entry(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, entry: str
+) -> None:
+    monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "2")
+    labels = ("holder", "stays", "normal1", "normal2", "late1", "late2")
+    wait_order = labels[2:] if entry == "normal" else (*labels[4:], *labels[2:4])
+    log = tmp_path / "intervals.log"
+    releases = {name: tmp_path / f"release-{name}" for name in labels}
+    projects = {name: helper.make_project(tmp_path, name, log=log, release=releases[name]) for name in labels}
+    runs: dict[str, helper.Run] = {}
+    if entry == "python":
+        priority_argv = [
+            sys.executable,
+            "-c",
+            _PRIORITY_API_SCRIPT,
+            str(tmp_path / "probe.py"),
+            str(helper.record_path(log, "late1")),
+            "late1",
+            str(releases["late1"]),
+            "0",
+        ]
+    elif entry == "mcp":
+        priority_argv = [sys.executable, "-c", _PRIORITY_MCP_CLIENT]
+    elif entry == "normal":
+        priority_argv = helper.pyfltr_argv("run", script=True)
+    else:
+        priority_argv = [*helper.pyfltr_argv(entry, script=True), "--slot-priority"]
+
+    def observed() -> str:
+        return helper.describe(log, *runs.values())
+
+    def queued(count: int) -> bool:
+        return pyfltr.command.execution_slot.waiter_count() == count
+
+    with contextlib.ExitStack() as stack:
+        try:
+            for index, name in enumerate(labels):
+                argv = priority_argv if name == "late1" else helper.pyfltr_argv("run")
+                if name == "late2" and entry != "normal":
+                    argv.append("--slot-priority")
+                runs[name] = stack.enter_context(helper.start(argv, projects[name]))
+                if index < 2:
+                    helper.wait_for(
+                        functools.partial(helper.started, log, name), expected=f"{name}が開始する", observed=observed
+                    )
+                else:
+                    helper.wait_for(
+                        functools.partial(queued, index - 1),
+                        expected=f"{name}が待機列に入る",
+                        observed=observed,
+                    )
+            assert set(helper.intervals(log)) == {"holder", "stays"}, observed()
+            releases["holder"].touch()
+            waiting = set(wait_order)
+            for name in wait_order:
+                helper.wait_for(
+                    lambda: bool(waiting.intersection(helper.intervals(log))),
+                    expected=f"{name}が開始する",
+                    observed=observed,
+                )
+                assert waiting.intersection(helper.intervals(log)) == {name}, observed()
+                waiting.remove(name)
+                assert helper.intervals(log)["stays"][1] is None
+                assert runs["stays"].process.poll() is None
+                releases[name].touch()
+                assert runs[name].wait() == 0, observed()
+            releases["stays"].touch()
+            for name in ("holder", "stays"):
+                assert runs[name].wait() == 0, observed()
+        finally:
+            for path in releases.values():
+                path.touch()
+    order = ("holder", *wait_order)
+    for previous, following in zip(order[:-1], order[1:], strict=True):
+        _assert_after(log, previous, following)
+    spans = helper.intervals(log)
+    assert all(spans[name][1] is not None for name in labels), spans
+    assert spans["stays"][1] == max(end for _, end in spans.values() if end is not None), spans
+    if entry == "mcp":
+        response = json.loads(runs["late1"].stdout)
+        assert response["exit_code"] == 0
+        assert response["completion"] == "completed"
+
+
+@pytest.mark.timeout(120)
+def test_abnormal_exit_of_priority_waiter_leaves_normal_waiter_runnable(tmp_path: pathlib.Path) -> None:
+    log = tmp_path / "intervals.log"
+    release = tmp_path / "release-holder"
+    holder_project = helper.make_project(tmp_path, "holder", log=log, release=release)
+    normal_project = helper.make_project(tmp_path, "normal", log=log, release=None)
+    priority_project = helper.make_project(tmp_path, "priority", log=log, release=None)
+    with (
+        helper.start(helper.pyfltr_argv("run"), holder_project) as holder,
+        contextlib.ExitStack() as stack,
+    ):
+        try:
+            helper.wait_for(
+                lambda: helper.started(log, "holder"),
+                expected="保持者が開始する",
+                observed=lambda: helper.describe(log, holder),
+            )
+            runs = [
+                stack.enter_context(helper.start(argv, project))
+                for argv, project in (
+                    (helper.pyfltr_argv("run", output_format="text"), normal_project),
+                    ([*helper.pyfltr_argv("run", output_format="text"), "--slot-priority"], priority_project),
+                )
+            ]
+            normal, priority = runs
+            helper.wait_for(
+                lambda: all(helper.waiting_notified(run) for run in runs),
+                expected="通常と優先が待機する",
+                observed=lambda: helper.describe(log, holder, *runs),
+            )
+            priority.process.kill()
+            assert priority.wait() != 0
+            assert not helper.started(log, "priority")
+            release.touch()
+            assert holder.wait() == 0, holder.stderr
+            assert normal.wait() == 0, normal.stderr
+        finally:
+            release.touch()
+    _assert_after(log, "holder", "normal")
+    assert next(pyfltr.command.execution_slot.default_lock_dir().glob("execution.wait-*"), None) is None
 
 
 @pytest.mark.timeout(240)

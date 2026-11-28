@@ -129,6 +129,9 @@ async def tool_run(
         bool, pydantic.Field(description="Trueでformatterによる書き換えだけなら終了コードを0にする。")
     ] = False,
     jobs: typing.Annotated[int | None, pydantic.Field(description="並列実行するツール数の上限。省略時は設定値を使う。")] = None,
+    slot_priority: typing.Annotated[
+        bool, pydantic.Field(description="Trueで通常の待機より優先して次の空き実行枠を取得する。実行中の検証は中断しない。")
+    ] = False,
 ) -> RunResult:
     pyfltr.warnings_.clear()
 
@@ -176,6 +179,7 @@ async def tool_run(
             no_gitignore=no_gitignore,
             allow_external_paths=allow_external_paths,
             jobs=jobs,
+            slot_priority=slot_priority,
             work_dir=work_dir_path,
             exit_zero_even_if_formatted=False,
             version=False,

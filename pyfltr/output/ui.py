@@ -299,6 +299,7 @@ class UIApp(App):
                 execute,
                 include_fix_stage=self.args.include_fix_stage,
                 fail_fast=self._fail_fast,
+                slot_priority=self.args.slot_priority,
                 callbacks=pyfltr.command.stage_runner.StageCallbacks(
                     archive=self._archive_hook,
                     on_slot_wait=self._slot_wait_hook,

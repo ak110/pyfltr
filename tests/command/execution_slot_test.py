@@ -32,7 +32,9 @@ import pyfltr.command.execution_slot
 
 # 祖先が保持中なら待たずに区間へ入る。継承できなければ待機に入り、中断判定でWaitAbortedになる。
 try:
-    with pyfltr.command.execution_slot.hold(lock_dir=pathlib.Path(sys.argv[1]), should_abort=lambda: True):
+    with pyfltr.command.execution_slot.hold(
+        lock_dir=pathlib.Path(sys.argv[1]), should_abort=lambda: True, priority="priority" in sys.argv[2:]
+    ):
         print("entered", flush=True)
 except pyfltr.command.execution_slot.WaitAborted:
     sys.exit(73)
@@ -69,16 +71,18 @@ def _holder(tmp_path: pathlib.Path, lock_dir: pathlib.Path) -> collections.abc.G
     assert process.returncode == 0
 
 
-def test_same_thread_reenters(lock_dir: pathlib.Path) -> None:
+@pytest.mark.parametrize("priority", [False, True])
+def test_same_thread_reenters(lock_dir: pathlib.Path, priority: bool) -> None:
     with (
         pyfltr.command.execution_slot.hold(lock_dir=lock_dir),
-        pyfltr.command.execution_slot.hold(lock_dir=lock_dir, should_abort=lambda: True),
+        pyfltr.command.execution_slot.hold(lock_dir=lock_dir, should_abort=lambda: True, priority=priority),
     ):
         entered = True
     assert entered
 
 
-def test_other_thread_waits_until_release(lock_dir: pathlib.Path) -> None:
+@pytest.mark.parametrize("priority", [False, True])
+def test_other_thread_waits_until_release(lock_dir: pathlib.Path, priority: bool) -> None:
     events: list[str] = []
     waiting = threading.Event()
 
@@ -89,7 +93,7 @@ def test_other_thread_waits_until_release(lock_dir: pathlib.Path) -> None:
             events.append("wait")
             waiting.set()
 
-        with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, on_wait=_on_wait):
+        with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, on_wait=_on_wait, priority=priority):
             events.append("other-entered")
 
     with pyfltr.command.execution_slot.hold(lock_dir=lock_dir):
@@ -101,13 +105,14 @@ def test_other_thread_waits_until_release(lock_dir: pathlib.Path) -> None:
     assert events == ["wait", "released", "other-entered"]
 
 
-def test_child_process_inherits_owner(tmp_path: pathlib.Path, lock_dir: pathlib.Path) -> None:
+@pytest.mark.parametrize("priority_args", [[], ["priority"]], ids=["normal", "priority"])
+def test_child_process_inherits_owner(tmp_path: pathlib.Path, lock_dir: pathlib.Path, priority_args: list[str]) -> None:
     script = tmp_path / "child.py"
     script.write_text(_CHILD_SCRIPT, encoding="utf-8")
     with pyfltr.command.execution_slot.hold(lock_dir=lock_dir):
         env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT") if key in os.environ}
         completed = subprocess.run(
-            [sys.executable, str(script), str(lock_dir)],
+            [sys.executable, str(script), str(lock_dir), *priority_args],
             capture_output=True,
             text=True,
             env=env,
@@ -208,12 +213,17 @@ psutil.Process.create_time = corrected_create_time
     assert records[-1] == {"entered": True}
 
 
-def test_unrelated_process_waits_and_abort_does_not_acquire(tmp_path: pathlib.Path, lock_dir: pathlib.Path) -> None:
+@pytest.mark.parametrize("priority", [False, True])
+def test_unrelated_process_waits_and_abort_does_not_acquire(
+    tmp_path: pathlib.Path, lock_dir: pathlib.Path, priority: bool
+) -> None:
     with _holder(tmp_path, lock_dir) as holder_pid:
         owners: list[pyfltr.command.execution_slot.SlotOwner | None] = []
         with (
             pytest.raises(pyfltr.command.execution_slot.WaitAborted),
-            pyfltr.command.execution_slot.hold(lock_dir=lock_dir, should_abort=lambda: bool(owners), on_wait=owners.append),
+            pyfltr.command.execution_slot.hold(
+                lock_dir=lock_dir, should_abort=lambda: bool(owners), on_wait=owners.append, priority=priority
+            ),
         ):
             pytest.fail("保持者がいる間は区間へ入らない")
         assert len(owners) == 1
@@ -223,7 +233,26 @@ def test_unrelated_process_waits_and_abort_does_not_acquire(tmp_path: pathlib.Pa
         current = pyfltr.command.execution_slot.read_owner(lock_dir)
         assert current is not None
         assert current.pid == holder_pid
+        assert pyfltr.command.execution_slot.waiter_count(lock_dir) == 0
     assert pyfltr.command.execution_slot.read_owner(lock_dir) is None
+    with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, should_abort=lambda: True):
+        pass
+
+
+def test_priority_owner_write_failure_releases_request_and_slot(
+    monkeypatch: pytest.MonkeyPatch, lock_dir: pathlib.Path
+) -> None:
+    def fail_write(_owner_path: pathlib.Path, _label: str | None) -> typing.NoReturn:
+        raise OSError("owner write failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pyfltr.command.execution_slot, "_write_owner", fail_write)
+        with (
+            pytest.raises(OSError, match="owner write failed"),
+            pyfltr.command.execution_slot.hold(lock_dir=lock_dir, priority=True),
+        ):
+            pytest.fail("保持者記録に失敗した実行は枠を使わない")
+    assert pyfltr.command.execution_slot.waiter_count(lock_dir) == 0
     with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, should_abort=lambda: True):
         pass
 

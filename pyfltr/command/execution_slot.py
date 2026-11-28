@@ -5,6 +5,7 @@ import collections.abc
 import contextlib
 import dataclasses
 import datetime as dt
+import itertools
 import json
 import logging
 import os
@@ -32,6 +33,7 @@ SLOTS_ENV = "PYFLTR_EXECUTION_SLOTS"
 _QUEUE_FILENAME = "execution.queue.lock"
 _MULTI_SLOT_MARK = "m"
 """複数の枠を扱う版の要求ファイル名に入れる目印。旧版の要求（`execution.wait-<連番>-<乱数>`）と区別する。"""
+_PRIORITY_MARK = "priority"
 _POLL_INTERVAL = 0.2
 """待機中の再試行間隔（秒）。解放から次の取得までの遅れと、待機中の負荷の釣り合いで選ぶ。"""
 _CREATE_TIME_TOLERANCE = 1.0
@@ -120,6 +122,7 @@ def hold(
     on_wait: collections.abc.Callable[[SlotOwner | None], None] | None = None,
     on_wait_interval: WaitIntervalCallback | None = None,
     lock_dir: pathlib.Path | None = None,
+    priority: bool = False,
 ) -> collections.abc.Generator[None, None, None]:
     if getattr(_local, "depth", 0):
         _local.depth += 1
@@ -134,7 +137,7 @@ def hold(
     held: list[tuple[pyfltr.file_lock.FileLock, pathlib.Path]] = []
 
     def acquire() -> bool:
-        slot = _acquire(directory, slots, label=label, should_abort=should_abort, on_wait=on_wait)
+        slot = _acquire(directory, slots, label=label, should_abort=should_abort, on_wait=on_wait, priority=priority)
         if slot is not None:
             held.append(slot)
         return slot is not None
@@ -219,12 +222,13 @@ def _sequence(path: pathlib.Path) -> int:
 
 
 @contextlib.contextmanager
-def _request(directory: pathlib.Path) -> collections.abc.Generator[pathlib.Path, None, None]:
+def _request(directory: pathlib.Path, *, priority: bool) -> collections.abc.Generator[pathlib.Path, None, None]:
     with _queue_guard(directory):
         waiters = _waiters(directory)
         sequence = _sequence(waiters[-1]) + _SEQUENCE_STEP if waiters else _SEQUENCE_STEP
+        marker = f"{_MULTI_SLOT_MARK}-{_PRIORITY_MARK}" if priority else _MULTI_SLOT_MARK
         with tempfile.NamedTemporaryFile(
-            prefix=f"execution.wait-{sequence:020d}-{_MULTI_SLOT_MARK}-", dir=directory, delete=False
+            prefix=f"execution.wait-{sequence:020d}-{marker}-", dir=directory, delete=False
         ) as file:
             path = pathlib.Path(file.name)
         request_lock = pyfltr.file_lock.FileLock(path)
@@ -245,10 +249,21 @@ def _is_legacy_request(path: pathlib.Path) -> bool:
     return not (len(parts) >= 4 and parts[2] == _MULTI_SLOT_MARK)
 
 
+def _is_priority_request(path: pathlib.Path) -> bool:
+    parts = path.name.split("-", 4)
+    return len(parts) == 5 and parts[2:4] == [_MULTI_SLOT_MARK, _PRIORITY_MARK]
+
+
 def _eligible_slots(waiters: list[pathlib.Path], request: pathlib.Path, count: int) -> range:
     if request not in waiters:
         return range(0)
-    ahead = waiters[: waiters.index(request)]
+    # 旧1枠版は到着順で判定する。これをまたいで並べ替えると互いに待ち得る。 pyfltr: allow-comment
+    ordered = [
+        path
+        for legacy, group in itertools.groupby(waiters, key=_is_legacy_request)
+        for path in (group if legacy else sorted(group, key=lambda item: not _is_priority_request(item)))
+    ]
+    ahead = ordered[: ordered.index(request)]
     if not ahead:
         return range(count)
     if all(_is_legacy_request(path) for path in ahead):
@@ -286,8 +301,9 @@ def _acquire(
     label: str | None,
     should_abort: collections.abc.Callable[[], bool] | None,
     on_wait: collections.abc.Callable[[SlotOwner | None], None] | None,
+    priority: bool,
 ) -> tuple[pyfltr.file_lock.FileLock, pathlib.Path] | None:
-    with _request(directory) as request:
+    with _request(directory, priority=priority) as request:
         notified = False
         while True:
             owners = read_owners(directory)

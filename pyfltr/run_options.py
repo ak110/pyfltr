@@ -44,6 +44,7 @@ class RunOptions:
     format_source: str | None = None
     include_fix_stage: bool = False
     command_arguments: dict[str, str] = dataclasses.field(default_factory=dict)
+    slot_priority: bool = False
 
     @classmethod
     def from_values(cls, values: collections.abc.Mapping[str, typing.Any]) -> RunOptions:

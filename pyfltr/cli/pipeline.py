@@ -132,6 +132,7 @@ def run_commands_with_cli(
         execute,
         include_fix_stage=include_fix_stage,
         fail_fast=fail_fast,
+        slot_priority=args.slot_priority,
         callbacks=pyfltr.command.stage_runner.StageCallbacks(
             archive=archive_hook, on_result=record, on_slot_wait=slot_wait_hook, on_slot_progress=_slot_progress_text_emit
         ),

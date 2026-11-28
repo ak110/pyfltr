@@ -1,6 +1,7 @@
 """実行枠の調停を有界状態空間で検査する。"""
 
 import contextlib
+import functools
 import itertools
 import os
 import pathlib
@@ -16,6 +17,8 @@ from pyfltr.command import execution_slot
 NEW, WAITING, DONE = -3, -2, -1
 ACTORS = 4
 State = tuple[tuple[int, ...], tuple[int, ...]]
+Kind = typing.Literal["legacy", "fifo", "normal", "priority"]
+KINDS: tuple[Kind, ...] = ("legacy", "fifo", "normal", "priority")
 
 
 class Retry(Exception):
@@ -43,7 +46,10 @@ class SlotLock:
 
 # 非公開の調停処理を呼び、候補の計算だけでなくロック操作と再試行への到達も照合する。
 # pylint: disable=protected-access
-def poll(count: int, waiters: list[pathlib.Path], request: pathlib.Path, occupied: list[int]) -> int | None:
+@functools.cache
+def poll(
+    count: int, waiters: tuple[pathlib.Path, ...], request: pathlib.Path, occupied: tuple[int, ...], *, priority: bool
+) -> int | None:
     """_acquireを一度の調停区間だけ進め、取得した枠または待機を返す。"""
     directory = pathlib.Path("locks")
     slots = [execution_slot._slot_paths(directory, index) for index in range(count)]
@@ -52,9 +58,9 @@ def poll(count: int, waiters: list[pathlib.Path], request: pathlib.Path, occupie
     with (
         mock.patch.multiple(
             execution_slot,
-            _request=lambda _: contextlib.nullcontext(request),
+            _request=lambda _, priority: contextlib.nullcontext(request),
             _queue_guard=lambda _: contextlib.nullcontext(),
-            _waiters=lambda _: waiters,
+            _waiters=lambda _: list(waiters),
             read_owners=lambda _: [],
             _write_owner=lambda *_: None,
         ),
@@ -62,7 +68,7 @@ def poll(count: int, waiters: list[pathlib.Path], request: pathlib.Path, occupie
         mock.patch.object(execution_slot.time, "sleep", side_effect=Retry),
     ):
         try:
-            result = execution_slot._acquire(directory, slots, label=None, should_abort=None, on_wait=None)
+            result = execution_slot._acquire(directory, slots, label=None, should_abort=None, on_wait=None, priority=priority)
         except Retry:
             if held != before:
                 raise AssertionError(("poll leaked locks", held, before)) from None
@@ -76,7 +82,8 @@ def poll(count: int, waiters: list[pathlib.Path], request: pathlib.Path, occupie
         return index
 
 
-def release(count: int, occupied: list[int], slot: int) -> None:
+@functools.cache
+def release(count: int, occupied: tuple[int, ...], slot: int) -> None:
     """_releaseを呼び、保持していた枠だけが解放されたことを確かめる。"""
     paths = [execution_slot._slot_paths(pathlib.Path("locks"), index)[0] for index in range(count)]
     held = {paths[index] for index in occupied}
@@ -91,8 +98,8 @@ def release(count: int, occupied: list[int], slot: int) -> None:
 # pylint: enable=protected-access
 
 
-def check(count: int, legacy: tuple[bool, ...]) -> int:
-    """空の状態から登録・調停・解放の全順序を探索する。"""
+def check(count: int, kinds: tuple[Kind, ...]) -> int:
+    """空の状態から登録・調停・取消・解放の全順序を探索する。 pyfltr: allow-comment"""
 
     def invariant(state: State) -> bool:
         occupied = [value for value in state[0] if value >= 0]
@@ -100,12 +107,11 @@ def check(count: int, legacy: tuple[bool, ...]) -> int:
 
     def next_states(state: State) -> list[tuple[str, State]]:
         states, queue = state
-        occupied = [value for value in states if value >= 0]
-        paths = {
-            actor: pathlib.Path(f"execution.wait-{index:020d}-{'id' if legacy[actor] else 'm-id'}")
-            for index, actor in enumerate(queue)
-        }
-        waiters = [paths[actor] for actor in queue]
+        occupied = tuple(sorted(value for value in states if value >= 0))
+        suffix = {"legacy": "id", "fifo": "m-id", "normal": "m-priority", "priority": "m-priority-id"}
+        waiters = tuple(
+            pathlib.Path(f"execution.wait-{index:020d}-{suffix[kinds[actor]]}") for index, actor in enumerate(queue)
+        )
         steps: list[tuple[str, State]] = []
 
         def add(action: str, actor: int, value: int, next_queue: tuple[int, ...]) -> None:
@@ -115,14 +121,30 @@ def check(count: int, legacy: tuple[bool, ...]) -> int:
             if value == NEW:
                 add("register", actor, WAITING, (*queue, actor))
             elif value == WAITING:
-                ahead = queue[: queue.index(actor)]
+                index = queue.index(actor)
+                ahead = list(queue[:index])
+                kind = kinds[actor]
+                if kind == "priority":
+                    barrier = max((i for i, other in enumerate(ahead) if kinds[other] == "legacy"), default=-1)
+                    ahead = [other for i, other in enumerate(ahead) if i <= barrier or kinds[other] == "priority"]
+                    add("cancel", actor, DONE, tuple(other for other in queue if other != actor))
+                elif kind == "normal":
+                    for other in queue[index + 1 :]:
+                        if kinds[other] == "legacy":
+                            break
+                        if kinds[other] == "priority":
+                            ahead.append(other)
                 eligible = [
-                    index
-                    for index in range(1 if legacy[actor] else count)
-                    if not ahead or (index > 0 and all(legacy[other] for other in ahead))
+                    slot
+                    for slot in range(1 if kind == "legacy" else count)
+                    if not ahead or (slot > 0 and all(kinds[other] == "legacy" for other in ahead))
                 ]
-                expected = next((index for index in eligible if index not in occupied), None)
-                free = expected if legacy[actor] else poll(count, waiters, paths[actor], occupied)
+                expected = next((slot for slot in eligible if slot not in occupied), None)
+                free = (
+                    expected
+                    if kind in {"legacy", "fifo"}
+                    else poll(count, waiters, waiters[index], occupied, priority=kind == "priority")
+                )
                 if free != expected:
                     raise AssertionError(("poll", actor, free, expected))
                 if free is not None:
@@ -130,7 +152,7 @@ def check(count: int, legacy: tuple[bool, ...]) -> int:
             elif actor in queue:
                 add("dequeue", actor, value, tuple(other for other in queue if other != actor))
             elif value >= 0:
-                if not legacy[actor]:
+                if kinds[actor] not in {"legacy", "fifo"}:
                     release(count, occupied, value)
                 add("release", actor, DONE, queue)
         return steps
@@ -145,7 +167,7 @@ def check(count: int, legacy: tuple[bool, ...]) -> int:
     if result.violation is not None:
         violation = result.violation
         detail = violation.exception if violation.kind == "error" else [value for value in violation.state[0] if value >= 0]
-        raise AssertionError((count, legacy, violation.kind, detail, violation.trace))
+        raise AssertionError((count, kinds, violation.kind, detail, violation.trace))
     return result.states
 
 
@@ -164,7 +186,7 @@ def main() -> None:
         lock_paths = [execution_slot._slot_paths(directory, index)[0] for index in range(count)]  # pylint: disable=protected-access
         if lock_paths[0] != directory / "execution.lock" or len(set(lock_paths)) != count:
             raise AssertionError(lock_paths)
-        sizes = [check(count, legacy) for legacy in itertools.product((False, True), repeat=ACTORS)]
+        sizes = [check(count, kinds) for kinds in itertools.product(KINDS, repeat=ACTORS)]
         print(f"slots={count}: {len(sizes)} actor assignments, {sum(sizes)} states")
 
 

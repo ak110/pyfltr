@@ -209,6 +209,11 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
         "渡したパスに対応する通常の対象と、fast の pytest-fast-targets による対象選定は変わりません。",
     )
     common.add_argument(
+        "--slot-priority",
+        action="store_true",
+        help="この検証を通常の待機より優先して次の空き実行枠で始めます。実行中の検証は中断しません。",
+    )
+    common.add_argument(
         "--fail-fast",
         default=False,
         action="store_true",
