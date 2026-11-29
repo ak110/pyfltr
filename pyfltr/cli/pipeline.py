@@ -282,6 +282,7 @@ def _run_pipeline(
             fail_fast=bool(getattr(args, "fail_fast", False)),
             exclude_always_targets=bool(getattr(args, "no_always_targets", False)),
         )
+        base_ctx.short_static = pyfltr.cli.pipeline_targets.short_static_commands(args, base_ctx)
         ctx = _prepare_run_output(
             args,
             formatter,

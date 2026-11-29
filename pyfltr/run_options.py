@@ -45,6 +45,7 @@ class RunOptions:
     include_fix_stage: bool = False
     command_arguments: dict[str, str] = dataclasses.field(default_factory=dict)
     slot_priority: bool = False
+    short_static: str | None = None
 
     @classmethod
     def from_values(cls, values: collections.abc.Mapping[str, typing.Any]) -> RunOptions:
@@ -80,13 +81,14 @@ class RunOptions:
             "only_failed",
             "from_run",
             "changed_since",
+            "short_static",
         }
         boolean_fields = {field.name for field in dataclasses.fields(self) if field.type in {"bool", "bool | None"}} - {
             "version",
             "include_fix_stage",
         }
         sequence_fields = {"commands", "enable", "disable", "exclude_fence_under"}
-        value_fields = {"work_dir", "jobs", "from_run", "changed_since", "output_format", "output_file"}
+        value_fields = {"work_dir", "jobs", "from_run", "changed_since", "output_format", "output_file", "short_static"}
         order = [
             "work_dir",
             "no_fix",

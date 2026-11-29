@@ -205,8 +205,10 @@ pyfltr本体はこれらの依存を抱えない。
   待機は本体区間の外で行い、起動しなかった結果・キャッシュ復元・テスター以外には設定しない
 - 公開する外部仕様は`pyfltr.command.execution_slot`の`hold`・`read_owner`・`read_owners`・`waiter_count`と`SlotWait`・`SlotOwner`・`WaitAborted`とする。
   保持者は最大2件になり、`read_owners`が全保持者を枠の順に、`read_owner`が1件（1つ目の枠を優先）を返す。
-  実行枠を無効にするCLIオプション・設定キー・環境変数は設けない（`PYFLTR_EXECUTION_SLOTS`は下げる方向だけを受け付ける）。
-  無効化の手段を設けると、起動数による積み上げの構造が残るためである。
+  実行枠を一律に無効にする設定は設けない（`PYFLTR_EXECUTION_SLOTS`は下げる方向だけを受け付ける）。
+  CLIの`--short-static`は明示した少数ファイルと短い静的ツールだけに適用する。
+  枠を取るかどうかは対象の展開後、実行対象のある段について判定する。
+  実行順とツール結果は共通の経路を使う。
   実行枠が進まない障害時は、既存の挙動（`PYFLTR_CACHE_DIR`で別の保存先を指定した実行は待ち合わせない）を手段として`docs/guide/usage.md`で案内する
 - `command`層から`state`層を参照できないため、キャッシュルートの解決は最上位の`user_cache.py`、
   ロックの基本処理は最上位の`file_lock.py`が所有する

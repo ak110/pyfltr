@@ -214,6 +214,13 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
         "渡したパスに対応する通常の対象と、fast の pytest-fast-targets による対象選定は変わりません。",
     )
     common.add_argument(
+        "--short-static",
+        metavar="COMMANDS",
+        help="実効設定で少数ファイルを短時間に調べると確認した静的ツール名をカンマ区切りで指定します。"
+        "対象ファイルとツールが条件に合う静的前段は共有実行枠を待ちません。"
+        "ツール自身が追加で読むファイルは制限しません。",
+    )
+    common.add_argument(
         "--slot-priority",
         action="store_true",
         help="この検証を通常の待機より優先して次の空き実行枠で始めます。実行中の検証は中断しません。",

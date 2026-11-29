@@ -166,6 +166,23 @@ def _slot_resume_message(wait: pyfltr.command.execution_slot.SlotWait) -> str:
     return f"実行枠の待機を終えました（{elapsed}、理由: {wait.outcome}）。残りのツールはスキップされます。"
 
 
+_SHORT_STATIC_BUILTINS = frozenset({"ruff-format", "ruff-check", "ty", "arid", "typos", "comment-check", "colloquial-check"})
+
+
+def _can_run_short_static(commands: list[str], base_ctx: pyfltr.command.core_.ExecutionBaseContext) -> bool:
+    if len(set(commands)) > 12 or not base_ctx.short_static.issuperset(commands):
+        return False
+    return all(
+        config.commands[command].type != "tester"
+        and (not config.commands[command].builtin or command in _SHORT_STATIC_BUILTINS)
+        and not pyfltr.config.model.command_setting(config.values, command, "extend-args", [])
+        and pyfltr.config.model.command_setting(config.values, command, "pass-filenames", True)
+        for config in (base_ctx.config, *base_ctx.subproject_configs.values())
+        for command in commands
+        if command in config.commands
+    )
+
+
 def run_stages(
     commands: list[str],
     base_ctx: pyfltr.command.core_.ExecutionBaseContext,
@@ -242,7 +259,7 @@ def run_stages(
         for command in list(fix_failures):
             record(make_skipped_result(command, config, reason=""), "skipped")
 
-    def execute_stages() -> None:
+    def execute_stages(fixers: list[str], formatters: list[str], parallel: list[str], *, jobs: int) -> bool:
         for command in fixers:
             result = execute(command, True)
             if result.failed:
@@ -256,23 +273,23 @@ def run_stages(
                     hooks.on_interrupted(command)
                 skip([*formatters, *parallel])
                 flush_fix_failures()
-                return
+                return False
             if fail_fast and result.failed:
                 skip([*formatters, *parallel])
                 flush_fix_failures()
-                return
+                return False
 
         for index, command in enumerate(formatters):
             result = execute(command, False)
             record(result, "formatter")
             if hooks.is_interrupted() or (fail_fast and result.failed):
                 skip([*formatters[index + 1 :], *parallel])
-                return
+                return False
 
+        aborted = False
         if parallel:
-            aborted = False
             aborted_commands: set[str] = set()
-            with concurrent.futures.ThreadPoolExecutor(max_workers=config["jobs"]) as executor:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as executor:
                 future_to_command = {executor.submit(execute, command, False): command for command in parallel}
                 for future in concurrent.futures.as_completed(future_to_command):
                     command = future_to_command[future]
@@ -291,6 +308,16 @@ def run_stages(
             if aborted_commands:
                 skip(list(aborted_commands))
         flush_fix_failures()
+        return not aborted and not hooks.is_interrupted()
+
+    def execute_with_cleanup(
+        fixers: list[str], formatters: list[str], parallel: list[str], *, jobs: int = config["jobs"]
+    ) -> bool:
+        try:
+            return execute_stages(fixers, formatters, parallel, jobs=jobs)
+        except BaseException:
+            pyfltr.command.process.terminate_active_processes()
+            raise
 
     for command in idle_formatters:
         record(execute(command, False), "formatter")
@@ -300,18 +327,24 @@ def run_stages(
         flush_fix_failures()
         return collected
 
+    # pytestの起動境界は整形の終了時刻を使うため、両方を同じ実行で扱う。
+    static = [command for command in parallel if command != "pytest"]
+    short_static = [*fixers, *formatters, *static]
+    use_short_static = bool(short_static) and _can_run_short_static(short_static, base_ctx)
     try:
-        with pyfltr.command.execution_slot.hold(
-            priority=slot_priority,
-            should_abort=hooks.is_interrupted,
-            on_wait=_notify_slot_wait,
-            on_wait_interval=on_wait_interval if reporter is not None or hooks.on_slot_wait is not None else None,
-        ):
-            try:
-                execute_stages()
-            except BaseException:
-                pyfltr.command.process.terminate_active_processes()
-                raise
+        if use_short_static:
+            if not execute_with_cleanup(fixers, formatters, static, jobs=min(config["jobs"], 2)):
+                skip([command for command in parallel if command == "pytest"])
+                return collected
+            fixers, formatters, parallel = [], [], [command for command in parallel if command == "pytest"]
+        if fixers or formatters or parallel:
+            with pyfltr.command.execution_slot.hold(
+                priority=slot_priority,
+                should_abort=hooks.is_interrupted,
+                on_wait=_notify_slot_wait,
+                on_wait_interval=on_wait_interval if reporter is not None or hooks.on_slot_wait is not None else None,
+            ):
+                execute_with_cleanup(fixers, formatters, parallel)
     except pyfltr.command.execution_slot.WaitAborted as error:
         completed = {result.command for result in collected}
         skip([command for command in [*formatters, *parallel] if command not in completed], reason=str(error) or None)
