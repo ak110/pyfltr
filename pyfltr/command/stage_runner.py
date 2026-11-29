@@ -327,7 +327,6 @@ def run_stages(
         flush_fix_failures()
         return collected
 
-    # pytestの起動境界は整形の終了時刻を使うため、両方を同じ実行で扱う。
     static = [command for command in parallel if command != "pytest"]
     short_static = [*fixers, *formatters, *static]
     use_short_static = bool(short_static) and _can_run_short_static(short_static, base_ctx)

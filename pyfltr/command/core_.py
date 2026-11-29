@@ -111,7 +111,6 @@ class ExecutionBaseContext:
     textlintのfix段はこれを前提に、通常の段と重複する検査を省く（`pyfltr.command.textlint_fix`）。
     """
     short_static: frozenset[str] = frozenset()
-    """少数ファイルの明示指定を確認した場合に、共有実行枠の外で動かせる静的ツールの集合。"""
     _temporary_directory_stack: contextlib.ExitStack | None = dataclasses.field(default=None, init=False, repr=False)
     _temporary_directory_path: pathlib.Path | None = dataclasses.field(default=None, init=False, repr=False)
     """一時的に生成する検査用ファイルのライフタイムを保持する。"""
