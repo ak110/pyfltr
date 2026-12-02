@@ -697,13 +697,31 @@ def _show_static_plan(
 def run_impl(
     parser: argparse.ArgumentParser,
     args: argparse.Namespace,
-    _original_sys_args: typing.Sequence[str],
-    resolved_targets: list[pathlib.Path] | None,
     *,
     original_cwd: str,
     reparse_fn: typing.Callable[[list[str]], tuple[argparse.ArgumentParser, argparse.Namespace]] | None = None,
 ) -> int:
     pyfltr.warnings_.clear()
+
+    work_dir = args.work_dir.expanduser().resolve() if args.work_dir is not None else None
+    config = None
+    if reparse_fn is not None and (args.plan or args.version):
+        parser, args = reparse_fn([])
+    elif reparse_fn is not None:
+        try:
+            config = load_run_config(work_dir)
+        except (ValueError, OSError) as e:
+            logger.error(f"設定エラー: {pyfltr.config.config.format_config_error(e, retry='元の実行コマンド')}")
+            return 1
+        custom_commands = [name for name, info in config.commands.items() if not info.builtin]
+        parser, args = reparse_fn(custom_commands)
+
+    pyfltr.cli.command_selection.apply_subcommand_defaults(args)
+    args.work_dir = work_dir
+    if work_dir is not None:
+        args.targets = [pathlib.Path(original_cwd) / target for target in args.targets]
+    if args.no_fix:
+        args.include_fix_stage = False
 
     if args.ci:
         args.shuffle = False
@@ -739,34 +757,15 @@ def run_impl(
     else:
         resolution = _resolve_output_format(parser, args)
         output_format, format_source = resolution.format, resolution.source
-    output_file: pathlib.Path | None = args.output_file
-
-    try:
-        config = load_run_config(args.work_dir)
-    except (ValueError, OSError) as e:
-        logger.error(f"設定エラー: {pyfltr.config.config.format_config_error(e, retry='元の実行コマンド')}")
-        return 1
+    if config is None:
+        try:
+            config = load_run_config(work_dir)
+        except (ValueError, OSError) as e:
+            logger.error(f"設定エラー: {pyfltr.config.config.format_config_error(e, retry='元の実行コマンド')}")
+            return 1
 
     args.output_format = output_format
     args.format_source = format_source
-    args.output_file = output_file
-    work_dir = args.work_dir
-
-    custom_commands = [name for name, info in config.commands.items() if not info.builtin]
-    if custom_commands and reparse_fn is not None:
-        parser, args = reparse_fn(custom_commands)
-        args.output_format = output_format
-        args.format_source = format_source
-        args.output_file = output_file
-        args.work_dir = work_dir
-        if getattr(args, "no_fix", False):
-            args.include_fix_stage = False
-        if args.ci:
-            args.shuffle = False
-            args.no_ui = True
-
-    if resolved_targets is not None:
-        args.targets = resolved_targets
 
     options = pyfltr.run_options.RunOptions.from_values(vars(args))
 

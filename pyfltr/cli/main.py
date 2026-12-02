@@ -10,7 +10,6 @@ import sys
 import typing
 
 import pyfltr.cli.command_info
-import pyfltr.cli.command_selection
 import pyfltr.cli.config_subcmd
 import pyfltr.cli.grep_subcmd
 import pyfltr.cli.parser
@@ -60,53 +59,49 @@ def run(sys_args: typing.Sequence[str] | None = None) -> int:
     pyfltr.cli.parser.preflight_tool_name_as_subcommand(sys_args)
 
     parser = pyfltr.cli.parser.build_parser()
+    argv = list(sys_args)
+    args, extras = parser.parse_known_args(argv)
     # grep / replaceは複数位置引数（pattern + paths）をオプション混在で受理する。
     # argparseは`nargs="?"` + `nargs="*"`の組み合わせでサブパーサー側の
     # 位置引数解析が早期終了する挙動があり（Python 3.12〜3.15でも再現する）、`--output-format=jsonl`等が
     # 位置引数列の途中に出現すると後続の`paths`値がunrecognizedとして除外される。
     # `parse_known_args`で残余を回収し、`paths`へ統合する経路で回避する。
     if sys_args and sys_args[0] in ("grep", "replace"):
-        args, extras = parser.parse_known_args(list(sys_args))
         unknown_options = [token for token in extras if token.startswith("-")]
         if unknown_options:
             parser.error(f"unrecognized arguments: {' '.join(unknown_options)}")
         if extras and hasattr(args, "paths"):
             args.paths = list(args.paths) + [pathlib.Path(p) for p in extras]
-    else:
-        args = parser.parse_args(list(sys_args))
+        extras = []
     subcommand = args.subcommand
     logging.basicConfig(level=logging.DEBUG if getattr(args, "verbose", False) else logging.INFO, format="%(message)s")
 
     spec = next(spec for spec in pyfltr.cli.parser.SUBCOMMANDS if spec.name == subcommand)
     if spec.execute is not None:
+        if extras:
+            parser.error(f"unrecognized arguments: {' '.join(extras)}")
         return spec.execute(parser, args)
-
-    pyfltr.cli.command_selection.apply_subcommand_defaults(args)
-
-    if getattr(args, "no_fix", False):
-        args.include_fix_stage = False
-
-    original_cwd = os.getcwd()
-    resolved_targets: list[pathlib.Path] | None = None
-    if args.work_dir is not None:
-        resolved_targets = [t.absolute() for t in args.targets]
-        args.work_dir = pathlib.Path(args.work_dir).expanduser().resolve()
 
     # カスタムコマンド用の再パースコールバック。cli/parserへの参照をここで保持することで
     # cli/pipeline→cli/parserの直接依存（循環importの原因）を回避する。
     def _reparse_with_custom(custom_commands: list[str]) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
-        p = pyfltr.cli.parser.build_parser(custom_commands)
-        a = p.parse_args(list(sys_args))
-        pyfltr.cli.command_selection.apply_subcommand_defaults(a)
-        return p, a
+        custom_options = {f"--{name}-args" for name in custom_commands}
+        extras_before_separator = extras[: extras.index("--")] if "--" in extras else extras
+        unknown_options = [
+            token
+            for token in extras_before_separator
+            if token.startswith("--") and token.partition("=")[0] not in custom_options
+        ]
+        if unknown_options:
+            parser.error(f"unrecognized arguments: {' '.join(unknown_options)}")
+        configured_parser = pyfltr.cli.parser.build_parser(custom_commands) if custom_commands else parser
+        return configured_parser, configured_parser.parse_args(argv)
 
     return pyfltr.cli.pipeline.run_impl(
         parser,
         args,
-        list(sys_args),
-        resolved_targets,
-        original_cwd=original_cwd,
-        reparse_fn=_reparse_with_custom,
+        original_cwd=os.getcwd(),
+        reparse_fn=_reparse_with_custom if extras else None,
     )
 
 

@@ -35,9 +35,18 @@ _STATIC_COMMAND_ALIASES: tuple[str, ...] = ("format", "lint", "test", "audit")
 
 
 class _HelpOnErrorArgumentParser(argparse.ArgumentParser):
+    keep_unknown_long_options = False
+
     def error(self, message: str) -> typing.NoReturn:
         self.print_help(sys.stderr)
         self.exit(2, f"\n{self.prog}: error: {message}\n")
+
+    def _parse_optional(self, arg_string: str) -> list[tuple[argparse.Action | None, str, str | None, str | None]] | None:
+        parsed = super()._parse_optional(arg_string)
+        if parsed is None and self.keep_unknown_long_options and arg_string.startswith("--") and "=" in arg_string:
+            # pyfltr: allow-comment 未登録の等号形式は値に空白があると位置引数になり、設定読込後の再解析に渡らない。
+            return super()._parse_optional(arg_string.partition("=")[0])
+        return parsed
 
 
 def preflight_tool_name_as_subcommand(sys_args: typing.Sequence[str]) -> None:
@@ -332,7 +341,8 @@ def build_parser(custom_commands: collections.abc.Iterable[str] = ()) -> "_HelpO
     registered: set[str] = set()
     for spec in SUBCOMMANDS:
         if spec.run_help is not None:
-            subparsers.add_parser(spec.name, parents=[common], help=spec.run_help)
+            run_parser = subparsers.add_parser(spec.name, parents=[common], help=spec.run_help)
+            run_parser.keep_unknown_long_options = True
         elif spec.registration_key not in registered:
             assert spec.register is not None
             spec.register(subparsers)
