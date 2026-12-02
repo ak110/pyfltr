@@ -44,7 +44,8 @@ tools: Read, Grep, Glob, Bash
 
    - 各ツールのサンプルは、サンプルディレクトリで`uv run pyfltr run`経由で実行される。
      実行アーカイブの生出力全文（`output.log`）、現行の診断（`diagnostics.json`）、
-     実際のコマンドライン（`tool_meta.json`）は`<採取先ディレクトリ>/<ツール名>/`へ保存される。
+     ツールのメタデータ（`tool_meta.json`）は`<採取先ディレクトリ>/<ツール名>/`へ保存される。
+     `record.json`の`commandline_observed`はコマンド列を確認できたかを示し、引数列そのものは含まない。
      実行時に解析へ渡った入力が1件だけの場合は`parse_input.log`にも保存され、比較はその入力を使う
      （vitestは一時ファイルのJSON reporter出力を解析するため、`output.log`と異なる）。
      実行時のcwd・設定・環境変数・終了コードは同じディレクトリの`record.json`にある

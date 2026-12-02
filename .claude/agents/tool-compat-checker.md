@@ -64,10 +64,12 @@ pyfltrは各ツールのバージョン追従が必要なため、差分の確�
      採取・比較用のコードを新たに作成しない
    - 採取の状態は`<採取先ディレクトリ>/summary.json`の`state`で確認する。
      採取できた場合（`comparable`・`no_parser`）の保存先は`<採取先ディレクトリ>/<tool>/`である。
-     生出力全文（`output.log`）、現行の解析結果（`diagnostics.json`）、実際のコマンドライン（`tool_meta.json`）と実行条件（`record.json`）が保存される
-   - `not_collected`では`output.log`・`diagnostics.json`・`tool_meta.json`は生成されない。
-     状態と理由は`summary.json`と`record.json`にあり、
-     実行段階によってはpyfltrの出力（`run.jsonl`・`run.stderr`）や準備コマンドの出力も残る。
+     生出力全文（`output.log`）、現行の解析結果（`diagnostics.json`）、ツールのメタデータ（`tool_meta.json`）と実行条件（`record.json`）が保存される。
+     コマンド列を確認できたかは`record.json`の`commandline_observed`を参照する。
+     引数列そのものは`tool_meta.json`にも`record.json`にも含まない
+   - `not_collected`の状態と理由は`summary.json`と`record.json`にある。
+     サンプルが指定した引数の一部がツールに渡らなかった場合も`not_collected`になる。
+     実行段階によっては生出力や診断、pyfltrの出力（`run.jsonl`・`run.stderr`）、準備コマンドの出力も残る。
      `reason`の理由（未導入・外部条件の不足など）を報告へ記す
    - 生出力と解析結果を比較し、出力が対象`CommandInfo.diagnostic_pattern`、`parser`、`path_resolving_parser`の登録済み解析処理に対応するか確かめる
    - 必須グループ（`file`、`line`、`message`）が正常に取得されるか確認
