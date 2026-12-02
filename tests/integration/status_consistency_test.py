@@ -157,13 +157,14 @@ def test_plain_linter_failure_emits_retry_command_and_archive(
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     header = next(record for record in records if record["kind"] == "header")
     command = next(record for record in records if record["kind"] == "command")
-    archived = pyfltr.state.archive.ArchiveStore(cache_root=cache_root).read_tool_meta(header["run_id"], "plain-linter")
+    tool_meta = cache_root / "runs" / header["run_id"] / "tools" / "plain-linter" / "tool.json"
+    archived = json.loads(tool_meta.read_text(encoding="utf-8"))
 
     assert exit_code == 1
     assert command["status"] == "failed"
     assert command["retry_command"]
     assert archived["status"] == "failed"
-    assert archived["retry_command"] == command["retry_command"]
+    assert {"commandline", "retry_command"}.isdisjoint(archived)
 
 
 def test_plain_linter_failure_triggers_fail_fast(
@@ -284,7 +285,6 @@ def test_tool_meta_keys_match_expected_set(tmp_path: pathlib.Path) -> None:
         "files",
         "elapsed",
         "diagnostics",
-        "commandline",
     }
 
 
@@ -308,7 +308,7 @@ def test_mcp_command_models_field_sets() -> None:
         "elapsed",
         "diagnostics",
         "slow_tests",
-        "retry_command",
+        "pytest_executions",
         "started_at",
         "finished_at",
         "launch_boundary_at",

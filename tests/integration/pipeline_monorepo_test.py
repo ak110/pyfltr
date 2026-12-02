@@ -654,6 +654,7 @@ def test_monorepo_subproject_diagnostics_round_trip_to_only_failed(
     tmp_path: pathlib.Path,
     mocker,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     config_extra = 'mypy = true\nmypy-runner = "direct"\n'
     _write_pyproject(tmp_path, "root", extra=config_extra)
@@ -672,15 +673,17 @@ def test_monorepo_subproject_diagnostics_round_trip_to_only_failed(
         return subprocess.CompletedProcess(commandline, returncode=0, stdout="")
 
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
-    base_args = ["run", "--work-dir", str(tmp_path), "--commands=mypy", "--no-cache", "--no-gitignore"]
+    base_args = ["run", "--work-dir", str(tmp_path), "--commands=mypy", "--no-cache", "--no-gitignore", "--output-format=jsonl"]
     assert pyfltr.cli.main.run(base_args) == 1
+
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    command = next(record for record in records if record["kind"] == "command" and record["status"] == "failed")
+    assert shlex.split(command["retry_command"])[-1] == str((tmp_path / "pkg_a" / "x.py").resolve())
 
     store = pyfltr.state.archive.ArchiveStore(cache_root=cache_root)
     run_id = store.list_runs(limit=1)[0].run_id
     diagnostics = store.read_tool_diagnostics(run_id, "mypy")
     assert [entry["file"] for entry in diagnostics] == ["pkg_a/x.py"]
-    retry_command = store.read_tool_meta(run_id, "mypy")["retry_command"]
-    assert shlex.split(retry_command)[-1] == str((tmp_path / "pkg_a" / "x.py").resolve())
 
     mock_run.reset_mock()
     assert pyfltr.cli.main.run([*base_args, "--only-failed", "--from-run", run_id]) == 1

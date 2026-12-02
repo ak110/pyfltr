@@ -185,12 +185,16 @@ class RunOverviewModel(pydantic.BaseModel):
 
 
 class CommandMetaModel(pydantic.BaseModel):
-    """コマンドのmeta情報。`CommandDiagnosticsModel.command_meta`の値。
-
-    保存済みの既知の項目を保持する。過去のコマンド列・再試行コマンドは返さない。
-    `hint_urls`・`hints`は`CommandDiagnosticsModel`の同名フィールドが返す。
-    `slow_tests`・`pytest_executions`は保存されている場合だけ直列化する。
-    """
+    model_config = pydantic.ConfigDict(
+        json_schema_extra={
+            "description": (
+                "コマンドのmeta情報。`CommandDiagnosticsModel.command_meta`の値。\n\n"
+                "保存済みの既知の項目を保持する。過去のコマンド列・再試行コマンドは返さない。\n"
+                "`hint_urls`・`hints`は`CommandDiagnosticsModel`の同名フィールドが返す。\n"
+                "`slow_tests`・`pytest_executions`は保存されている場合だけ直列化する。"
+            )
+        }
+    )
 
     command: str = pydantic.Field(description="コマンド名。")
     type: str = pydantic.Field(description="コマンドの種別（formatter / linter / tester）。")
@@ -237,14 +241,18 @@ class CommandMetaModel(pydantic.BaseModel):
 
 
 class CommandDiagnosticsModel(pydantic.BaseModel):
-    """コマンドの詳細情報（`tool.json`のmeta情報 + diagnostics.jsonl全件）。`show_run_diagnostics`ツールの戻り値。
-
-    `command_meta`は保存済みの既知の項目を`CommandMetaModel`として返す。
-
-    JSONL本体・`tool.json`の双方で`hint_urls`キー（アンダースコア区切り）を採用するため、
-    Pydantic側でも属性名・出力キー名ともに`hint_urls`で揃える。
-    同様に`hints`キーも`tool.json`と同名で揃える。
-    """
+    model_config = pydantic.ConfigDict(
+        json_schema_extra={
+            "description": (
+                "コマンドの詳細情報（`tool.json`のmeta情報 + diagnostics.jsonl全件）。"
+                "`show_run_diagnostics`ツールの戻り値。\n\n"
+                "`command_meta`は保存済みの既知の項目を`CommandMetaModel`として返す。\n\n"
+                "JSONL本体・`tool.json`の双方で`hint_urls`キー（アンダースコア区切り）を採用するため、\n"
+                "Pydantic側でも属性名・出力キー名ともに`hint_urls`で揃える。\n"
+                "同様に`hints`キーも`tool.json`と同名で揃える。"
+            )
+        }
+    )
 
     command_meta: CommandMetaModel = pydantic.Field(description="コマンドのmeta情報。")
     diagnostics: list[DiagnosticModel] = pydantic.Field(description="diagnosticの全件一覧。")

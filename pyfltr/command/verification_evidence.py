@@ -1,5 +1,3 @@
-"""検証結果の照合に使う項目を、任意の起動引数を保存せずに取り出す。"""
-
 import configparser
 import dataclasses
 import os
@@ -51,22 +49,22 @@ def pytest_options(arguments: list[str], *, cwd: pathlib.Path, files: list[pathl
     workers: int | str | None = None
     maxfail: int | None = None
     known = True
-    tokens = iter(arguments)
-    for token in tokens:
-        option, separator, value = token.partition("=")
-        if token == "--tb=short" or _neutral_pytest_option(token):
+    remaining = iter(arguments)
+    for argument in remaining:
+        option, separator, value = argument.partition("=")
+        if argument == "--tb=short" or _neutral_pytest_option(argument):
             continue
-        if token == "-p" and next(tokens, "") == "no:cacheprovider":
+        if argument == "-p" and next(remaining, "") == "no:cacheprovider":
             continue
         if option == "--ignore":
-            value = value if separator else next(tokens, "")
+            value = value if separator else next(remaining, "")
             if files is None or not _unrelated_pytest_path(cwd, value, files):
                 known = False
             continue
         if option not in {"--basetemp", "--maxfail", "-n", "--numprocesses"}:
             known = False
             continue
-        value = value if separator else next(tokens, "")
+        value = value if separator else next(remaining, "")
         if not value or value.startswith("-") or "\0" in value:
             known = False
         elif option == "--basetemp":
@@ -143,7 +141,7 @@ def _pytest_addopts(path: pathlib.Path) -> list[str] | None:
 
 
 def pytest_config_options(cwd: pathlib.Path, files: list[pathlib.Path]) -> PytestOptions:
-    # 空の専用設定も有効であり、他の設定を隠しうる。探索順や設定の勝者は推測しない。
+    # 空の専用設定も有効であり、他の設定を隠しうる。探索順やどの設定が優先されるかは推測しない。 pyfltr: allow-comment
     try:
         locations = {cwd, *(file.parent for file in files)}
         starts = locations | {location.resolve() for location in locations}
@@ -184,16 +182,16 @@ def builtin_ty_settings(commandline: list[str], *, builtin: bool, cwd: pathlib.P
 
 
 def ty_options_known(arguments: list[str], cwd: pathlib.Path, root: pathlib.Path) -> bool:
-    tokens = iter(arguments)
-    for token in tokens:
-        if token == "--error-on-warning":
+    remaining = iter(arguments)
+    for option in remaining:
+        if option == "--error-on-warning":
             continue
-        if token not in {"--python-version", "--output-format", "--error", "--warn", "--ignore", "--extra-search-path"}:
+        if option not in {"--python-version", "--output-format", "--error", "--warn", "--ignore", "--extra-search-path"}:
             return False
-        value = next(tokens, "")
+        value = next(remaining, "")
         if not value or value.startswith("-") or "\0" in value:
             return False
-        if token == "--extra-search-path":
+        if option == "--extra-search-path":
             try:
                 directory = (cwd / value).resolve()
                 if not directory.is_relative_to(root.resolve()) or not directory.is_dir():

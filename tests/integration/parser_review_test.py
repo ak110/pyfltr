@@ -225,7 +225,7 @@ def test_collect_and_compare_selected_tools(tmp_path: pathlib.Path) -> None:
     assert check["state"] == collect.STATE_COMPARABLE
     assert check["diagnostic_count"] >= 1
     assert "F401" in pathlib.Path(check["output"]).read_text(encoding="utf-8")
-    assert check["commandline"]
+    assert check["commandline_observed"] is True
     assert pathlib.Path(check["run_jsonl"]) == collector.output_dir / "ruff-check" / "run.jsonl"
     assert pathlib.Path(check["run_jsonl"]).is_file()
     assert summary["counts"] == {collect.STATE_NO_PARSER: 1, collect.STATE_COMPARABLE: 1}

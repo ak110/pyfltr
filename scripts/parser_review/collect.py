@@ -31,7 +31,7 @@ _NOT_RUN_STATUSES = frozenset({"resolution_failed", "skipped"})
 INPUTS_FILENAME = "inputs.jsonl"
 SUMMARY_FILENAME = "summary.json"
 _CAPTURE_RUN = pathlib.Path(capture_run.__file__).resolve()
-_PARSE_INPUTS_FILENAME = "parse_inputs.json"
+_CAPTURE_FILENAME = "capture.json"
 
 
 @dataclasses.dataclass
@@ -233,8 +233,9 @@ def collect_sample(collector: Collector, sample: Sample) -> dict[str, typing.Any
         return _not_collected(record, "中断要求により実行しなかった")
     _write_sample(sample, sample_dir)
     env = _pyfltr_env(sample)
-    parse_inputs_path = work_dir / _PARSE_INPUTS_FILENAME
-    parse_inputs_path.unlink(missing_ok=True)
+    capture_path = work_dir / _CAPTURE_FILENAME
+    capture_path.unlink(missing_ok=True)
+    expected_args = [str(arg) for arg in record["settings"].get(f"{sample.tool}-args", [])]
     try:
         if sample.git:
             _git_init(sample_dir)
@@ -270,7 +271,11 @@ def collect_sample(collector: Collector, sample: Sample) -> dict[str, typing.Any
         collector,
         _pyfltr_argv(sample),
         cwd=sample_dir,
-        env={**env, capture_run.CAPTURE_ENV: str(parse_inputs_path)},
+        env={
+            **env,
+            capture_run.CAPTURE_ENV: str(capture_path),
+            capture_run.EXPECTED_ARGS_ENV: json.dumps(expected_args),
+        },
         stdout_path=work_dir / "run.jsonl",
         stderr_path=work_dir / "run.stderr",
     )
@@ -327,21 +332,24 @@ def collect_sample(collector: Collector, sample: Sample) -> dict[str, typing.Any
     (work_dir / "diagnostics.json").write_text(json.dumps(diagnostics, ensure_ascii=False, indent=2), encoding="utf-8")
     (work_dir / "tool_meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     record["output"] = str(output_path)
-    record["commandline"] = meta.get("commandline")
     record["diagnostic_count"] = sum(len(item.get("messages", [])) for item in diagnostics)
-    parse_input = _single_parse_input(parse_inputs_path)
-    if parse_input is not None:
+    try:
+        capture = json.loads(capture_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return _not_collected(record, f"採取結果を読み込めない: {exc}", "run.stderrを確認してください")
+    record["commandline_observed"] = capture["commandline_observed"]
+    if len(capture["parse_inputs"]) == 1:
         parse_input_path = work_dir / "parse_input.log"
-        parse_input_path.write_text(parse_input, encoding="utf-8")
+        parse_input_path.write_text(capture["parse_inputs"][0], encoding="utf-8")
         record["parse_input"] = str(parse_input_path)
     if result.stopped:
         record["stopped_leftover_pids"] = result.stopped
-    missing_args = _missing_args(record["settings"], sample.tool, record["commandline"])
+    missing_args = capture["missing_args"]
     if missing_args:
         return _not_collected(
             record,
             f"サンプルが指定した引数{missing_args}が実際のコマンドラインに無い（pyfltrの注入で置き換えられた）",
-            "tool_meta.jsonのcommandlineとpyfltrの注入規則を読み、サンプルの設定を意図した引数が渡る形へ直してください",
+            "pyfltrの注入規則を読み、サンプルの設定を意図した引数が渡る形へ直してください",
         )
     aborted = _aborted_before_inspection(sample.tool, output)
     if aborted is not None:
@@ -358,20 +366,6 @@ def collect_sample(collector: Collector, sample: Sample) -> dict[str, typing.Any
     ):
         record["attention"] = "ツールは失敗したが診断が0件。外部条件の不足か解析の欠落かを生出力で確認する"
     return record
-
-
-def _single_parse_input(path: pathlib.Path) -> str | None:
-    if not path.is_file():
-        return None
-    inputs = json.loads(path.read_text(encoding="utf-8"))
-    if len(inputs) != 1:
-        return None
-    return inputs[0]
-
-
-def _missing_args(settings: dict[str, typing.Any], tool: str, commandline: list[str] | None) -> list[str]:
-    actual = set(commandline or [])
-    return [str(arg) for arg in settings.get(f"{tool}-args", []) if str(arg) not in actual]
 
 
 def _aborted_before_inspection(tool: str, output: str) -> str | None:

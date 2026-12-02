@@ -55,6 +55,7 @@ def test_retry_command_and_only_failed_keep_target_written_with_dot_dot(
     tmp_path: pathlib.Path,
     mocker,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     target: str,
     entity: str,
 ) -> None:
@@ -74,13 +75,12 @@ def test_retry_command_and_only_failed_keep_target_written_with_dot_dot(
         return subprocess.CompletedProcess(commandline, returncode=1 if files else 0, stdout=stdout)
 
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
-    base_args = ["run", "--work-dir", str(work_dir), "--commands=mypy", "--no-cache", "--no-gitignore"]
+    base_args = ["run", "--work-dir", str(work_dir), "--commands=mypy", "--no-cache", "--no-gitignore", "--output-format=jsonl"]
     assert pyfltr.cli.main.run([*base_args, target]) == 1
 
-    store = pyfltr.state.archive.ArchiveStore(cache_root=cache_root)
-    run_id = store.list_runs(limit=1)[0].run_id
-    retry_command = store.read_tool_meta(run_id, "mypy")["retry_command"]
-    assert shlex.split(retry_command)[-1] == str((tmp_path / entity).resolve())
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    command = next(record for record in records if record["kind"] == "command")
+    assert shlex.split(command["retry_command"])[-1] == str((tmp_path / entity).resolve())
 
     mock_run.reset_mock()
     assert pyfltr.cli.main.run([*base_args, "--only-failed", target]) == 1

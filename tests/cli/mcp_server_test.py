@@ -23,6 +23,7 @@ import pyfltr.cli.mcp_server
 import pyfltr.cli.pipeline
 import pyfltr.command.completion
 import pyfltr.command.slow_tests
+import pyfltr.command.verification_evidence
 import pyfltr.grep_.history
 import pyfltr.grep_.preview
 import pyfltr.grep_.replacer
@@ -77,9 +78,20 @@ async def test_show_run_diagnostics_serializes_optional_meta_conditionally(tmp_p
     run_id = store.start_run(commands=["mypy", "pytest"])
     store.write_tool_result(run_id, _make_result("mypy", returncode=0))
     slow_tests = [pyfltr.command.slow_tests.SlowTest("tests/a_test.py::test_x", "call", 1.5)]
+    execution = pyfltr.command.verification_evidence.PytestExecution(
+        cwd=str(tmp_path),
+        files=["tests/a_test.py"],
+        file_scope_confirmed=False,
+        options=pyfltr.command.verification_evidence.PytestOptions(known=True, workers=2),
+        started_at="2026-11-05T00:00:00+00:00",
+        finished_at="2026-11-05T00:00:01+00:00",
+        returncode=1,
+        timed_out=False,
+    )
     pytest_result = dataclasses.replace(
         _make_result("pytest", returncode=1, command_type="tester"),
         slow_tests=slow_tests,
+        pytest_executions=[execution],
         retry_command="pyfltr run --commands=pytest tests/a_test.py",
         started_at="2026-11-05T00:00:00+00:00",
         finished_at="2026-11-05T00:00:01+00:00",
@@ -98,7 +110,7 @@ async def test_show_run_diagnostics_serializes_optional_meta_conditionally(tmp_p
     assert isinstance(serialized_commands, list)
     mypy_meta = serialized_commands[0]["command_meta"]
     assert "slow_tests" not in mypy_meta
-    assert "retry_command" not in mypy_meta
+    assert "pytest_executions" not in mypy_meta
     assert "started_at" not in mypy_meta
     assert "finished_at" not in mypy_meta
     assert "launch_boundary_at" not in mypy_meta
@@ -109,7 +121,8 @@ async def test_show_run_diagnostics_serializes_optional_meta_conditionally(tmp_p
         "2026-11-05T00:00:01+00:00",
     )
     assert pytest_meta["slow_tests"] == [test.to_dict() for test in slow_tests]
-    assert pytest_meta["retry_command"] == "pyfltr run --commands=pytest tests/a_test.py"
+    assert pytest_meta["pytest_executions"] == [dataclasses.asdict(execution)]
+    assert {"commandline", "retry_command"}.isdisjoint(pytest_meta)
 
 
 @pytest.mark.asyncio
@@ -314,7 +327,7 @@ async def test_show_run_diagnostics_publishes_projected_contract() -> None:
         "elapsed",
         "diagnostics",
         "slow_tests",
-        "retry_command",
+        "pytest_executions",
         "started_at",
         "finished_at",
         "launch_boundary_at",
