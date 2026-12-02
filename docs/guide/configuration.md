@@ -634,7 +634,7 @@ pytest-always-targets = ["*_invariant_test.py"]
   設定ファイルを変えずに、変更範囲のテストだけを実行する用途に使う。
   渡したパスに対応する通常の対象と、`pytest-fast-targets`によるfastの対象選定は変わらない。
   `--only-failed`との併用では、前回失敗した常時追加テストも再実行の候補へ加えない。
-  指定の有無は実行アーカイブの`argv`に残る
+  指定すると、`show-run`の`verification_input.always_targets`が`false`になる
 
 ### pytestの変更影響選択 {#pytest-impact-selection}
 

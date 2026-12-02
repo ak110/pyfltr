@@ -1028,19 +1028,21 @@ grep/replace系ツール（`grep`・`replace`・`replace_undo`・`replace_histor
 
 #### 応答スキーマの方針
 
-実行アーカイブの保存メタデータを構造化して返すツールは、値の長さがチェック対象ファイル数に比例する項目を応答へ含めない。
-`show_run_diagnostics`の`command_meta`は`tool.json`から`commandline`を除いた項目を返す。
-対象ファイルを引数へ展開するツールでは`commandline`の長さが対象ファイル数に比例し、
-大規模な対象では応答の大半を占めて診断本体の読み取りを妨げるためである。
-完全な引数列は`pyfltr show-run <run_id> --commands=<name>`と実行アーカイブの`tool.json`から取得する。
+CLIとMCPのアーカイブは同じ形式で保存する。
+`ArchiveStore`は起動時の引数列とツールごとのコマンド列・再試行コマンドを保存しない。
+古いアーカイブも読み取り時に`argv`・`commandline`・`retry_command`を除く。
+実行直後の再試行案内は保存済みの情報を使わないため、この変更の対象外である。
 
-保存ファイルの全文取得を目的とする`show_run_output`は本方針の対象外とし、`output.log`をそのまま返す。
+`meta.json`の`verification_input`には、指定対象や再利用時に照合する設定だけを保存する。
+`ty`の起動経路と許容設定は静的チェックの実行単位へ、pytestの実行対象と起動時の設定は`tool.json`の
+`pytest_executions`へ記録する。
+どちらも渡された任意の引数を保存しない。
+起動確認は静的チェックの`outcome`、pytestではプロセスの開始・終了の観測に基づく。
+`show_run_diagnostics`は保存済みの既知のメタデータと診断を返す。
+
+`show_run_output`は`output.log`をそのまま返す。
 大きな出力は`show_run_output`の行範囲と`show_run_diagnostics`の指摘範囲（`offset`・`limit`）で分割取得する。
 範囲を省略した呼び出しは全文・全件を返し、既定の切り詰めは設けない。
-既存の呼び出し側が全文・全件を前提とするためである。
-`show_run`が返す`meta`も対象外とする。
-`meta.json`の`argv`は利用者が起動時に渡した引数を保持し、
-pyfltrが対象ファイルへ展開した結果を含まないためである。
 
 #### MCPライブラリ
 

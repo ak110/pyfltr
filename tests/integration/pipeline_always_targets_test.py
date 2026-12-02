@@ -256,13 +256,15 @@ async def test_mcp_run_no_always_targets(tmp_path: pathlib.Path, mocker) -> None
     assert _pytest_file_args(mock_run) == [["selected_test.py"]]
 
 
-def _archived_argv(cache_root: pathlib.Path) -> list[str]:
+def _archived_input(cache_root: pathlib.Path) -> dict[str, object]:
     metas = list(cache_root.rglob("meta.json"))
     assert len(metas) == 1
-    return json.loads(metas[0].read_text(encoding="utf-8"))["argv"]
+    meta = json.loads(metas[0].read_text(encoding="utf-8"))
+    assert "argv" not in meta
+    return meta["verification_input"]
 
 
-def test_cli_no_always_targets_is_recorded_in_archive_argv(
+def test_cli_no_always_targets_is_recorded_in_archive_input(
     tmp_path: pathlib.Path, mocker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project = tmp_path / "proj"
@@ -280,18 +282,21 @@ def test_cli_no_always_targets_is_recorded_in_archive_argv(
             "--work-dir",
             str(project),
             "--no-cache",
-            "--no-gitignore",
+            "--pytest-args=-k synthetic-unused-marker",
         ],
     )
     proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
     mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
 
     assert pyfltr.cli.main.run() == 0
-    assert "--no-always-targets" in _archived_argv(cache_root)
+    assert _archived_input(cache_root)["always_targets"] is False
+    for path in (*cache_root.rglob("meta.json"), *cache_root.rglob("tool.json")):
+        assert "synthetic-unused-marker" not in path.read_text(encoding="utf-8")
+    assert _archived_input(cache_root)["additional_options_known"] is False
 
 
 @pytest.mark.asyncio
-async def test_mcp_no_always_targets_is_recorded_in_archive_argv(
+async def test_mcp_no_always_targets_is_recorded_in_archive_input(
     tmp_path: pathlib.Path, mocker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project = tmp_path / "proj"
@@ -302,8 +307,91 @@ async def test_mcp_no_always_targets_is_recorded_in_archive_argv(
     proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
     mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
 
-    await pyfltr.cli.mcp_run_tools.tool_run(
-        paths=["tests/selected_test.py"], commands=["pytest"], work_dir=str(project), no_always_targets=True
+    result = await pyfltr.cli.mcp_run_tools.tool_run(
+        paths=["tests/selected_test.py"],
+        commands=["pytest"],
+        work_dir=str(project),
+        no_always_targets=True,
+        exclude_fence_under=["synthetic-mcp-input-marker"],
     )
+    assert result.exit_code == 0
 
-    assert "--no-always-targets" in _archived_argv(cache_root)
+    assert _archived_input(cache_root)["always_targets"] is False
+    assert _archived_input(cache_root)["targets"] == ["tests/selected_test.py"]
+    assert _archived_input(cache_root)["additional_options_known"] is False
+    for path in (*cache_root.rglob("meta.json"), *cache_root.rglob("tool.json")):
+        assert "synthetic-mcp-input-marker" not in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("args", "targets", "launched", "returncode", "known"),
+    [
+        ("", [], True, 0, True),
+        ("--basetemp=.verify-fixtures -n 2 --maxfail=10", ["tests/selected_test.py"], True, 0, True),
+        ("-n 3 --maxfail=1", [], True, 0, True),
+        ("-k synthetic-filter", ["tests/selected_test.py"], True, 0, False),
+        ("", ["tests/selected_test.py"], True, 1, True),
+        ("", ["tests/selected_test.py"], False, 127, True),
+    ],
+)
+def test_pytest_archive_separates_full_inputs_from_actual_executions(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker,
+    args: str,
+    targets: list[str],
+    launched: bool,
+    returncode: int,
+    known: bool,
+) -> None:
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "uv.lock").touch()
+    _write_project(project, extra="pytest = true\nrespect-gitignore = false\n")
+    cache_root = tmp_path / "cache"
+    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(cache_root))
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+
+    def tool(commandline, *_args, **kwargs):
+        assert commandline[:4] == ["uv", "run", "--frozen", "pytest"]
+        if launched:
+            kwargs["on_subprocess_start"]()
+            kwargs["on_subprocess_end"]()
+        return subprocess.CompletedProcess(commandline, returncode=returncode, stdout="")
+
+    mocker.patch("pyfltr.command.process.run_subprocess", side_effect=tool)
+    assert pyfltr.cli.main.run(
+        [
+            "run",
+            "--commands=pytest",
+            "--no-cache",
+            "--work-dir",
+            str(project),
+            f"--pytest-args={args}",
+            *(str(project / target) for target in targets),
+        ]
+    ) == bool(returncode)
+
+    recorded_input = _archived_input(cache_root)
+    assert recorded_input["targets"] == targets
+    assert recorded_input["additional_options_known"] is known
+    (tool_path,) = cache_root.rglob("tool.json")
+    raw = json.loads(tool_path.read_text(encoding="utf-8"))
+    assert raw["returncode"] == returncode
+    if not launched:
+        assert "pytest_executions" not in raw
+        return
+    (execution,) = raw["pytest_executions"]
+    assert execution["started_at"] <= execution["finished_at"]
+    assert execution["options"]["known"] is known
+    assert execution["file_scope_confirmed"] is (known and returncode == 0)
+    assert set(execution["files"]) == set(
+        targets or ["tests/selected_test.py", "tests/other_test.py", "tests/repo_invariant_test.py"]
+    )
+    if "--basetemp" in args:
+        assert execution["options"]["basetemp"] == str(project / ".verify-fixtures")
+        assert execution["options"]["workers"] == 2
+        assert execution["options"]["maxfail"] == 10
+    if "-n 3" in args:
+        assert execution["options"]["workers"] == 3
+        assert execution["options"]["maxfail"] == 1

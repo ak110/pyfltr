@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import logging
 import sys
 import typing
@@ -228,9 +229,11 @@ def _print_run_overview_text(
     tool_summaries: list[dict[str, typing.Any]],
 ) -> None:
     print(f"run_id: {run_id}")
-    for key in ("started_at", "finished_at", "status", "interruption_reason", "exit_code", "files", "cwd"):
+    for key in ("started_at", "finished_at", "status", "interruption_reason", "exit_code", "files", "cwd", "version"):
         if key in meta and meta[key] is not None:
             print(f"{key}: {meta[key]}")
+    if "verification_input" in meta:
+        print(f"verification_input: {json.dumps(meta['verification_input'], ensure_ascii=False)}")
     commands = meta.get("commands") or []
     if commands:
         print(f"commands: {','.join(commands)}")
@@ -319,8 +322,8 @@ def _print_tool_detail_text(
     ):
         if key in tool_meta and tool_meta[key] is not None:
             print(f"{key}: {tool_meta[key]}")
-    if tool_meta.get("commandline"):
-        print(f"commandline: {tool_meta['commandline']}")
+    if "pytest_executions" in tool_meta:
+        print(f"pytest_executions: {json.dumps(tool_meta['pytest_executions'], ensure_ascii=False)}")
     hint_urls = tool_meta.get("hint_urls")
     if isinstance(hint_urls, dict) and hint_urls:
         print("hint_urls:")

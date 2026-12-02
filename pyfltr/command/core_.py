@@ -26,6 +26,7 @@ if typing.TYPE_CHECKING:
     import pyfltr.command.only_failed
     import pyfltr.command.process
     import pyfltr.command.subprojects
+    import pyfltr.command.verification_evidence
 
     Subproject = pyfltr.command.subprojects.Subproject
 
@@ -218,6 +219,7 @@ class CommandResult:
     適用できる （切り詰め分はアーカイブから復元可能）。`--no-archive` やアーカイブ初期化
     失敗時は `False` のままとなり、切り詰めをスキップして全文をJSONLに出力する。
     """
+    pytest_executions: "list[pyfltr.command.verification_evidence.PytestExecution]" = dataclasses.field(default_factory=list)
     retry_command: str | None = None
     """対象のツール1件を再実行するためのshellコマンド文字列 （toolレコード用）。
 
@@ -546,6 +548,7 @@ class CommandResult:
             target_files=merged_target_files,
             archived=any_archived,
             retry_command=head.retry_command,
+            pytest_executions=[execution for result in results for execution in result.pytest_executions],
             cached=all(r.cached for r in results),
             cached_from=head.cached_from,
             fixed_files=merged_fixed_files,

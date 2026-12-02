@@ -32,6 +32,7 @@ import pyfltr.command.tool_version
 import pyfltr.command.two_step.base
 import pyfltr.command.two_step.prettier
 import pyfltr.command.two_step.ruff
+import pyfltr.command.verification_evidence
 import pyfltr.command.vitest
 import pyfltr.config.config
 import pyfltr.config.model
@@ -41,6 +42,7 @@ import pyfltr.parsing.pytest_config
 import pyfltr.paths
 import pyfltr.run_options
 import pyfltr.text.exclude_fence
+import pyfltr.timestamps
 import pyfltr.tool_types
 import pyfltr.tools
 import pyfltr.warnings_
@@ -415,6 +417,12 @@ def _prepare_execution_params(
             command, detail_ctx, args, "fix_fallback_lint", targets, fallback_args, injected_config=None
         )
     if planned_unit is not None:
+        if command == "ty":
+            root = detail_ctx.base.start_cwd if detail_ctx is not None else start_cwd or pathlib.Path.cwd()
+            settings = pyfltr.command.verification_evidence.builtin_ty_settings(
+                commandline, builtin=command_info.builtin, cwd=cwd or root, root=root
+            )
+            planned_unit = dataclasses.replace(planned_unit, settings={**planned_unit.settings, "ty": settings})
         planned_unit = dataclasses.replace(planned_unit, effective_runner=resolved.effective_runner)
 
     file_path_remap: dict[str, str] | None = None
@@ -525,11 +533,13 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
                 pyfltr.command.textlint_fix.record_lint_confirmations(request, lint_confirmation_keys, cached_result.output)
             return cached_result
 
-    proc = (
-        pyfltr.command.process.record_execution(request, _run_lychee)
-        if request.command == "lychee"
-        else pyfltr.command.process.run_recorded_process(request)
-    )
+    pytest_execution = None
+    if request.command == "pytest":
+        proc, pytest_execution = _run_observed_pytest(request)
+    elif request.command == "lychee":
+        proc = pyfltr.command.process.record_execution(request, _run_lychee)
+    else:
+        proc = pyfltr.command.process.run_recorded_process(request)
     returncode = proc.returncode
 
     output = proc.stdout.strip()
@@ -560,6 +570,9 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
         slow_tests=slow_tests,
     )
 
+    if pytest_execution is not None:
+        result.pytest_executions.append(pytest_execution)
+
     if request.command == "lychee" and proc.returncode == 2 and not proc.timeout_exceeded:
         classification = pyfltr.command.lychee.classify_failures(output)
         if classification is not None and classification[0]:
@@ -569,6 +582,74 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
         cache_context.store(result, run_id=request.ctx.cache_run_id)
 
     return result
+
+
+def _run_observed_pytest(
+    request: pyfltr.command.core_.ExecutionRequest,
+) -> tuple[
+    pyfltr.command.process.CompletedProcessWithTimeoutInfo,
+    pyfltr.command.verification_evidence.PytestExecution | None,
+]:
+    root = request.ctx.base.start_cwd
+    cwd = request.cwd or root
+    params = request.params
+    file_args = [
+        _original_file_argument(path, subproject_cwd=request.ctx.subproject_cwd, start_cwd=root) for path in params.targets
+    ]
+    count = len(file_args)
+    file_scope = (
+        count > 0
+        and pyfltr.config.model.command_setting(request.ctx.config.values, "pytest", "pass-filenames", True)
+        and all(not path.startswith("-") for path in file_args)
+        and params.commandline[-count:] == file_args
+    )
+    options = pyfltr.command.verification_evidence.PytestOptions(known=False)
+    prefix = params.commandline_prefix
+    if (
+        file_scope
+        and params.command_info.builtin
+        and prefix == ["uv", "run", "--frozen", "pytest"]
+        and not request.env.get("PYTEST_PLUGINS")
+    ):
+        options = pyfltr.command.verification_evidence.pytest_options(params.commandline[len(prefix) : -count], cwd=cwd)
+        env_options = pyfltr.command.verification_evidence.pytest_options_from_text(
+            request.env.get("PYTEST_ADDOPTS", ""), cwd=cwd
+        )
+        files = [cwd / file for file in file_args]
+        config_options = pyfltr.command.verification_evidence.pytest_config_options(cwd, files)
+        options = pyfltr.command.verification_evidence.merge_pytest_options(config_options, env_options, options)
+
+    started_at: str | None = None
+    finished_at: str | None = None
+
+    def on_start() -> None:
+        nonlocal started_at, finished_at
+        started_at = pyfltr.timestamps.now_iso()
+        finished_at = None
+        if request.ctx.on_subprocess_start is not None:
+            request.ctx.on_subprocess_start()
+
+    def on_end() -> None:
+        nonlocal finished_at
+        finished_at = pyfltr.timestamps.now_iso()
+        if request.ctx.on_subprocess_end is not None:
+            request.ctx.on_subprocess_end()
+
+    ctx = dataclasses.replace(request.ctx, on_subprocess_start=on_start, on_subprocess_end=on_end)
+    proc = pyfltr.command.process.run_recorded_process(dataclasses.replace(request, ctx=ctx))
+    if started_at is None or finished_at is None:
+        return proc, None
+
+    return proc, pyfltr.command.verification_evidence.PytestExecution(
+        cwd=str(cwd),
+        files=[pyfltr.paths.to_start_relative(path, start_cwd=root) for path in params.targets] if file_scope else [],
+        file_scope_confirmed=file_scope and options.known and proc.returncode == 0 and not proc.timeout_exceeded,
+        options=options,
+        started_at=started_at,
+        finished_at=finished_at,
+        returncode=proc.returncode,
+        timed_out=proc.timeout_exceeded,
+    )
 
 
 def _run_lychee(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:

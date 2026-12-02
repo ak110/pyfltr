@@ -232,6 +232,22 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-det
 同じツールが`fix`ステージと通常ステージの両方で実行された場合、通常診断ではツール名を保存キーとし、
 通常ステージ側の結果で上書きする。
 
+以前の記録を含め、通常の照会に起動時の引数列、ツールのコマンド列、再試行コマンドは表示しない。
+新しい記録には、照合に必要な項目だけを保存する。
+ツールの生出力・診断本文と、実行直後の再試行案内は従来どおりである。
+
+- 概要の`verification_input`: 実行モード、起点から見た指定パス（省略時は空）、ツールの選択・有効化・無効化、
+  常時追加試験の有無、変更ファイルや失敗分への絞り込みの有無、追加指定を認識できたかを確認できる。
+  `pytest_options`はpyfltrに渡したpytestの専用領域・ワーカー数・最大失敗数を示し、実際に使った証拠ではない
+- `--commands=pytest`の`pytest_executions`: 実際の起動ごとに、起点から見た対象、実行ディレクトリ、成否・時刻と、
+  コマンド、`PYTEST_ADDOPTS`、pytestの設定ファイルから確認できた`options`を取得できる。
+  ファイルを引数で渡さない設定、対象を選別する追加指定、設定を確認できない場合や失敗では`file_scope_confirmed`が真にならない。
+  この項目だけでは、個別のテストケースを収集したことや、専用領域に必要なファイルが生成されたことは確認できない
+- `--execution-details`の`ty`: `units[].settings.ty`の`standard_invocation`と`options_known`は、
+  組み込みの`uv run --frozen ty check`の起動経路と、探索先を含む追加設定を確認できたかを示す。
+  実行結果と対象は`outcome`、`file_scope_confirmed`、`file_arguments`で確認する。
+  実行ファイルや対象を更新した後の照合には、別途、更新時刻などの確認が必要である
+
 ### 静的チェックの予定と実績 {#static-check-details}
 
 実行前に、普段のコマンドに `--plan` を足すと、型チェックやlintに割り当てるファイルと設定をJSONで取得できる。
@@ -331,7 +347,7 @@ MCPクライアントがstdinを閉じた時点でサーバーが終了する。
 | --- | --- | --- |
 | `list_runs` | `pyfltr list-runs` | run一覧を新しい順で返す。`limit`で件数制御（既定20件） |
 | `show_run` | `pyfltr show-run <run_id>` | 指定runのmeta、経過時間の要約（`timing`）、ツール別サマリを返す。前方一致・`latest`エイリアス（作業ディレクトリによらず最新のrun）可 |
-| `show_run_diagnostics` | `pyfltr show-run <run_id> --commands=<name>` | 指定runのコマンドmeta情報とdiagnostics全件を返す（複数指定可）。チェック対象ファイルの引数列は含めない。`offset`・`limit`で指摘の範囲を指定して分割取得できる |
+| `show_run_diagnostics` | `pyfltr show-run <run_id> --commands=<name>` | 指定runのコマンドmeta情報とdiagnostics全件を返す（複数指定可）。生の起動引数を含めず、pytestの実行実績がある場合は構造化した対象を返す。`offset`・`limit`で指摘の範囲を指定して分割取得できる |
 | `show_run_output` | `pyfltr show-run <run_id> --commands=<name> --output` | 指定runのoutput.log全文を返す（複数指定可）。`offset`・`limit`で行範囲を指定して分割取得できる |
 | `run` | `pyfltr run` / `fast` / `ci` | lint/format/testを実行しrun_id・失敗ツール名・retry_commands・警告（対処を含む）・次の操作の案内等を返す。`mode`で実行モードを選ぶ |
 | `grep` | `pyfltr grep` | ファイル横断の正規表現検索（pyfltr exclude/.gitignore尊重） |

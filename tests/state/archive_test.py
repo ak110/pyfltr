@@ -704,3 +704,33 @@ def test_write_tool_result_stores_launch_boundary_only_when_recorded(tmp_path: p
 
     assert store.read_tool_meta(run_id, "pytest")["launch_boundary_at"] == tester.launch_boundary_at
     assert "launch_boundary_at" not in store.read_tool_meta(run_id, "mypy")
+
+
+def test_archive_writes_no_raw_arguments_and_excludes_only_retired_fields(tmp_path, monkeypatch) -> None:
+    marker = "synthetic-archive-argv-12"
+    monkeypatch.setattr("sys.argv", ["pyfltr", marker])
+    store = _make_store(tmp_path)
+    run_id = store.start_run(commands=["mypy"])
+    store.write_tool_result(
+        run_id, dataclasses.replace(_make_result("mypy", returncode=0), commandline=["mypy", marker], retry_command=marker)
+    )
+    store.finalize_run(run_id, exit_code=0)
+    run_dir = store.runs_dir / run_id
+    meta_path = run_dir / "meta.json"
+    tool_path = run_dir / "tools" / "mypy" / "tool.json"
+    raw_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    raw_tool = json.loads(tool_path.read_text(encoding="utf-8"))
+    assert "argv" not in raw_meta
+    assert {"commandline", "retry_command"}.isdisjoint(raw_tool)
+    assert marker not in json.dumps([raw_meta, raw_tool])
+
+    meta_path.write_text(json.dumps({**raw_meta, "argv": [marker], "future": True}), encoding="utf-8")
+    tool_path.write_text(
+        json.dumps({**raw_tool, "commandline": [marker], "retry_command": marker, "future": True}), encoding="utf-8"
+    )
+    read_meta = store.read_meta(run_id)
+    assert read_meta["status"] == "completed"
+    assert read_meta["future"] is True
+    assert "argv" not in read_meta
+    assert store.read_tool_meta(run_id, "mypy") == {**raw_tool, "future": True}
+    assert store.list_runs()[0].exit_code == 0

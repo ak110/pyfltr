@@ -220,20 +220,27 @@ async def test_tool_show_run_diagnostics(tmp_path: pathlib.Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_tool_show_run_diagnostics_omits_commandline(tmp_path: pathlib.Path) -> None:
-    store = pyfltr.state.archive.ArchiveStore(cache_root=tmp_path)
-    run_id = store.start_run(commands=["mypy"])
-    result = dataclasses.replace(
-        _make_result("mypy", returncode=1),
-        commandline=["mypy", "src/first.py", "src/second.py"],
+async def test_tool_show_run_and_diagnostics_hide_legacy_arguments(tmp_path: pathlib.Path) -> None:
+    marker = "synthetic-mcp-argv-28"
+    run_id = _seed_run(
+        tmp_path, commands=["mypy"], exit_code=1, tool_results=[("mypy", 1, "output", [_make_error("mypy", "a.py", 1, "kept")])]
     )
-    store.write_tool_result(run_id, result)
+    archive = tmp_path / "runs" / run_id
+    for path, fields in (
+        (archive / "meta.json", {"argv": [marker]}),
+        (archive / "tools" / "mypy" / "tool.json", {"commandline": [marker], "retry_command": marker}),
+    ):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**raw, **fields}), encoding="utf-8")
 
+    overview = await pyfltr.cli.mcp_runs_tools.tool_show_run(run_id)
+    assert overview.meta["exit_code"] == 1
+    assert "argv" not in overview.meta
     results = await pyfltr.cli.mcp_runs_tools.tool_show_run_diagnostics(run_id, ["mypy"])
-    command_meta = results[0].command_meta.model_dump()
-    assert "commandline" not in command_meta
-    assert "src/first.py" not in json.dumps(command_meta)
-    assert "src/second.py" not in json.dumps(command_meta)
+    assert results[0].diagnostics[0].messages[0].msg == "kept"
+    assert marker not in overview.model_dump_json()
+    assert marker not in results[0].model_dump_json()
+    assert (await pyfltr.cli.mcp_runs_tools.tool_list_runs())[0].run_id == run_id
 
 
 @pytest.mark.asyncio
@@ -272,7 +279,7 @@ async def test_tool_show_run_diagnostics_restores_optional_meta(tmp_path: pathli
     results = await pyfltr.cli.mcp_runs_tools.tool_show_run_diagnostics(run_id, ["pytest"])
     command_meta = results[0].command_meta
     assert [test.model_dump() for test in command_meta.slow_tests] == [test.to_dict() for test in slow_tests]
-    assert command_meta.retry_command == "pyfltr run --commands=pytest tests/a_test.py"
+    assert "retry_command" not in command_meta.model_dump()
 
 
 @pytest.mark.asyncio

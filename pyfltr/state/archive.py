@@ -31,7 +31,7 @@ _META_FILENAME = "meta.json"
 _TOOL_OUTPUT_FILENAME = "output.log"
 _TOOL_DIAGNOSTICS_FILENAME = "diagnostics.jsonl"
 _TOOL_META_FILENAME = "tool.json"
-TOOL_META_REMOVED_KEYS: frozenset[str] = frozenset({"has_error"})
+TOOL_META_REMOVED_KEYS: frozenset[str] = frozenset({"has_error", "commandline", "retry_command"})
 """保存済みのツールメタ情報から読み取り時に除去するフィールド。"""
 DIAGNOSTIC_PATHS_META_KEY = "diagnostic_paths"
 """診断の`file`を起点相対で保存したバージョンが`meta.json`へ書くキー。値は`DIAGNOSTIC_PATHS_START_RELATIVE`。
@@ -93,7 +93,7 @@ class ArchiveStore:
         commands: list[str] | None = None,
         files: int | None = None,
         cwd: str | None = None,
-        argv: list[str] | None = None,
+        verification_input: dict[str, typing.Any] | None = None,
     ) -> str:
         run_id = run_id or generate_run_id()
         run_dir = self._runs_dir / run_id
@@ -102,7 +102,9 @@ class ArchiveStore:
             raise FileExistsError(run_id)
         self._run_locks[run_id] = lock
         try:
-            self._write_initial_meta(run_id, run_dir, commands=commands, files=files, cwd=cwd, argv=argv)
+            self._write_initial_meta(
+                run_id, run_dir, commands=commands, files=files, cwd=cwd, verification_input=verification_input
+            )
         except BaseException:
             self.release_run(run_id)
             raise
@@ -116,18 +118,17 @@ class ArchiveStore:
         commands: list[str] | None,
         files: int | None,
         cwd: str | None,
-        argv: list[str] | None,
+        verification_input: dict[str, typing.Any] | None,
     ) -> None:
         run_dir.mkdir()
         (run_dir / "tools").mkdir()
-        meta = {
+        meta: dict[str, typing.Any] = {
             "run_id": run_id,
             "version": importlib.metadata.version("pyfltr"),
             "python": sys.version,
             "executable": sys.executable,
             "platform": sys.platform,
             "cwd": cwd if cwd is not None else os.getcwd(),
-            "argv": argv if argv is not None else sys.argv[1:],
             "commands": commands or [],
             "files": files,
             "started_at": pyfltr.timestamps.now_iso(),
@@ -135,6 +136,8 @@ class ArchiveStore:
             DIAGNOSTIC_PATHS_META_KEY: DIAGNOSTIC_PATHS_START_RELATIVE,
             SLOT_WAITS_META_KEY: [],
         }
+        if verification_input is not None:
+            meta["verification_input"] = verification_input
         _write_json_replacing(run_dir / _META_FILENAME, meta)
 
     def write_tool_result(
@@ -159,7 +162,6 @@ class ArchiveStore:
             "files": result.files,
             "elapsed": round(result.elapsed, 3),
             "diagnostics": len(result.errors),
-            "commandline": result.commandline,
         }
         if hint_urls:
             meta["hint_urls"] = dict(hint_urls)
@@ -167,8 +169,8 @@ class ArchiveStore:
             meta["hints"] = dict(hints)
         if result.slow_tests:
             meta["slow_tests"] = [test.to_dict() for test in result.slow_tests]
-        if result.retry_command is not None:
-            meta["retry_command"] = result.retry_command
+        if result.pytest_executions:
+            meta["pytest_executions"] = [dataclasses.asdict(execution) for execution in result.pytest_executions]
         if result.started_at is not None:
             meta["started_at"] = result.started_at
         if result.finished_at is not None:
@@ -326,6 +328,7 @@ class ArchiveStore:
                 status = "running"
         meta["status"] = status or "unknown"
         meta.pop(_TRACKS_RUN_STATUS, None)
+        meta.pop("argv", None)
         return meta
 
     def list_tools(self, run_id: str) -> list[str]:

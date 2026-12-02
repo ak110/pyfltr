@@ -31,7 +31,7 @@ def _resolve_run_id_or_raise(store: pyfltr.state.archive.ArchiveStore, raw: str)
 SHOW_RUN_META_KEYS: tuple[str, ...] = (
     "version",
     "cwd",
-    "argv",
+    "verification_input",
     "commands",
     "files",
     "exit_code",

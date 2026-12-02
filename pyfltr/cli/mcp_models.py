@@ -4,6 +4,7 @@ import typing
 
 import pydantic
 
+import pyfltr.command.verification_evidence
 import pyfltr.state.archive
 
 
@@ -175,7 +176,7 @@ class RunOverviewModel(pydantic.BaseModel):
     run_id: str = pydantic.Field(description="runの識別子（ULID）。")
     meta: dict[str, typing.Any] = pydantic.Field(
         description=(
-            "実行の状態（status）と、version・cwd・argv・commands・files・exit_code・"
+            "実行の状態（status）と、version・cwd・verification_input・commands・files・exit_code・"
             "started_at・finished_at・interruption_reasonの保存済みの項目。"
         )
     )
@@ -186,14 +187,9 @@ class RunOverviewModel(pydantic.BaseModel):
 class CommandMetaModel(pydantic.BaseModel):
     """コマンドのmeta情報。`CommandDiagnosticsModel.command_meta`の値。
 
-    実行アーカイブの`tool.json`から`commandline`を除いた項目を保持する。
-    `commandline`は対象ファイルを引数へ展開するツールで長さが対象ファイル数に比例し、
-    大規模な対象では応答の大半を占めて診断本体の読み取りを妨げるため含めない。
-    完全な引数列は`pyfltr show-run <run_id> --commands=<name>`と実行アーカイブの
-    `tool.json`から取得する。`show_run_output`が返す`output.log`は引数列を含まない。
-
-    `hint_urls`・`hints`は`CommandDiagnosticsModel`の同名フィールドが返すため本モデルへ含めない。
-    `slow_tests`・`retry_command`は`tool.json`に保存されている場合だけ直列化する。
+    保存済みの既知の項目を保持する。過去のコマンド列・再試行コマンドは返さない。
+    `hint_urls`・`hints`は`CommandDiagnosticsModel`の同名フィールドが返す。
+    `slow_tests`・`pytest_executions`は保存されている場合だけ直列化する。
     """
 
     command: str = pydantic.Field(description="コマンド名。")
@@ -223,9 +219,9 @@ class CommandMetaModel(pydantic.BaseModel):
         default_factory=list,
         description="テスターが報告した遅いテストの上位一覧（秒数降順）。",
     )
-    retry_command: str | None = pydantic.Field(
-        default=None,
-        description="対象のコマンドを失敗ファイルのみに限定して再実行するシェルコマンド。",
+    pytest_executions: list[pyfltr.command.verification_evidence.PytestExecution] = pydantic.Field(
+        default_factory=list,
+        description="実際に起動したpytestごとの対象、確認できた設定、時刻、終了状態。",
     )
 
     @pydantic.model_serializer(mode="wrap")
@@ -234,7 +230,7 @@ class CommandMetaModel(pydantic.BaseModel):
         handler: pydantic.SerializerFunctionWrapHandler,
     ) -> dict[str, typing.Any]:
         serialized = typing.cast(dict[str, typing.Any], handler(self))
-        for field_name in ("slow_tests", "retry_command", "started_at", "finished_at", "launch_boundary_at"):
+        for field_name in ("slow_tests", "pytest_executions", "started_at", "finished_at", "launch_boundary_at"):
             if field_name not in self.model_fields_set:
                 serialized.pop(field_name, None)
         return serialized
@@ -243,7 +239,7 @@ class CommandMetaModel(pydantic.BaseModel):
 class CommandDiagnosticsModel(pydantic.BaseModel):
     """コマンドの詳細情報（`tool.json`のmeta情報 + diagnostics.jsonl全件）。`show_run_diagnostics`ツールの戻り値。
 
-    `command_meta`は`tool.json`から`commandline`を除いた項目を`CommandMetaModel`として返す。
+    `command_meta`は保存済みの既知の項目を`CommandMetaModel`として返す。
 
     JSONL本体・`tool.json`の双方で`hint_urls`キー（アンダースコア区切り）を採用するため、
     Pydantic側でも属性名・出力キー名ともに`hint_urls`で揃える。

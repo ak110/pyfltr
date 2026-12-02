@@ -81,7 +81,7 @@ _FIELD_PURPOSES: dict[str, str] = {
     "CommandMetaModel.launch_boundary_at": "整形後の試験成功を再利用してよいかの判定",
     "CommandMetaModel.diagnostics": "診断件数",
     "CommandMetaModel.slow_tests": "遅いテストの特定",
-    "CommandMetaModel.retry_command": "失敗ファイルに限定した再実行",
+    "CommandMetaModel.pytest_executions": "実際に起動したpytest",
     "DiagnosticModel.command": "指摘の発生元",
     "DiagnosticModel.file": "修正するファイル",
     "DiagnosticModel.messages": "個別の指摘",

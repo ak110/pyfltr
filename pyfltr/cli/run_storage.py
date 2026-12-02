@@ -1,11 +1,15 @@
 import contextvars
+import dataclasses
 import logging
 import pathlib
+import shlex
 import typing
 
 import pyfltr.command.core_
 import pyfltr.command.execution_slot
+import pyfltr.command.verification_evidence
 import pyfltr.config.model
+import pyfltr.paths
 import pyfltr.run_options
 import pyfltr.state.archive
 import pyfltr.state.cache
@@ -86,6 +90,59 @@ def make_slot_wait_hook(
     return _hook
 
 
+def _verification_input(
+    args: pyfltr.run_options.RunOptions, config: pyfltr.config.model.Config, cwd: pathlib.Path
+) -> dict[str, typing.Any]:
+    def command_names(names: list[str] | None) -> list[str] | None:
+        if names is None:
+            return None
+        return list(dict.fromkeys(name for value in names for name in value.split(",") if name))
+
+    def known_command(name: str) -> bool:
+        return name in config.commands or name in config["aliases"]
+
+    command_input = {key: command_names(getattr(args, key)) for key in ("commands", "enable", "disable")}
+
+    evidence = pyfltr.command.verification_evidence
+    pytest_options = evidence.pytest_options_from_text(args.tool_arguments("pytest"), cwd=cwd)
+
+    def known_tool_options(name: str, value: str) -> bool:
+        if not value:
+            return True
+        if name == "pytest":
+            return pytest_options.known
+        if name == "ty":
+            try:
+                return evidence.ty_options_known(shlex.split(value), cwd, cwd)
+            except ValueError:
+                return False
+        return False
+
+    return {
+        "mode": args.subcommand if args.subcommand in {"run", "run-for-agent", "ci", "fast"} else None,
+        "targets": [pyfltr.paths.to_match_key(path, start_cwd=cwd) for path in args.targets],
+        **{
+            key: [name for name in names if known_command(name)] if names is not None else None
+            for key, names in command_input.items()
+        },
+        "always_targets": not args.no_always_targets,
+        "changed_since": args.changed_since is not None,
+        "only_failed": args.only_failed,
+        "from_run": args.from_run is not None,
+        "additional_options_known": (
+            not args.exclude_fence_under
+            and args.short_static is None
+            and not args.no_exclude
+            and not args.no_gitignore
+            and not args.allow_external_paths
+            and all(known_tool_options(name, value) for name, value in args.command_arguments.items())
+            and all(known_command(name) for names in command_input.values() for name in (names or []))
+        ),
+        "no_fix": args.no_fix,
+        "pytest_options": dataclasses.asdict(pytest_options),
+    }
+
+
 def initialize_archive(
     args: pyfltr.run_options.RunOptions,
     config: pyfltr.config.model.Config,
@@ -106,7 +163,7 @@ def initialize_archive(
                 commands=commands,
                 files=len(all_files),
                 cwd=str(start_cwd_path),
-                argv=args.retry_arguments(for_mcp=True) if archive_required else None,
+                verification_input=_verification_input(args, config, start_cwd_path),
             )
             removed = archive_store.cleanup(pyfltr.state.archive.policy_from_config(config))
             if removed:

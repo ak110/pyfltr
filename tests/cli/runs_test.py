@@ -617,3 +617,34 @@ def test_show_run_omits_launch_boundary_for_unrecorded_run(tmp_path: pathlib.Pat
     assert "launch_boundary_at" not in json.loads(capsys.readouterr().out)["commands"][0]
     assert pyfltr.cli.main.run(["show-run", run_id, "--commands=pytest", "--output-format=text"]) == 0
     assert "launch_boundary_at" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("output_format", ["text", "json", "jsonl"])
+def test_show_run_legacy_arguments_are_not_public(tmp_path, capsys, output_format) -> None:
+    marker = "synthetic-legacy-argv-9"
+    run_id = _seed_run(
+        tmp_path,
+        commands=["mypy"],
+        exit_code=1,
+        tool_results=[("mypy", 1, "output", [_make_error("mypy", "a.py", 1, "kept diagnostic")])],
+    )
+    archive = tmp_path / "runs" / run_id
+    for path, fields in (
+        (archive / "meta.json", {"argv": [marker]}),
+        (archive / "tools" / "mypy" / "tool.json", {"commandline": [marker], "retry_command": marker}),
+    ):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**raw, **fields}), encoding="utf-8")
+
+    assert pyfltr.cli.main.run(["list-runs", f"--output-format={output_format}"]) == 0
+    listing = capsys.readouterr().out
+    assert run_id in listing
+    assert marker not in listing
+    assert pyfltr.cli.main.run(["show-run", run_id, f"--output-format={output_format}"]) == 0
+    overview = capsys.readouterr().out
+    assert "completed" in overview
+    assert marker not in overview
+    assert pyfltr.cli.main.run(["show-run", run_id, "--commands=mypy", f"--output-format={output_format}"]) == 0
+    details = capsys.readouterr().out
+    assert "kept diagnostic" in details
+    assert marker not in details

@@ -6,6 +6,7 @@ import typing
 
 import pytest
 
+import pyfltr.cli.main
 import pyfltr.state.archive
 
 
@@ -346,3 +347,54 @@ def test_builtin_automatic_arguments_are_comparable_without_exposing_arbitrary_a
     assert "--max-concurrency=8" in actual["settings"]["arguments"]
     assert set(actual["settings"]["redacted"]) == {"arguments", "executable"}
     assert "synthetic-unapproved-value" not in json.dumps(archived)
+
+
+def test_ty_archive_distinguishes_standard_invocation_and_supported_options(tmp_path, mocker) -> None:
+    (tmp_path / "uv.lock").touch()
+    (tmp_path / "chosen.py").touch()
+    (tmp_path / "not-chosen.py").touch()
+    (tmp_path / "lookup").mkdir()
+    config = tmp_path / "pyproject.toml"
+    config.write_text("[tool.pyfltr]\nrespect-gitignore = false\nty = true\n", encoding="utf-8")
+
+    def tool(commandline, *_args, **kwargs):
+        if kwargs["on_subprocess_start"] is not None:
+            kwargs["on_subprocess_start"]()
+        if kwargs["on_subprocess_end"] is not None:
+            kwargs["on_subprocess_end"]()
+        return subprocess.CompletedProcess(commandline, returncode=0, stdout="")
+
+    mocker.patch("pyfltr.command.process.run_subprocess", side_effect=tool)
+    for additional, expected in (
+        ("--extra-search-path lookup", True),
+        ("--extra-search-path ..", False),
+        ("--project synthetic-unknown-location", False),
+    ):
+        assert (
+            pyfltr.cli.main.run(
+                [
+                    "run",
+                    "--work-dir",
+                    str(tmp_path),
+                    "--commands=ty",
+                    "--no-fix",
+                    "--no-cache",
+                    f"--ty-args={additional}",
+                    str(tmp_path / "chosen.py"),
+                ]
+            )
+            == 0
+        )
+        run_id = pyfltr.state.archive.ArchiveStore().list_runs(limit=1)[0].run_id
+        details = _json_cli(tmp_path, "show-run", run_id, "--execution-details")
+        (unit,) = details["tools"]["ty"]["units"]
+        assert unit["outcome"] == "executed"
+        assert unit["file_scope_confirmed"]
+        assert unit["file_arguments"] == ["chosen.py"]
+        assert unit["settings"]["ty"] == {"standard_invocation": True, "options_known": expected}
+        assert "synthetic-unknown-location" not in json.dumps(details)
+
+    config.write_text("[tool.pyfltr]\nrespect-gitignore = false\n" + _tool("ty", _helper(tmp_path)), encoding="utf-8")
+    run_id = _run_id(tmp_path, "run", "--commands=ty", "--no-cache", "--no-fix", "chosen.py")
+    (unit,) = _json_cli(tmp_path, "show-run", run_id, "--execution-details")["tools"]["ty"]["units"]
+    assert unit["settings"]["ty"] == {"standard_invocation": False, "options_known": False}
