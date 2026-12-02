@@ -148,6 +148,28 @@ class TestLoadPatterns:
 
 
 class TestFirstHit:
+    @pytest.mark.parametrize(
+        ("line", "expected"),
+        [
+            ("7. **始めたものは自分で終わらせる。**", []),
+            ("# 原則7：始めたものは自分で終わらせる", []),
+            ("始めたものは自分で終わらせる。", ["らせる"]),
+            ("自分で終わらせる。", ["らせる"]),
+            ("7. **まず始めたものは自分で終わらせる。**", ["らせる"]),
+            ("7. **始めたものは自分で終わらせる。**を示す", ["らせる"]),
+            ("# 原則7：始めたものは自分で終わらせるための方針", ["らせる"]),
+            ("7. **始めたものは自分で終わらせる", ["らせる"]),
+            ("# 原則7：始めたものは自分で終わらせる。**", ["らせる"]),
+        ],
+    )
+    def test_principle_seven_title(
+        self, line: str, expected: list[str], deny_patterns: _PatternList, allow_patterns: _PatternList
+    ) -> None:
+        text = f"\n{line}\n"
+        hits = pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
+        assert [hit[2] for hit in hits] == expected
+        assert pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns) == bool(expected)
+
     @pytest.mark.parametrize("particle", ["を", "へ", "に", "が", "は", "も", "と", "で", "から", "まで", "より"])
     def test_standalone_words_after_particles(
         self, particle: str, deny_patterns: _PatternList, allow_patterns: _PatternList

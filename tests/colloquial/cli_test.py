@@ -41,6 +41,23 @@ def test_no_detection_exits_zero(tmp_path: pathlib.Path) -> None:
     assert result.stdout == ""
 
 
+def test_principle_seven_title_only_suppresses_its_own_diagnostic(tmp_path: pathlib.Path) -> None:
+    target = tmp_path / "principles.md"
+    titles = "7. **始めたものは自分で終わらせる。**\n# 原則7：始めたものは自分で終わらせる\n"
+    target.write_text(titles, encoding="utf-8")
+    clean = _run(target)
+    assert clean.returncode == 0
+    assert clean.stdout == clean.stderr == ""
+
+    target.write_text(titles + "範囲を絞る。\n自分で終わらせる。\n", encoding="utf-8")
+    result = _run(target)
+    assert result.returncode == 1
+    prefix = pyfltr.paths.normalize_separators(target)
+    diagnostics = [line.removeprefix(prefix + ":").split(" -> ", 1)[0] for line in result.stdout.splitlines()]
+    assert diagnostics == ["3:4: [絞る]", "4:6: [らせる]"]
+    assert not result.stderr
+
+
 def test_noun_and_verbs_do_not_mask_other_occurrences(tmp_path: pathlib.Path) -> None:
     target = tmp_path / "context.md"
     target.write_text(
