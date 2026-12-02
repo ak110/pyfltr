@@ -7,7 +7,7 @@ pyfltrを設定して実行するまでの導入手順。
 ## インストール
 
 `uvx pyfltr`で実行する。
-事前インストールやdev依存への追加なしで最新版を取得して実行する。
+事前インストールやdev依存への追加なしで最新バージョンを取得して実行する。
 
 ```shell
 uvx pyfltr --help
@@ -21,10 +21,10 @@ pip環境では`pip install pyfltr`を使う。
 
 ### コンテナイメージの来歴を検証する
 
-[GitHub Release](https://github.com/ak110/pyfltr/releases)に来歴証明の案内がある版は、
+[GitHub Release](https://github.com/ak110/pyfltr/releases)に来歴証明の案内があるバージョンは、
 イメージの公開後に、署名したワークフローと証明に記録されたコミットを確認できる。
-`gh auth login`または`GH_TOKEN`でGitHub CLIを認証し、`vX.Y.Z`を利用する版タグに置き換えて実行する。
-通常の公開では、証明に記録されたコミットが版タグの指すコミットと一致する。
+`gh auth login`または`GH_TOKEN`でGitHub CLIを認証し、`vX.Y.Z`を利用するバージョンタグに置き換えて実行する。
+通常の公開では、証明に記録されたコミットがバージョンタグの指すコミットと一致する。
 
 ```shell
 tag=vX.Y.Z

@@ -38,7 +38,7 @@ PYTHON_RUNNERS: tuple[str, ...] = ("direct", "uv", "uvx")
 - `"uv"`:     cwdに`uv.lock`があり、かつ`uv`バイナリが利用可能な場合は
               `uv run --frozen <bin>`経由でプロジェクトのvenvにあるツールを呼ぶ。
               いずれかが満たされなければdirectへフォールバック
-- `"uvx"`:    `uvx <bin>`形式でPyPI最新版を都度取得して起動する。
+- `"uvx"`:    `uvx <bin>`形式でPyPI最新バージョンを都度取得して起動する。
               `uv.lock`は参照せず、`{command}-version`設定とも連動しない
 """
 
@@ -76,7 +76,7 @@ COMMAND_RUNNERS: tuple[str, ...] = (
     - `"mise"`:   `mise exec <backend>@<version> -- <bin>`で実行する
     - `"uv"`:     cwdに`uv.lock`があり、かつ`uv`バイナリが利用可能な場合は
                   `uv run --frozen <bin>`経由で起動する。いずれかが満たされなければdirectへフォールバック
-    - `"uvx"`:    `uvx <bin>`形式でPyPI最新版を都度取得して起動する。
+    - `"uvx"`:    `uvx <bin>`形式でPyPI最新バージョンを都度取得して起動する。
                   `uv.lock`は参照せず、`{command}-version`設定とも連動しない
     - `"pnpx"` / `"pnpm"` / `"npm"` / `"npx"` / `"yarn"`: 各JSパッケージマネージャー経由で起動する
 
@@ -89,7 +89,7 @@ PYTHON_COMMANDS = tuple(command for command, info in BUILTIN_COMMANDS.items() if
 
 Python 系ツール一式は本体依存（`dependencies`）に同梱済みで、
 `uvx pyfltr` 単発で揃う。`{command}-runner = "python-runner"` 既定（グローバル `python-runner = "uv"` 既定経由）により、
-cwdに`uv.lock`がある場合は利用者プロジェクトのuv環境のツール版が優先される。
+cwdに`uv.lock`がある場合は利用者プロジェクトのuv環境のツールのバージョンが優先される。
 
 言語カテゴリキー`python`のgate対象で、preset内でTrueとなっているツールを
 通過させる。`python = false`または未指定のときは、preset由来でTrueになった

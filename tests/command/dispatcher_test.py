@@ -716,7 +716,7 @@ def test_pytest_impact_preserves_explicit_scope(
     ctx = _testconf.make_execution_context(config, [requested], start_cwd=tmp_path)
     result = pyfltr.command.dispatcher.execute_command("pytest", args, ctx)
     assert not result.failed
-    assert probe.call_count == int(enabled)
+    assert probe.called is enabled
     assert result.target_files == [requested]
     request = process.call_args.args[0]
     assert request.env["TESTSCOPE"] == ("off" if enabled else "existing")

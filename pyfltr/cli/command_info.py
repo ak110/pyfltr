@@ -46,8 +46,8 @@ def register_subparsers(subparsers: typing.Any) -> None:
         default=False,
         action="store_true",
         help="実行経路と同じ事前確認を行う"
-        " (mise 経由ツールの可用性確認 mise exec --version と、パッケージマネージャー系ツールの最低版確認)。"
-        "事前確認に成功した場合は実行版を取得し check_installed_version へ出力する。"
+        " (mise 経由ツールの可用性確認 mise exec --version と、パッケージマネージャー系ツールの最低バージョン確認)。"
+        "事前確認に成功した場合は実行時のバージョンを取得し check_installed_version へ出力する。"
         "副作用 (mise install / mise trust / --version 起動) が発生する場合がある。",
     )
 

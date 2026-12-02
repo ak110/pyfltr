@@ -18,7 +18,7 @@ description: >
 - `pyfltr/tool_defs/`: 種類に対応するモジュールの`COMMANDS`へ`CommandInfo`を1件登録する。
   置き場所と連結順は`.claude/rules/order.md`に従う。
   型は`pyfltr/tool_types.py`、連結と導出定義は`pyfltr/tools.py`が持つ。
-  既定値、言語カテゴリ、runnerと標準版、専用実行種別、解析・構造化出力・ルールURLを同じ定義に置く。
+  既定値、言語カテゴリ、runnerと標準バージョン、専用実行種別、解析・構造化出力・ルールURLを同じ定義に置く。
   設定・カテゴリ・エイリアス・解析登録はここから導出され、別の表へ転記しない
 - 新しい実行方式が必要な場合は`docs/development/architecture.md`の「専用実行方式の追加」に従い、
   `pyfltr/command/dispatcher.py`と担当実行モジュールを更新する

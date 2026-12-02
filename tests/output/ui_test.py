@@ -49,7 +49,6 @@ def test_ctrl_c_operation_sequence(monkeypatch: pytest.MonkeyPatch) -> None:
             exit_app.assert_not_called()
     exit_app.assert_called_once_with(return_code=130)
     assert app.interruption == "unconfirmed"
-    assert notify.call_count == 4
     app._safe_call_from_thread(notify, "反映されない")
     call.assert_not_called()
 

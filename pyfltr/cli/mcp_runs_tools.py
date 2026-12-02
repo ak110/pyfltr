@@ -43,9 +43,9 @@ SHOW_RUN_META_KEYS: tuple[str, ...] = (
 """`show_run`の`meta`へ返す保存項目。
 
 エージェントがrunの対象・起動引数・結果・時刻を判断に使う項目だけを返す。
-`run_id`は応答の最上位、`slot_waits`は`timing.slot_waits`と重複し、`diagnostic_paths`は保存形式の版の判別印、
+`run_id`は応答の最上位、`slot_waits`は`timing.slot_waits`と重複し、`diagnostic_paths`は保存形式のバージョンの判別印、
 `python`・`executable`・`platform`は同じホストで動くエージェントの判断・操作に使わないため返さない。
-未知のキー（別の版が保存した項目）も返さない。項目を加える場合は受信主体の判断・操作を確かめる。
+未知のキー（別のバージョンが保存した項目）も返さない。項目を加える場合は受信主体の判断・操作を確かめる。
 """
 
 

@@ -32,7 +32,7 @@ SLOTS_ENV = "PYFLTR_EXECUTION_SLOTS"
 """上限を`DEFAULT_SLOTS`以下へ下げる環境変数。資源が不足するホストで1件ずつに戻す退避手段である。"""
 _QUEUE_FILENAME = "execution.queue.lock"
 _MULTI_SLOT_MARK = "m"
-"""複数の枠を扱う版の要求ファイル名に入れる目印。旧版の要求（`execution.wait-<連番>-<乱数>`）と区別する。"""
+"""複数の枠を扱う実装の要求ファイル名に入れる目印。枠を1つだけ扱う実装の要求（`execution.wait-<連番>-<乱数>`）と区別する。"""
 _PRIORITY_MARK = "priority"
 _POLL_INTERVAL = 0.2
 """待機中の再試行間隔（秒）。解放から次の取得までの遅れと、待機中の負荷の釣り合いで選ぶ。"""
@@ -41,7 +41,7 @@ _CREATE_TIME_TOLERANCE = 1.0
 _SEQUENCE_STEP = 2**20
 """末尾へ登録する要求の連番の間隔。
 
-区切りで待機者へ枠を譲って取り直していた旧版は新規要求を取り直し要求の前の空き番号へ置くため、同じ保存先を共有する旧版と登録順を保てるよう間隔を空ける。
+区切りで枠を譲って取り直す実装は新規要求を取り直し要求の前の空き番号へ置くため、その実装と同じ保存先を共有しても登録順を保てるよう間隔を空ける。
 """
 
 _local = threading.local()
@@ -257,7 +257,7 @@ def _is_priority_request(path: pathlib.Path) -> bool:
 def _eligible_slots(waiters: list[pathlib.Path], request: pathlib.Path, count: int) -> range:
     if request not in waiters:
         return range(0)
-    # 旧1枠版は到着順で判定する。これをまたいで並べ替えると互いに待ち得る。 pyfltr: allow-comment
+    # 枠を1つだけ扱う実装は到着順で判定する。これをまたいで並べ替えると互いに待ち得る。 pyfltr: allow-comment
     ordered = [
         path
         for legacy, group in itertools.groupby(waiters, key=_is_legacy_request)

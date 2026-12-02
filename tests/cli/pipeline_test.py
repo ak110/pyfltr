@@ -7,6 +7,7 @@ import unittest.mock
 import pytest
 
 import pyfltr.cli.main
+import pyfltr.cli.output_format
 import pyfltr.cli.pipeline
 import pyfltr.config.config
 import pyfltr.output.heartbeat
@@ -69,21 +70,30 @@ def _make_args(tmp_path: pathlib.Path, *, commands: list[str] | None) -> pyfltr.
 
 
 @pytest.mark.parametrize(
-    ("output_format", "is_terminal", "no_clear", "expected_calls"),
-    [("text", False, False, 0), ("text", True, False, 1), ("text", True, True, 0), ("jsonl", True, False, 0)],
+    ("output_format", "is_terminal", "no_clear", "agent_indicator", "expected_calls"),
+    [
+        ("text", False, False, None, 0),
+        ("text", True, False, None, 1),
+        ("text", True, True, None, 0),
+        ("jsonl", True, False, None, 0),
+        *[("text", True, False, env, 0) for env in pyfltr.cli.output_format.AGENT_INDICATOR_ENVS],
+    ],
 )
-def test_initialize_output_clears_only_interactive_text_terminal(
+def test_initialize_output_clears_only_non_agent_interactive_text_terminal(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: pathlib.Path,
     output_format: str,
     is_terminal: bool,
     no_clear: bool,
+    agent_indicator: str | None,
     expected_calls: int,
 ) -> None:
     args = _make_args(tmp_path, commands=None)
     args.output_format = output_format
     args.no_clear = no_clear
     monkeypatch.setattr("sys.stdout.isatty", lambda: is_terminal)
+    if agent_indicator is not None:
+        monkeypatch.setenv(agent_indicator, "1")
     clear = unittest.mock.Mock()
     monkeypatch.setattr(pyfltr.cli.pipeline, "subprocess", types.SimpleNamespace(run=clear))
 
@@ -277,3 +287,32 @@ def test_can_use_ui() -> None:
         unittest.mock.patch("sys.stdout.isatty", return_value=False),
     ):
         assert pyfltr.cli.pipeline.can_use_ui() is False
+
+
+@pytest.mark.parametrize("agent_indicator", [None, *pyfltr.cli.output_format.AGENT_INDICATOR_ENVS])
+@pytest.mark.parametrize("explicit_ui", [False, True])
+def test_text_pipeline_selects_ui_on_terminal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, agent_indicator: str | None, explicit_ui: bool
+) -> None:
+    args = _make_args(tmp_path, commands=["textlint"])
+    args.output_format = "text"
+    args.no_ui = False
+    args.ui = explicit_ui
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    if agent_indicator is not None:
+        monkeypatch.setenv(agent_indicator, "1")
+    config = pyfltr.config.config.create_default_config()
+    config.values["textlint"] = True
+    config.values["respect-gitignore"] = False
+    ui = unittest.mock.Mock(return_value=pyfltr.output.ui.UIExecutionResult([], 0, None))
+    cli = unittest.mock.Mock(return_value=[])
+    monkeypatch.setattr(pyfltr.output.ui, "run_commands_with_ui", ui)
+    monkeypatch.setattr(pyfltr.cli.pipeline, "run_commands_with_cli", cli)
+
+    result = pyfltr.cli.pipeline.run_pipeline(args, ["textlint"], config, start_cwd=tmp_path)
+
+    assert result.exit_code == 0
+    expect_ui = explicit_ui or agent_indicator is None
+    assert ui.called is expect_ui
+    assert cli.called is not expect_ui

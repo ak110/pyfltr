@@ -44,6 +44,7 @@ class Harness:
         self.counter = 0
         self.fault_hit = False
         self.save_failed = False
+        self.partial_write = False
         self.failed_read: pathlib.Path | None = None
         self.failed_step: int | None = None
         self.last_comparison: pathlib.Path | None = None
@@ -98,6 +99,7 @@ class Harness:
                 if fault.partial and name == "write_bytes" and resource != "history" and not resource.startswith("dir:"):
                     data = args[0]
                     orig(path, data[: len(data) // 2])
+                    harness.partial_write = True
                 raise OSError(f"注入した失敗: {name} {display}")
             result = orig(path, *args, **kwargs)
             if operation == "compare":
@@ -199,9 +201,11 @@ def check(tmp: pathlib.Path) -> int:
     violations: list[str] = []
     total_runs = 0
     excluded = 0
+    coverage: dict[str, set[str]] = {}
     started = time.perf_counter()
     try:
         for name, setup, operation, start, target, force in scenarios:
+            reached = coverage[name] = set()
             edits: list[tuple[pathlib.Path | None, bytes]] = [(None, EDIT_BYTES)]
             for file in harness.files:
                 data = target[file.name]
@@ -225,7 +229,7 @@ def check(tmp: pathlib.Path) -> int:
                         for run in explorer:
                             total_runs += 1
                             hit_any = hit_any or harness.fault_hit
-                            problem, skipped = judge(run, harness, edited, edit_bytes, start, target, force)
+                            problem, skipped = judge(run, harness, edited, edit_bytes, start, target, force, reached)
                             excluded += skipped
                             if problem:
                                 steps = [f"{step.actor}:{step.label}" for step in run.steps]
@@ -242,6 +246,15 @@ def check(tmp: pathlib.Path) -> int:
     finally:
         harness.uninstall()
     elapsed = time.perf_counter() - started
+    for name, reached in coverage.items():
+        required = {"success", "fault", "partial-write", "conflict"}
+        if name == "replace":
+            required.add("history-save-failure")
+        if name == "undo":
+            required.add("skip")
+        if missing := required - reached:
+            violations.append(f"{name}: missing coverage: {sorted(missing)}")
+        print(f"{name}: reached={', '.join(sorted(reached))}")
     print(f"runs={total_runs} excluded={excluded} violations={len(violations)} elapsed={elapsed:.1f}s")
     seen = set()
     for v in violations:
@@ -261,6 +274,7 @@ def judge(
     start: dict[str, bytes],
     target: dict[str, bytes],
     force: bool,
+    reached: set[str],
 ) -> tuple[str | None, int]:
     if "pyfltr" in run.exceptions:
         exc = run.exceptions["pyfltr"]
@@ -271,7 +285,12 @@ def judge(
         outcome, message, done = run.returns["pyfltr"]
     if "editor" in run.exceptions:
         return f"別の編集に失敗: {run.exceptions['editor']!r}", 0
+    if harness.fault_hit:
+        reached.add("fault")
+    if harness.partial_write:
+        reached.add("partial-write")
     if harness.save_failed and target is REPLACED:
+        reached.add("history-save-failure")
         for file in harness.files:
             expected = edit_bytes if file == edited else start[file.name]
             if file.read_bytes() != expected:
@@ -316,6 +335,7 @@ def judge(
                         return f"途中で失敗した書込みの未復元を報告していない: {edited.name} {message}", 0
                 else:
                     conflict_observed = True
+                    reached.add("conflict")
                     if outcome != "failure" or edited.name not in conflicts:
                         return f"別の編集を競合として報告していない: {edited.name} {message}", 0
 
@@ -324,6 +344,10 @@ def judge(
         expected_outcome = "skipped" if must_skip else "failure" if conflict_observed else "ok"
         if outcome != expected_outcome:
             return f"障害のない実行で期待した結果と異なる: {expected_outcome=} {outcome=} {message}", 0
+        if edited is None and outcome == "ok":
+            reached.add("success")
+        if must_skip and outcome == "skipped":
+            reached.add("skip")
     if outcome == "ok":
         if must_skip:
             return "変更済みのファイルがあるのに通常のundoが成功した", 0

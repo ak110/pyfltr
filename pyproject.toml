@@ -20,7 +20,7 @@ requires-python = ">=3.12,<4.0"
 dependencies = [
     "anyio>=4.0",
     # JSON出力（`--format=json`の`findings`構造）と`--project-root`・`--min-lines`に依存するため、
-    # 対象のインターフェースを検証済みの版を下限とする。
+    # 対象のインターフェースを検証済みのバージョンを下限とする。
     "arid>=2.2.2",
     "bandit>=1.7",
     "dill>=0.3",
@@ -141,8 +141,8 @@ pytest-always-targets = [
     "tests/integration/documentation_test.py",
 ]
 # 推奨ガイドの`pylint-args = ["--jobs=4"]`は指定しない。
-# 全検査の基準版であるPython 3.15では、pylintの並列実行が用いるdill（0.4.1時点）が未対応で、
-# pylintが`co_lnotab`の参照で異常終了するため。dillの対応版の公開後に戻す。
+# 全検査の基準のバージョンであるPython 3.15では、pylintの並列実行が用いるdill（0.4.1時点）が未対応で、
+# pylintが`co_lnotab`の参照で異常終了するため。dillの対応バージョンの公開後に戻す。
 arid-exclude = ["tests"]
 # tests/smoke_data/ 配下にはツール毎の最小サンプル（GitHub Actionsワークフロー・
 # Dockerfile・shellスクリプト等）を含むため、本リポのpyfltr対象から外す。

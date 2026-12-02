@@ -22,7 +22,7 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
     - pinactは`.github/workflows/`配下だけを更新する
     - ピンが変わった場合は、利用者向けドキュメントのCI設定例も確認する
       - 対象は`docs/guide/recommended.md`と`docs/guide/configuration-tools.md`
-      - アクションのメジャー版表記がピン版と一致しなければ、同じ変更に含めて更新する
+      - アクションのメジャーバージョン表記がピン留めしたバージョンと一致しなければ、同じ変更に含めて更新する
   - `make update-docker-base`: `docker/Dockerfile`のベースイメージdigest更新のみ（docker未導入時はスキップ）
     - `FROM python:<タグ>@sha256:<digest>`のdigestを、同じタグが現時点で指す値へ書き換える
 
@@ -72,7 +72,7 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
   `uv run pyfltr run <path>`で行う。
   対象を渡さない全体の実行（`make test`、対象なしの`uv run pyfltr run`）は求めず、
   全体のlintとテストはpush後のCIの結果で判定する
-  - 共通設定・`conftest.py`・依存の版指定とlockファイルなど利用側を列挙しきれない変更でも、全体の実行へ広げない。
+  - 共通設定・`conftest.py`・依存のバージョン指定とlockファイルなど利用側を列挙しきれない変更でも、全体の実行へ広げない。
     列挙できた範囲だけを実行し、残りはCIの結果で判定する
   - commit時のフック（`pyfltr fast`）は従来どおり動く。
     手元で全体を確かめたい場合は`make test`を使ってよい
@@ -108,10 +108,10 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
   - `make test`・`uv run pyfltr run`が実行するPythonは開発環境の単一バージョン（`.python-version`）であり、
     CIが実行するバージョンの範囲（`.github/workflows/ci.yaml`のマトリクス）とは一致しない。
     これらのコマンドの成功はCIの通過を意味しない
-    - Linuxのマトリクスは、基準とする1つの版だけが`pyfltr ci`による全チェックを担い、
-      他の版は`--commands=pytest`で実行時互換性だけを検証する
-      （対象の版は`.github/workflows/ci.yaml`を参照）。
-      静的解析とカスタムチェックの指摘は、基準版のジョブとWindowsのジョブにだけ現れる
+    - Linuxのマトリクスは、基準とする1つのバージョンだけが`pyfltr ci`による全チェックを担い、
+      他のバージョンは`--commands=pytest`で実行時互換性だけを検証する
+      （対象のバージョンは`.github/workflows/ci.yaml`を参照）。
+      静的解析とカスタムチェックの指摘は、基準のバージョンのジョブとWindowsのジョブにだけ現れる
     - `tokenize`・`ast`などPythonのバージョンにより解析結果が変わる標準ライブラリを用いる処理を
       新設または変更する場合は、開発環境での実行成功を検証の完了条件としない
     - 対象の処理へ与える入力を関数へ直接渡すテストケースを用意し、
@@ -123,17 +123,18 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
       成果物のアップロードを`if: failure()`へ限定するため、成功した実行から事後取得する手段も無い
     - CI上の測定値を検証手段として計画へ書く場合は、対象の測定値が成功時のログに現れるかを先に確認する。
       失敗時にのみ取得できる測定値は、失敗を再現させる前提で検証手順を組む
-  - CIとローカルではmiseが解決する対応ツールの版が異なる場合がある
+  - CIとローカルではmiseが解決する対応ツールのバージョンが異なる場合がある
     - CIでのみ再現した指摘を検証する場合は、`pyproject.toml`の`[tool.pyfltr]`へ
-        `{command}-version = "<版>"`を一時的に指定して`uv run pyfltr run <path> --commands=<command>`を実行し、
+        `{command}-version = "<バージョン>"`を一時的に指定して`uv run pyfltr run <path> --commands=<command>`を実行し、
         確認後に設定を元へ戻す
     - この手順でもツールの実行ファイル・コンテナーイメージの直接起動は避け、pyfltr経由での実行を保つ
-    - 版を指定できるのはbin-runner対応ツールに限られる
+    - バージョンを指定できるのはbin-runner対応ツールに限られる
         （[docs/guide/configuration-tools.md](docs/guide/configuration-tools.md)の「バージョン指定」を参照）
   - エージェント検出用の環境変数が設定された環境では`run`の出力形式が`jsonl`、
     静音モードが既定値として有効になるため、`run-for-agent`を明示指定する必要はない
-  - MCPサーバー（`pyfltr mcp`）を登録している環境では、CLI直接実行よりMCPツールを優先する。
-    CLIで可能な操作は端末表示・出力先の制御、`--no-archive`、`--{tool}-args`群を除きMCPへ露出している
+  - MCPツールで同じ検証ができる場合は、構造化された結果を直接受け取れる。
+    端末上の表示を確かめる場合や、出力先の制御、`--no-archive`、`--{tool}-args`群が必要な場合はCLIを使う。
+    MCPサーバー（`pyfltr mcp`）を登録していない環境でもCLIで実行できる
 
 ## アーキテクチャの参照先
 
@@ -191,7 +192,7 @@ format別のlogger stream/level切替の詳細は[docs/development/architecture.
 - 実行アーカイブの`tool.json`の取得は`pyfltr/state/archive.py`の`ArchiveStore.read_tool_meta`だけが行い、
   同メソッドは撤去済みのフィールドだけを除いた結果を返す。
   除去の対象は`TOOL_META_REMOVED_KEYS`が定め、対象の集合に無いキーは、
-  別の版が保存した未知のキーを含めて呼び出し元へそのまま渡す。
+  別のバージョンが保存した未知のキーを含めて呼び出し元へそのまま渡す。
   表示・直列化・MCPの各処理は同メソッドの戻り値だけを扱い、
   対象のファイルを直接参照する処理と、除去を経ないメタデータを出力へ展開する処理を設けない
 - `show-run`が未知のキーを外部へ出力する範囲は`--commands`のjson形式とjsonl形式に限る。

@@ -70,7 +70,7 @@ python-runner = "uvx"
 | `python-runner` | 挙動 |
 | --- | --- |
 | `"uv"`（既定） | cwdに`uv.lock`があり`uv`バイナリが利用可能なら`uv run --frozen <bin>`でプロジェクトのvenv経由で起動。いずれかが欠ける場合はdirectフォールバック |
-| `"uvx"` | `uvx <bin>`形式でPyPI最新版を都度取得して起動。`uv.lock`は参照せず`{command}-version`設定とも連動しない。`uvx`shim不在時はdirectフォールバック |
+| `"uvx"` | `uvx <bin>`形式でPyPI最新バージョンを都度取得して起動。`uv.lock`は参照せず`{command}-version`設定とも連動しない。`uvx`shim不在時はdirectフォールバック |
 | `"direct"` | `shutil.which`で本体依存に同梱されたバイナリを直接呼ぶ |
 
 cwdのuvプロジェクトに対象ツールが登録されていない場合、`uv run`側がエラーで失敗する。
@@ -83,7 +83,7 @@ cwdのuvプロジェクトに対象ツールが登録されていない場合、
 ### uvx指定の特徴
 
 `uvx`指定は他の指定と異なり、`uv.lock`を参照せず`{command}-version`設定とも連動しない。
-`uvx`の特性（PyPI最新版の都度取得）に合わせた仕様で、利用者プロジェクトの依存固定とは独立に動作する。
+`uvx`の特性（PyPI最新バージョンの都度取得）に合わせた仕様で、利用者プロジェクトの依存固定とは独立に動作する。
 バージョン固定が必要な場合は既定のまま（`{command}-runner = "python-runner"`×グローバル`python-runner = "uv"`）で
 利用者プロジェクトの`uv.lock`管理に乗せることができる。
 個別ツールだけ別の指定へ切り替えたい場合は`{command}-runner`に直接指定値を書くか、
@@ -184,7 +184,7 @@ pyfltrは対象ファイルを明示して渡すため、省略した場合の�
 semgrep / sqlfluffの既定値は無効（opt-in）で、`{command}-runner`の既定値は`"uvx"`。
 これらが課す依存制約をpyfltr本体と他ツールの依存グラフから切り離すため、本体依存には同梱しない。
 `uvx`と対象ツールのPATH上の実行ファイルがともに見つからない場合は`resolution_failed`になる。
-利用者が版を固定する場合は、対象パッケージを利用者プロジェクトへ個別に追加して
+利用者がバージョンを固定する場合は、対象パッケージを利用者プロジェクトへ個別に追加して
 `{command}-runner = "direct"`へ切り替えるか、`{command}-path`で実行ファイルを明示する。
 
 ### semgrep
@@ -196,7 +196,7 @@ semgrep / sqlfluffの既定値は無効（opt-in）で、`{command}-runner`の�
 `uv tool install semgrep`で導入済みの環境がある場合は`uvx`がその環境を再利用するため、
 実行のたびの解決は発生しない。
 公式Dockerイメージはこの手順で導入済みである。
-導入済み環境が無い場合は実行のたびに依存を解決するため、版を固定したい場合や
+導入済み環境が無い場合は実行のたびに依存を解決するため、バージョンを固定したい場合や
 解決コストを避けたい場合は`uv tool install semgrep`で導入するか、
 `semgrep-path`または`semgrep-runner`で上書きする。
 ルールセット指定が必須のため既定は無効（opt-in）。
@@ -218,7 +218,7 @@ semgrep-args = ["scan", "--json", "--error", "--config=auto"]
 `uvx`がPython 3.15を選ぶ環境（uvで導入済みのPythonのうち最新が3.15の場合など）では、
 スタック領域の上限が既定の8MBのとき、semgrepの解析エンジンが異常終了して結果が空になることを確認している。
 pyfltrの出力にはsemgrepの`semgrep-core exited with -11!`と、エンジンが強制終了された旨のエラーが現れる。
-semgrepが対応版として掲げるPython（3.14以前）を環境変数`UV_PYTHON`で指定すると解消する。
+semgrepが対応バージョンとして掲げるPython（3.14以前）を環境変数`UV_PYTHON`で指定すると解消する。
 
 ```sh
 UV_PYTHON=3.14 uvx pyfltr run --commands=semgrep
@@ -254,7 +254,7 @@ semgrepの異常終了はLinuxで確認した事象であり、Windowsでの発�
 `uv tool install sqlfluff`で導入済みの環境がある場合は`uvx`がその環境を再利用するため、
 実行のたびの解決は発生しない。
 公式Dockerイメージはこの手順で導入済みである。
-導入済み環境が無い場合は実行のたびに依存を解決するため、版を固定したい場合や
+導入済み環境が無い場合は実行のたびに依存を解決するため、バージョンを固定したい場合や
 解決コストを避けたい場合は`uv tool install sqlfluff`で導入するか、
 `sqlfluff-path`または`sqlfluff-runner`で上書きする。
 dialect指定が必須のため、`.sqlfluff`をプロジェクトルートに配置する前提のopt-in。
@@ -381,8 +381,8 @@ npm-audit = true    # JavaScript依存をnpm auditで監査する
 （[uv 0.11.2のリリースノート](https://github.com/astral-sh/uv/releases/tag/0.11.2)と
 [uv PR #18512](https://github.com/astral-sh/uv/pull/18512)）。
 この要件はpyfltr側でも強制する。
-`uv-audit`の起動前にuvの版を取得し、0.11.2未満の場合と
-版を判別できなかった場合は実行せず解決失敗として扱う。
+`uv-audit`の起動前にuvのバージョンを取得し、0.11.2未満の場合と
+バージョンを判別できなかった場合は実行せず解決失敗として扱う。
 解決失敗は`{command}-severity = "warning"`を設定しても格下げされない。
 監査を実施しないまま成功として報告される事態を防ぐため、判定できない場合も実行しない。
 要件を満たすuvが別の場所にある場合は`uv-audit-path`で実行ファイルを指定する。
@@ -615,7 +615,7 @@ javascript = true
 
 ## bin-runner経由で実行するツール
 
-bin-runner経由で起動するツールはページ冒頭の「3カテゴリ」節で示した通り。
+ページ冒頭に示した実行方式の5カテゴリのうち、ここではbin-runner経由で起動するツールを扱う。
 グローバル`bin-runner`設定（既定`"mise"`）で起動方式を切り替える。
 
 ecはeditorconfig-checkerの略称。
@@ -795,7 +795,7 @@ dotnet-test = true
 - shfmt: `shfmt-check-args = ["-l"]` / `shfmt-write-args = ["-w"]`（2段階実行。共通引数は`shfmt-args`で指定）
 - actionlint: `actionlint-args = []`
 - pinact: `pinact-args = ["run", "--no-api", "--format", "sarif"]`（`.github/workflows/`配下のworkflowを対象とする）。
-  `uses:`が40文字のSHAと版コメントでピン留めされているかだけを確かめ、GitHub APIを呼ばないため`GITHUB_TOKEN`を要しない。
+  `uses:`が40文字のSHAとバージョンを示すコメントでピン留めされているかだけを確かめ、GitHub APIを呼ばないため`GITHUB_TOKEN`を要しない。
   ピン留めの有無を報告するだけで、ファイルを書き換えない。
   タグからSHAへの書き換えはGitHub APIを要し、結果が実行時点の最新リリースで変わるため、pyfltrの自動修正の対象にしない。
   ピン留めは`pinact run`を直接実行して行う
@@ -1021,7 +1021,7 @@ TS/TSXとRustでは、テストファイル内で定義した補助関数へ渡�
 from app import PUBLIC_IDENTIFIER
 
 
-# test-copy-contract: 旧版との互換性のため、この識別子を固定する
+# test-copy-contract: 先に公開したバージョンがこの識別子を使うため、値を固定する
 def test_identifier():
     assert PUBLIC_IDENTIFIER == "sample"
 ```
@@ -1067,7 +1067,7 @@ ruffの`D`規則（pydocstyle）やpylintの`missing-*-docstring`のように、
 次のように機械的に判別できないコメントは、利用者が個別に許可する。
 
 - 外部制約: 外部のツール・仕様・実行環境の制約が理由で、コードだけでは理由が分からない処理の説明。
-  特定の版のツールの不具合を避ける分岐の理由などが該当する
+  特定のバージョンのツールの不具合を避ける分岐の理由などが該当する
 - 変更連動の案内: 同時に変更しなければならない別の箇所の所在。
   「この一覧を変えたら`docs/guide/usage.md`の表も直す」のような案内が該当する
 - 実行時に参照される文書: `__doc__`・`argparse`の`description=__doc__`・MCPツールの説明など、プログラムが実行時に読むdocstring

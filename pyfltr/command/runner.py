@@ -196,7 +196,7 @@ def _resolve_js_commandline(
         # dlx temp dirの `node_modules/` へ到達できず `No rules found` で失敗する。
         # plugin/rule packageを`--package`で並べる経路に限り、pnpm公式opt-outで
         # dlxローカル仮想ストア配置（旧既定）へ戻す。
-        # 公開設定値とeffective_runnerはpnpxを維持するが、版によってオプション解釈が異なる
+        # 公開設定値とeffective_runnerはpnpxを維持するが、バージョンによってオプション解釈が異なる
         # pnpxラッパーを避け、pnpm 10.0.0から成立するpnpm本体のdlx形式で起動する。
         if packages:
             prefix.append("--config.enableGlobalVirtualStore=false")
@@ -371,7 +371,7 @@ def build_commandline(
     - `{command}-path` 非空指定は最優先で `effective_runner = "direct"` 固定とする
       （`runner_source = "path-override"`）。利用者が明示したパスを尊重するため
     - `uv` 経路は `uv.lock` 存在を必須とする。`uvx` 経路はlockを参照しない。両者の使い分けは
-      利用者プロジェクトの登録版（`uv`）か最新版（`uvx`）かの選択を意図する
+      利用者プロジェクトの登録済みバージョン（`uv`）か最新バージョン（`uvx`）かの選択を意図する
     - `direct` フォールバックは `uv`・`uvx`・`mise` の各経路で前提条件を満たさないとき発動し、
       `runner_fallback` に退行経路（例: `"uv->direct"`）を記録する。利用者環境差で起動失敗するより、
       最低限PATH上のバイナリで動くようにするため

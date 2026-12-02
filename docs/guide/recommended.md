@@ -7,7 +7,7 @@ Pythonプロジェクト向けの推奨構成例（pyproject.toml・prek・タ�
 
 pytestの実行時間を短縮したい場合は、[変更影響選択](configuration.md#pytest-impact-selection)を有効にできる。
 CIでは信頼できる既定ブランチの全件成功後に`.testscope/`を保存し、差分実行ジョブの開始前に復元する。
-キャッシュはプロジェクト、OS、Pythonの版、依存のlockファイルで分ける。
+キャッシュはプロジェクト、OS、Pythonのバージョン、依存のlockファイルで分ける。
 復元できなければ全件実行になる。
 マージ前や定期ジョブでは履歴にかかわらず全件を実行する。
 
@@ -193,10 +193,10 @@ pytest-asyncioの既定（それぞれfixtureスコープ・functionスコープ
 loopを閉じるテストや解放されない非同期資源は同じworkerの後続テストへ波及する。
 テスト間の独立性を優先する場合は、両設定へ`"function"`を明示指定する。
 `asyncio_default_fixture_loop_scope`を未設定にすると、pytest-asyncioが非推奨警告を送出する。
-この警告が表示されるかはpytest本体の版で決まり、pytest 8.3.5では表示され、8.4.0以降は表示されない。
+この警告が表示されるかはpytest本体のバージョンで決まり、pytest 8.3.5では表示され、8.4.0以降は表示されない。
 pytestがconfig段階の警告収集コンテキストを`record=False`で開くためである。
 コマンドラインの`-W always`では復活せず、環境変数`PYTHONWARNINGS=always`を与えた場合のみ表示される。
-警告の送出自体は版によらず続くため、設定を削除せず値を変更する。
+警告の送出自体はバージョンによらず続くため、設定を削除せず値を変更する。
 
 `-p no:cacheprovider`はpytestのcacheproviderプラグインを無効化する。
 このプラグインは`--lf`・`--ff`・`--nf`・`--lfnf`・`--cache-show`・`--cache-clear`の各オプションと、
@@ -483,27 +483,27 @@ repos:
 ```
 
 注意: `default_language_version`にはプロジェクトが要求するPythonバージョンを指定する。
-`python3`は実行環境が解決するPythonを使う指定であり、版を固定する場合は`python3.12`のように書く。
+`python3`は実行環境が解決するPythonを使う指定であり、バージョンを固定する場合は`python3.12`のように書く。
 この指定が適用されるのは`language: python`のフックに限る。
 上記の例では`pre-commit/pre-commit-hooks`側の2件が対象で、`language: system`のpyfltrは対象外である。
 PEP 695型パラメーター構文（`def f[T](): ...`）を使用するプロジェクトではPython 3.12以上が必要となる。
-指定した版が古いと、`check-ast`や`debug-statements`などPythonで実装されたフックがSyntaxErrorで失敗する。
-メッセージは版により異なり、Python 3.11では`SyntaxError: expected '('`、
+指定したバージョンが古いと、`check-ast`や`debug-statements`などPythonで実装されたフックがSyntaxErrorで失敗する。
+メッセージはバージョンにより異なり、Python 3.11では`SyntaxError: expected '('`、
 3.9・3.10では`SyntaxError: invalid syntax`となる。
 いずれも終了コード1で終わる。
-指定した版をprek・pre-commitのいずれも解決できない場合は、フックの実行前に
+指定したバージョンをprek・pre-commitのいずれも解決できない場合は、フックの実行前に
 `failed to find interpreter`で終了コード3となる。
-prekは指定した版を自動取得するため、この形になるのはuv管理のPythonも見つからない場合に限る。
+prekは指定したバージョンを自動取得するため、この形になるのはuv管理のPythonも見つからない場合に限る。
 
 ポイント。
 
 - `uvx pyfltr fast`: uvがキャッシュするため2回目以降は実用速度で動作する
     - dev依存にpyfltrを加えている場合は`entry: uv run --frozen pyfltr fast`に置き換えてもよい
-    - `uvx`が最新版を解決するのは初回だけで、以降はキャッシュ済みの版を再利用する。
-      常に最新版を使う場合は`entry: uvx pyfltr@latest fast`と指定する
-    - キャッシュが更新されて版が上がると、コードを変更していなくても新版のルール追加によりコミットが失敗しうる。
-      版の変化に伴う失敗を避ける場合はdev依存へ固定し、上記の置き換えを採用する
-    - `uvx`は`pyproject.toml`の`[tool.uv]`を読まないため、`exclude-newer`による公開直後版の回避はこの起動方法へ適用されない
+    - `uvx`が最新バージョンを解決するのは初回だけで、以降はキャッシュ済みのバージョンを再利用する。
+      常に最新バージョンを使う場合は`entry: uvx pyfltr@latest fast`と指定する
+    - キャッシュが更新されてバージョンが上がると、コードを変更していなくても追加されたルールによりコミットが失敗しうる。
+      バージョンの変化に伴う失敗を避ける場合はdev依存へ固定し、上記の置き換えを採用する
+    - `uvx`は`pyproject.toml`の`[tool.uv]`を読まないため、`exclude-newer`による公開直後のバージョンの回避はこの起動方法へ適用されない
 - `fast`: mypy / pylint / pytestなど重いコマンドを除外した高速サブセット
     - 変更ファイルに依らず毎回確かめたいテストがある場合は、任意で`pytest-fast-targets = ["*_invariant_test.py"]`のように対象のテストファイルを指定すると、そのテストだけをfastで実行できる（[設定](configuration.md#pytest-fast-targets)）
     - formatterがファイルを修正しただけではフックを失敗と判定しない
@@ -563,8 +563,8 @@ pre-commitへ置き換える場合は、この指定を削除する。
 ### Makefile
 
 `uvx`方式ではuvがキャッシュするため2回目以降は実用速度で動作する。
-最新版を解決するのは初回だけで、以降はキャッシュ済みの版を再利用する。
-常に最新版を使う場合は`uvx pyfltr@latest ...`と指定する。
+最新バージョンを解決するのは初回だけで、以降はキャッシュ済みのバージョンを再利用する。
+常に最新バージョンを使う場合は`uvx pyfltr@latest ...`と指定する。
 
 ```makefile
 .PHONY: setup format test
@@ -589,18 +589,18 @@ test:
 Python系ツールは`python-runner`の既定値`uv`により`uv run`経由でそのプロジェクトの仮想環境から起動する。
 `uv run`の自動同期は、ロックファイルが選ばなくなったパッケージを仮想環境から除かない（uv 0.13.1で確認）。
 このため検証の前に`uv sync`で仮想環境をロックファイルへ厳密に同期する。
-`.python-version`で基準のPython版を指定するプロジェクトでは、その値を`--python`へ渡す。
-環境変数`UV_PYTHON`などで別の版が指定された環境でも、同期は基準の版で仮想環境を再作成する。
+`.python-version`で基準のPythonバージョンを指定するプロジェクトでは、その値を`--python`へ渡す。
+環境変数`UV_PYTHON`などで別のバージョンが指定された環境でも、同期は基準のバージョンで仮想環境を再作成する。
 
 `--python`の指定は同期だけに作用し、後続の`uvx pyfltr`と、pyfltrがPython系ツールを起動する`uv run`へは引き継がれない。
-これらは`UV_PYTHON`を読んで版を選び直すため、別の版を継承したまま起動すると、同期済みの仮想環境をその版で再作成する。
-そのため`format`と`test`は`env --unset=UV_PYTHON`で版の指定を外してpyfltrを起動する。
-外すと後続の`uv run`は`.python-version`の基準版を選び、同期済みの仮想環境をそのまま使う（uv 0.13.1で確認）。
+これらは`UV_PYTHON`を読んでバージョンを選び直すため、別のバージョンを継承したまま起動すると、同期済みの仮想環境をそのバージョンで再作成する。
+そのため`format`と`test`は`env --unset=UV_PYTHON`でバージョンの指定を外してpyfltrを起動する。
+外すと後続の`uv run`は`.python-version`の基準のバージョンを選び、同期済みの仮想環境をそのまま使う（uv 0.13.1で確認）。
 
 ```makefile
 export UV_FROZEN := 1
 
-# 仮想環境をロックファイルと基準のPython版へそろえる
+# 仮想環境をロックファイルと基準のPythonバージョンへそろえる
 sync:
 	uv sync --all-groups --all-extras --python "$$(cat .python-version)"
 
@@ -621,7 +621,7 @@ test: sync
 
 dev依存にpyfltrを固定する運用では`UV_FROZEN`でlockfileを尊重しつつ、
 同じ同期の後に`uv run pyfltr ...`を呼び出す形に置き換えることができる。
-この形ではpyfltr本体を起動する`uv run`も`UV_PYTHON`を読むため、同じく`env --unset=UV_PYTHON`で版の指定を外す。
+この形ではpyfltr本体を起動する`uv run`も`UV_PYTHON`を読むため、同じく`env --unset=UV_PYTHON`でバージョンの指定を外す。
 
 ```makefile
 export UV_FROZEN := 1
@@ -629,7 +629,7 @@ export UV_FROZEN := 1
 help:
 	@cat Makefile
 
-# 仮想環境をロックファイルと基準のPython版へそろえる
+# 仮想環境をロックファイルと基準のPythonバージョンへそろえる
 sync:
 	uv sync --all-groups --all-extras --python "$$(cat .python-version)"
 
@@ -654,8 +654,8 @@ test: sync
 ```
 
 `.python-version`を置かないプロジェクトでは、`sync`ターゲットから`--python`の指定を除く。
-この場合は同期が`UV_PYTHON`などの指定に従って版を選ぶ。
-`format`と`test`の`env --unset=UV_PYTHON`はそのまま残せ、後続の`uv run`は同期済みの仮想環境の版を使い続ける（uv 0.13.1で確認）。
+この場合は同期が`UV_PYTHON`などの指定に従ってバージョンを選ぶ。
+`format`と`test`の`env --unset=UV_PYTHON`はそのまま残せ、後続の`uv run`は同期済みの仮想環境のバージョンを使い続ける（uv 0.13.1で確認）。
 
 pre-commitのフックを導入済みの作業ツリーで`prek install`を実行すると、
 既存のフックは`.git/hooks/pre-commit.legacy`へ退避され、以後のコミットではprekのフックと併せて実行される。
@@ -684,7 +684,7 @@ empty_xdg="$(mktemp -d)"
 ```
 
 この手作業による隔離チェックは、任意の時点でロックの再現性を診断するために使う。
-後掲のCI例では、matrixの最小Python版でワークフロー実行ごとに同じ条件を継続してチェックする。
+後掲のCI例では、matrixの最小Pythonバージョンでワークフロー実行ごとに同じ条件を継続してチェックする。
 
 ### mise.toml
 
@@ -737,7 +737,7 @@ actionlintのようにインストールrootへ実行ファイル以外を展開
 
 actionlintでワークフロー内のシェルスクリプトも確かめる環境では、`[tools]`へ`shellcheck = "latest"`も宣言する。
 actionlintは`run:`ステップのシェルスクリプトを、PATH上の`shellcheck`へ子プロセスとして渡して確かめる。
-miseのshimをPATHへ加えた環境で宣言が無いと、`shellcheck`のshimが版未設定のエラーで終わり、actionlintも失敗する（終了コード3）。
+miseのshimをPATHへ加えた環境で宣言が無いと、`shellcheck`のshimがバージョン未設定のエラーで終わり、actionlintも失敗する（終了コード3）。
 宣言すると、ShellCheckの指摘がactionlintの指摘として報告される。
 この宣言はactionlintが使うコマンドを用意するもので、pyfltrの`shellcheck = true`（シェルスクリプトのファイルを
 ShellCheckへ直接渡す独立したツール）を有効にするものではない。
@@ -862,7 +862,7 @@ textlint-args = []
 textlint-lint-args = ["--format", "compact"]
 ```
 
-旧版の`textlint-args = ["--format", "compact", ...]`をそのまま引き継いでもクラッシュしない。
+lint専用の引数を分離できるようになる前の設定（`textlint-args = ["--format", "compact", ...]`）を引き継いでもクラッシュしない。
 pyfltrはfix段の起動コマンドから`--format`ペアを自動除去するため。
 ただし新規設定では`textlint-lint-args`に書くことを推奨する。
 
@@ -872,14 +872,14 @@ pyfltrはfix段の起動コマンドへ`--no-cache`を加えるため、自動�
 ## 呼び出し方の使い分け {#calling-style}
 
 状況に応じて`pyfltr`の呼び出し方を以下のいずれかから選ぶ。
-コンテナ外では「キャッシュ済みの版を使う」（`uvx pyfltr ...`）、「常に最新版を使う」（`uvx pyfltr@latest ...`）、
+コンテナ外では「キャッシュ済みのバージョンを使う」（`uvx pyfltr ...`）、「常に最新バージョンを使う」（`uvx pyfltr@latest ...`）、
 「dev依存にバージョンを固定する」（`uv run pyfltr ...`）のいずれかをプロジェクト判断で選択する。
 
 | 状況 | 呼び出し方 | 補足 |
 | --- | --- | --- |
 | 公式Dockerイメージ内（CI推奨構成） | `pyfltr ...` | イメージ同梱の本体を直接呼ぶ。uvキャッシュ経由の解決を経由しない |
-| コンテナ外・キャッシュ済みの版を使う | `uvx pyfltr ...` | 初回のみ最新を解決し、以降はキャッシュを再利用する。ローカル開発で使用 |
-| コンテナ外・常に最新版を使う | `uvx pyfltr@latest ...` | 毎回キャッシュをリフレッシュして最新を解決する。軽量CIで使用 |
+| コンテナ外・キャッシュ済みのバージョンを使う | `uvx pyfltr ...` | 初回のみ最新を解決し、以降はキャッシュを再利用する。ローカル開発で使用 |
+| コンテナ外・常に最新バージョンを使う | `uvx pyfltr@latest ...` | 毎回キャッシュをリフレッシュして最新を解決する。軽量CIで使用 |
 | コンテナ外・dev依存に固定する | `uv run pyfltr ...` | `uv add --dev "pyfltr[python]"`済みのプロジェクトで使う。`UV_FROZEN`との併用が有効 |
 
 ## CI
@@ -898,7 +898,7 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
   安定ブランチの一時的なCI失敗を許容し、配布前の確認で必要な品質を満たす場合に向く。
   統合用ブランチの同期やリリースPRの操作が不要になる。
 - **dotfiles**: 作業レーンを`develop`へ集約し、push時の全体CIと`master`向けリリースPRの必須チェックを経てマージする。
-  共通チェックは`develop`のpush側が担い、リリースPRではstatuslineの版数とタグも確認する。
+  共通チェックは`develop`のpush側が担い、リリースPRではstatuslineのバージョン番号とタグも確認する。
   安定ブランチを更新する前にCIの成功が必要な場合に向くが、PRとブランチ同期の操作が増える。
   マージ後も`master`でCIを実行し、その成功を契機に、対象の変更があればstatuslineのLinux・Windows向け配布物を公開する。
 
@@ -936,7 +936,7 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
    ストレージレコード（イメージの公開先などを記録するGitHub上のメタデータ）は、組織が所有するリポジトリでのみ作成できる。
    レコードを作成するジョブには`artifact-metadata: write`を付与する。
    個人が所有するリポジトリでは`create-storage-record: false`を指定し、証明だけを登録する。
-   版タグと`latest`が同じdigestを指す場合は1回だけ署名する。
+   バージョンタグと`latest`が同じdigestを指す場合は1回だけ署名する。
    BuildKitが付与する未署名の来歴メタデータは残し、署名付き証明を追加する。
    証明に失敗したらワークフローを失敗させ、配備などの後続処理へ進めない。
 5. Release本文に、`gh attestation verify`に`--repo OWNER/REPO`と
@@ -944,8 +944,8 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
    再利用ワークフローが署名した場合は、そのワークフローを指定する。
    併せて、証明のソースコミットと公開タグの関係、リポジトリの証明一覧（`https://github.com/OWNER/REPO/attestations`）へのリンク、
    GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）を記載する。
-   イメージの案内には`oci://`で始まる版タグを使い、公開後の検収では実際にpushしたdigestと期待するコミット（`--source-digest`）を指定する。
-   既存Releaseを補完する際にも案内がなければ加え、過去版のReleaseは書き換えない。
+   イメージの案内には`oci://`で始まるバージョンタグを使い、公開後の検収では実際にpushしたdigestと期待するコミット（`--source-digest`）を指定する。
+   既存Releaseを補完する際にも案内がなければ加え、過去に公開した他のバージョンのReleaseは書き換えない。
 
 PyPIへ公開する場合は、[Trusted Publishing](https://docs.astral.sh/uv/guides/integration/github/#publishing-to-pypi)を使う。
 PyPIに登録したGitHub Actionsのenvironmentと`id-token: write`を公開ジョブに設定する。
@@ -961,7 +961,7 @@ GitHub Actionsでpyfltrを実行する構成の例。
 キャッシュディレクトリは`/cache`配下にまとめて配置済み（`uv`は`/cache/uv`、`pnpm`は`/cache/pnpm`、`mise`は`/cache/mise`）。
 
 Dockerイメージにpyfltr本体を同梱しているため、CI内では`pyfltr`を直接呼び出す。
-`uvx pyfltr`を使うとコンテナ起動ごとにuvキャッシュ経由のツール解決が実行され、コンテナ同梱版を使う利点が薄れるため。
+`uvx pyfltr`を使うとコンテナ起動ごとにuvキャッシュ経由のツール解決が実行され、コンテナ同梱のバージョンを使う利点が薄れるため。
 
 ```yaml
 jobs:
@@ -989,11 +989,11 @@ jobs:
           # UV_FROZENではlockfileの最新性を検査しないため、この検査だけ解除する。
           env --unset=UV_FROZEN XDG_CONFIG_HOME="$config_dir" uv lock --check
 
-      - name: イメージ同梱のpyfltrの版
+      - name: イメージ同梱のpyfltrのバージョン
         id: image
         run: |
           set -euo pipefail
-          # 版の表示を標準エラーへ書く旧版のイメージでも取り出せるよう、両方を受け取る。
+          # pyfltrのバージョン表示を標準エラーへ書くイメージにも対応するため、両方を受け取る。
           version="$(pyfltr --version 2>&1 | sed -n 's/^pyfltr //p')"
           test -n "$version"
           echo "pyfltr-version=${version}" >> "$GITHUB_OUTPUT"
@@ -1005,7 +1005,7 @@ jobs:
           path: /cache/mise
           key: pyfltr-mise-${{ runner.os }}-${{ steps.image.outputs.pyfltr-version }}-${{ hashFiles('pyproject.toml', 'mise.toml') }}
 
-      # 静的解析は基準とする1つの版だけで実行し、他の版はpytestで実行時互換性だけを検証する。
+      # 静的解析は基準とする1つのバージョンだけで実行し、他のバージョンはpytestで実行時互換性だけを検証する。
       - name: Run pyfltr（全検査）
         if: ${{ matrix.python-version == '3.15' }}
         run: pyfltr ci --output-format=github-annotations
@@ -1048,31 +1048,31 @@ jobs:
       増分の再取得が復元より遅いサブディレクトリだけを対象に選ぶ。
       例は`pyfltr ci`がツールを導入する`/cache/mise`を対象にする。
       PyPIやnpmから取得する依存（`/cache/uv`・`/cache/pnpm`）は短時間で再取得でき、同梱分も大きいため対象外にしている
-    - `key`は対象の内容を決める入力（イメージ同梱のpyfltrの版、`pyproject.toml`・`mise.toml`・ロックファイルなど）で構成し、
+    - `key`は対象の内容を決める入力（イメージ同梱のpyfltrのバージョン、`pyproject.toml`・`mise.toml`・ロックファイルなど）で構成し、
       `github.run_id`のような実行ごとの値を含めない。
       主キーが完全一致した実行では保存を省くため、入力が変わらない実行で保存処理が起きない
     - `restore-keys`による前方一致の復元は使わない。
       古い内容を引き継ぐと、uv・pnpm・miseの内容アドレス型のストアに
-      不要になった版が累積し続けるためである。
+      不要になったバージョンが累積し続けるためである。
       入力が変わった実行は空の状態から作り直して保存する
     - 対象のサブディレクトリはイメージ同梱分も含む。
-      イメージの版をキーへ含めることで、
-      イメージを更新した後の実行は新しいキーで同梱の新しいツールから作り直し、復元が同梱ツールを古い版で上書きしない
-    - 内容がPythonの版に依存しないため、復元を`actions/cache/restore`、保存を`actions/cache/save`に分け、
-      全チェックを担う1つの版のジョブだけが保存する。
+      イメージのバージョンをキーへ含めることで、
+      イメージを更新した後の実行は新しいキーで同梱の新しいツールから作り直し、復元が同梱ツールを古いバージョンで上書きしない
+    - 内容がPythonのバージョンに依存しないため、復元を`actions/cache/restore`、保存を`actions/cache/save`に分け、
+      全チェックを担う1つのバージョンのジョブだけが保存する。
       同じキーを複数のジョブが同時に保存しようとする競合を避けるためである
     - イメージには`zstd`を同梱しており、`actions/cache`はzstdで圧縮・展開する
 - `pyfltr ci`: イメージ同梱のpyfltrをそのまま使う
     - uvキャッシュを介した解決を毎回経由せず、コンテナビルド時に確定したバージョンで実行できる
     - 特定バージョンに固定したい場合は`image:`のタグ（`vX.Y.Z`）で揃える
-- 基準版だけの全チェック: 静的解析（型チェック・pylint・文書チェックなど）はPythonの版により結果が変わり得るが、
-  対応版ごとに重複実行すると所要時間が版数に比例して増える。
-  利用比重が最も高い最新安定版だけで`pyfltr ci`を実行し、
-  他の版は`--commands=pytest`で実行時互換性だけを検証する
-    - `tokenize`・`ast`などPythonの版で解析結果が変わる標準ライブラリを使うプロジェクトでは、
-      pytestを全対応版で実行して版差を検出する
-    - 対応版を追加・変更する場合は、全チェックを担う版が1つだけになるよう両ステップの`if`を更新する
-    - 全対応版で静的解析まで実行する場合は、pytestのみのステップを削除し、
+- 基準のバージョンだけの全チェック: 静的解析（型チェック・pylint・文書チェックなど）はPythonのバージョンにより結果が変わり得るが、
+  対応バージョンごとに重複実行すると所要時間がバージョン数に比例して増える。
+  利用比重が最も高い最新の安定リリースだけで`pyfltr ci`を実行し、
+  他のバージョンは`--commands=pytest`で実行時互換性だけを検証する
+    - `tokenize`・`ast`などPythonのバージョンで解析結果が変わる標準ライブラリを使うプロジェクトでは、
+      pytestを全対応バージョンで実行してバージョン間の差を検出する
+    - 対応バージョンを追加・変更する場合は、全チェックを担うバージョンが1つだけになるよう両ステップの`if`を更新する
+    - 全対応バージョンで静的解析まで実行する場合は、pytestのみのステップを削除し、
       全チェックステップの`if`を外す
 - `--output-format=github-annotations`: `::error file=...` / `::warning file=...`形式の行を標準出力へ出力する
     - プル要求の該当ファイル行にコメントとして表示される
@@ -1107,7 +1107,7 @@ CIログのみでは失敗原因を特定できない場合（手元で再現し
 `container:`ジョブでは`$HOME`上書きの影響を受け不安定になり得るため。
 依存キャッシュ
 （`/cache`配下）とは別パスを選び、アーカイブが依存キャッシュへ混入しないようにする。
-保存先をジョブの`env`へ置くのはpyfltrを実行するステップが版ごとに分かれても保存先の指定を1箇所に保つためである。
+保存先をジョブの`env`へ置くのはpyfltrを実行するステップがバージョンごとに分かれても保存先の指定を1箇所に保つためである。
 
 ### 追加のシステムパッケージが必要な場合
 
@@ -1181,17 +1181,17 @@ GitHub Actionsのような高帯域環境ではキャッシュサイズを削減
 
 標準はDockerイメージを使うコンテナ実行とする。
 ホスト実行（前節のsetup-uv方式）はコンテナの初期化を省ける代わりに、セットアップのstepと設定をワークフロー側で保つ。
-切り替えを検討する場合は、同じ検査を通すことを前提に次の条件で比べる。
+切り替えを検討する場合は、同じチェックが成功することを前提に次の条件で比べる。
 
-- 検査の母集団をそろえる: 同じソース・ロックファイル・`pyfltr ci`の対象ツールで比べ、両方式で全ツールの成功を確かめる。
+- チェックの対象をそろえる: 同じソース・ロックファイル・`pyfltr ci`の対象ツールで比べ、両方式で全ツールの成功を確かめる。
   実行環境に依存するテストは方式によって結果が変わることがあり、失敗した方式は所要時間が短くても採らない
 - 公開待機を弱めない: uvの`exclude-newer`とpnpmの`minimum-release-age`が、両方式のジョブで実際に起動するコマンドで同じ値のまま有効であることを確かめる。
   ユーザー単位の設定ファイルは`HOME`の位置で読込先が変わり、GitHub Actionsは`container:`のジョブで`HOME`をイメージの既定と別の場所へ設定する。
   イメージやrunnerへ設定ファイルを置いただけでは有効である根拠にならない
 - 実行条件をそろえる: 同じpushで両方式を実行し、runnerの種類をそろえ、各方式の通常のキャッシュ構成を記録する。
-  待ち行列の時間を除き、準備（コンテナの初期化またはセットアップのstep）・検査・ジョブ全体の時間と成否を分けて比べる
+  待ち行列の時間を除き、準備（コンテナの初期化またはセットアップのstep）・チェック・ジョブ全体の時間と成否を分けて比べる
 - 結果の適用範囲を限る: 所要時間はrunnerの負荷やキャッシュの状態で変動するため、複数回の試行で確かめる。
-  準備時間の差はジョブ全体に占める割合が検査の重さで変わるため、軽いジョブの比較結果を重いジョブへ当てはめない
+  準備時間の差はジョブ全体に占める割合がチェックの所要時間で変わるため、軽いジョブの比較結果を重いジョブへ当てはめない
 - 保守の費用も含める: ホスト実行ではイメージが担う設定とツールの導入をワークフローごとに保つ
 
 ### PRの差分ファイルのみを対象にする

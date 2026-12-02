@@ -7,9 +7,8 @@
     "各主体の状態: 未登録、待機中、枠番号、終了。": 1,
     "実行枠の調停を有界状態空間で検査する。": 1,
     "実装が今回の取得を見送り、再試行を待つ境界。": 1,
-    "旧版と共有する枠0のロック名は内部関数が決める。": 1,
+    "枠0のロック名は1枠だけを使う実装との互換性に必要。": 1,
     "空き枠だけを取得する。": 1,
-    "空の状態から登録・調停・解放の全順序を探索する。": 1,
     "設定ごとの探索状態数を表示する。": 1,
     "非公開の調停処理を呼び、候補の計算だけでなくロック操作と再試行への到達も照合する。": 1
   },
@@ -75,7 +74,7 @@
     "集約diagnostic内の1指摘分。`DiagnosticModel.messages`の要素。": 1
   },
   "pyfltr/cli/mcp_runs_tools.py": {
-    "`show_run`の`meta`へ返す保存項目。 エージェントがrunの対象・起動引数・結果・時刻を判断に使う項目だけを返す。 `run_id`は応答の最上位、`slot_waits`は`timing.slot_waits`と重複し、`diagnostic_paths`は保存形式の版の判別印、 `python`・`executable`・`platform`は同じホストで動くエージェントの判断・操作に使わないため返さない。 未知のキー（別の版が保存した項目）も返さない。項目を加える場合は受信主体の判断・操作を確かめる。": 1
+    "`show_run`の`meta`へ返す保存項目。 エージェントがrunの対象・起動引数・結果・時刻を判断に使う項目だけを返す。 `run_id`は応答の最上位、`slot_waits`は`timing.slot_waits`と重複し、`diagnostic_paths`は保存形式のバージョンの判別印、 `python`・`executable`・`platform`は同じホストで動くエージェントの判断・操作に使わないため返さない。 未知のキー（別のバージョンが保存した項目）も返さない。項目を加える場合は受信主体の判断・操作を確かめる。": 1
   },
   "pyfltr/cli/mcp_server.py": {
     "`command_info`の`info`から除くキー。応答最上位の`command`・`resolved`と重複するため。 `info`はCLIの`command-info`と共通の解決結果の辞書で、起動方式の解決失敗を切り分けるための項目を持つ。 キーを加える場合は`tests/cli/mcp_models_test.py`の`_COMMAND_INFO_KEY_PURPOSES`へ用途を書く。": 1,
@@ -95,13 +94,13 @@
   },
   "pyfltr/cli/parser.py": {
     "MCPサーバーの実装と依存（mcp SDK）は`mcp`サブコマンドの実行時だけ読み込む。": 1,
-    "Python 3.15以上で遅延importとなり、それ未満の版では通常のimportとして扱われる（PEP 810）。": 1,
+    "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
     "config: 設定ファイル操作（pnpm/npm config互換のget/set/delete/list）": 1,
     "組み込みで必ず定義されるコマンドエイリアス。ユーザー設定のカスタムエイリアスは含まない。 ツール名プリフライト（個別ツール限定実行への誘導）の検出集合に含める。 カスタムコマンド・カスタムエイリアスはpyproject.toml読込後にしか確定しないため 当面プリフライト対象外とする。": 1,
     "補完と入力判定でも使う、登録表から導出した全サブコマンド。": 1
   },
   "pyfltr/cli/pipeline.py": {
-    "Python 3.15以上で遅延importとなり、それ未満の版では通常のimportとして扱われる（PEP 810）。": 1,
+    "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
     "TUI専用のtextualを読み込む`pyfltr.output.ui`は、TUIを使う実行だけで読み込む。": 1,
     "text_logger / structured_logger / text_output_lock は output/logging_.py から参照する。": 1,
     "キャッシュ復元を含む通常ステージの最終結果。": 1,
@@ -156,7 +155,7 @@
     "ツール本体の実行を終えた時刻（UTCのISO 8601）。設定する経路は`started_at`と同じ。": 1,
     "ツール起動コマンドの解決に失敗したか。 bin-runner / js-runnerからの解決失敗時に `True` を設定する。 `status` プロパティは通常の実行失敗（`failed`）より優先して `resolution_failed` を返し、CIログ等で「対象0件で失敗したのか／ 対象はあったが解決に失敗したのか」を区別可能にする。": 1,
     "テスターが報告した遅いテスト一覧（秒数降順、最大`SLOW_TEST_LIMIT`件）。 抽出時点とサブプロジェクトのマージ時点で件数を制限するため、下流の各経路は追加の件数制限をしない。 露出先は実行アーカイブの`tool.json`、JSONL commandレコード、MCPの`commands[]`、 text成功時表示、TUI表示である。 設定する経路はpytest（`dispatcher`）とvitest（`command/vitest.py`）で、 他のツールでは常に空。": 1,
-    "テスターのプロセスを起動する前に記録した開始境界（UTCのISO 8601）。 `pyfltr.command.stage_runner.run_stages`が、同じ呼び出しで起動したfix段・formatter段の最終終了時刻を含む 1秒の区間が終わるまで待ってから記録する（整形でツールを起動していなければ待たない）。 更新時刻が秒単位のファイルでも、更新時刻の上限（秒+0.999999999）がこの値より前なら、 そのファイルはテスターの起動前に最後の更新を終えている。 種別がtesterで、ツールのプロセスの起動を試みた結果（`stage_runner.ran_tool`が真）だけに設定し、 成否は`status`で判定する。実行ファイルが見つからず起動できなかった場合も、既存の契約どおり 終了コード127の`failed`として起動を試みた結果に含まれるため設定する（成功の証拠にはならない）。 中断では、fail-fastの打ち切りのように起動後に終了させた結果が`failed`として残る経路では設定され、 TUIのCtrl+Cのように結果を`make_skipped_result`のスキップへ差し替える経路では設定されない。 どちらも成功の証拠にはならない。スキップ・起動コマンドの解決失敗・キャッシュ復元・テスター以外と、 本項目を記録しない版が保存したrunでは`None`（`tool.json`では項目なし）となる。 区間幅の1秒は更新時刻を秒単位で保持するファイルシステムを前提とし、2秒単位のFATなどは対象外とする。": 1,
+    "テスターのプロセスを起動する前に記録した開始境界（UTCのISO 8601）。 `pyfltr.command.stage_runner.run_stages`が、同じ呼び出しで起動したfix段・formatter段の最終終了時刻を含む 1秒の区間が終わるまで待ってから記録する（整形でツールを起動していなければ待たない）。 更新時刻が秒単位のファイルでも、更新時刻の上限（秒+0.999999999）がこの値より前なら、 そのファイルはテスターの起動前に最後の更新を終えている。 種別がtesterで、ツールのプロセスの起動を試みた結果（`stage_runner.ran_tool`が真）だけに設定し、 成否は`status`で判定する。実行ファイルが見つからず起動できなかった場合も、既存の契約どおり 終了コード127の`failed`として起動を試みた結果に含まれるため設定する（成功の証拠にはならない）。 中断では、fail-fastの打ち切りのように起動後に終了させた結果が`failed`として残る経路では設定され、 TUIのCtrl+Cのように結果を`make_skipped_result`のスキップへ差し替える経路では設定されない。 どちらも成功の証拠にはならない。スキップ・起動コマンドの解決失敗・キャッシュ復元・テスター以外と、 本項目を記録しないバージョンが保存したrunでは`None`（`tool.json`では項目なし）となる。 区間幅の1秒は更新時刻を秒単位で保持するファイルシステムを前提とし、2秒単位のFATなどは対象外とする。": 1,
     "パイプライン全体で不変のコンテキスト。": 1,
     "ファイルhashキャッシュから復元された結果か否か。 `True` のとき、対象のツールは実際には実行されておらず、過去の実行結果を復元して 返されている。`--no-cache` またはキャッシュ未ヒットの場合は `False`。": 1,
     "ファイルhashキャッシュストア。`None` の場合はキャッシュ無効。": 1,
@@ -197,8 +196,8 @@
     "保持者記録とプロセスの生成時刻を同一とみなす差（秒）。pidの再利用を取り違えないための判定に使う。": 1,
     "同時に外部ツールを実行できる独立した検証の既定の上限。": 1,
     "待機中の再試行間隔（秒）。解放から次の取得までの遅れと、待機中の負荷の釣り合いで選ぶ。": 1,
-    "末尾へ登録する要求の連番の間隔。 区切りで待機者へ枠を譲って取り直していた旧版は新規要求を取り直し要求の前の空き番号へ置くため、同じ保存先を共有する旧版と登録順を保てるよう間隔を空ける。": 1,
-    "複数の枠を扱う版の要求ファイル名に入れる目印。旧版の要求（`execution.wait-<連番>-<乱数>`）と区別する。": 1
+    "末尾へ登録する要求の連番の間隔。 区切りで枠を譲って取り直す実装は新規要求を取り直し要求の前の空き番号へ置くため、その実装と同じ保存先を共有しても登録順を保てるよう間隔を空ける。": 1,
+    "複数の枠を扱う実装の要求ファイル名に入れる目印。枠を1つだけ扱う実装の要求（`execution.wait-<連番>-<乱数>`）と区別する。": 1
   },
   "pyfltr/command/executor.py": {
     "`_serial_group_locks` 自体の生成を直列化するためのメタロック。": 1,
@@ -208,13 +207,13 @@
     "`mise ls --current --json` 取得結果の状態スラッグ。SSOTは本定義。 - `ok`: 取得成功（dictは空でも `mise.toml` 記述が無いだけの場合は `ok`） - `mise-not-found`: `mise` がPATH上に存在しない - `untrusted-no-side-effects`: 未信頼config由来エラーで副作用OFFのためtrust試行を行わなかった - `trust-failed`: trust試行が拒否された - `exec-error`: その他のmise実行エラー（`OSError` 含む） - `json-parse-error`: stdoutのJSONパースに失敗した - `unexpected-shape`: dict以外の値が返された ステータス追加・露出経路追加時は `docs/guide/usage.md` の `command-info` 節を併せて更新する。": 1
   },
   "pyfltr/command/precommit_guidance.py": {
-    "Python 3.15以上で遅延importとなり、それ未満の版では通常のimportとして扱われる（PEP 810）。": 1,
+    "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
     "psutilとyamlは、git commit経由の起動の判定とpre-commit設定の読み取りで初めて使う時に読み込む。": 1
   },
   "pyfltr/command/process.py": {
     "CREATE_NEW_PROCESS_GROUPはWindows専用の定数。getattrの3引数形式を使うと": 1,
     "POSIX慣習でtimeout停止に使われる124を踏襲し、シェル経由のtimeout(1)等と整合させる。": 1,
-    "Python 3.15以上で遅延importとなり、それ未満の版では通常のimportとして扱われる（PEP 810）。": 1,
+    "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
     "os.killpg / os.getpgid / signal.SIGKILLはPOSIX専用でWindows型スタブに未定義。": 1,
     "os.nameガード下なので実行時は安全。型チェッカーの誤検知だけ局所コメントで抑止する。": 1,
     "psutilは、プロセスツリーの停止で初めて使う時に読み込む。": 1,
@@ -232,9 +231,9 @@
     "pnpm 11.0.0で `enableGlobalVirtualStore` 既定が `true` 化され、pnpm dlxの": 1,
     "pnpxラッパーを避け、pnpm 10.0.0から成立するpnpm本体のdlx形式で起動する。": 1,
     "textlintのようにrule packageを `require()` で動的解決するツールが": 1,
-    "ツール起動コマンドラインを構築する（副作用は `allow_side_effects` で制御）。 `{command}-runner` および `{command}-path` の設定に従い、`mise exec ... --` 形式・ `pnpm --package ... dlx ...`形式・`uv run --frozen`形式・`uvx <bin>`形式・直接実行（PATH解決）のいずれかを返す。 `{command}-runner` 値はカテゴリ委譲値（`python-runner` / `js-runner` / `bin-runner`）と 直接指定値（`direct` / `mise` / `uv` / `uvx` / `pnpx` / `pnpm` / `npm` / `npx` / `yarn`）の2分類で扱い、 対等な選択肢として並ぶ。 カテゴリ横断の組み合わせ（例: `mypy-runner = \"pnpm\"`）はバリデーションで拒否せず、 無意味な組み合わせは実行時に解決ロジックがエラー終了する（実装簡潔さ優先）。 解決経路の主要な設計判断は次の通り。 - `{command}-path` 非空指定は最優先で `effective_runner = \"direct\"` 固定とする （`runner_source = \"path-override\"`）。利用者が明示したパスを尊重するため - `uv` 経路は `uv.lock` 存在を必須とする。`uvx` 経路はlockを参照しない。両者の使い分けは 利用者プロジェクトの登録版（`uv`）か最新版（`uvx`）かの選択を意図する - `direct` フォールバックは `uv`・`uvx`・`mise` の各経路で前提条件を満たさないとき発動し、 `runner_fallback` に退行経路（例: `\"uv->direct\"`）を記録する。利用者環境差で起動失敗するより、 最低限PATH上のバイナリで動くようにするため - `mise` 経路はmise設定記述があり `{command}-version` が既定値 `\"latest\"` のときに限り tool spec部分を省略する。利用者がmise設定で固定したcomponents・バージョンを尊重するため `allow_side_effects=False`（既定）では `mise exec --version` の事前チェックや `mise trust` を行わない。判定関数 `get_mise_active_tools` も副作用OFFで呼び、 未信頼config由来エラーを「記述なし」扱いとして従来形のtool spec組み立てへフォールバックする。 `command-info` サブコマンドの `--check` 無し呼び出しから安全に呼べるようにするためである。 `allow_side_effects=True` 時は判定経路でも `mise-auto-trust` 設定に従いtrust→再呼び出しを許可する。 ツールが特定できない場合は `FileNotFoundError` を、 `{command}-runner` 値の組み合わせ自体が不正な場合は `ValueError` を送出する。": 1,
+    "ツール起動コマンドラインを構築する（副作用は `allow_side_effects` で制御）。 `{command}-runner` および `{command}-path` の設定に従い、`mise exec ... --` 形式・ `pnpm --package ... dlx ...`形式・`uv run --frozen`形式・`uvx <bin>`形式・直接実行（PATH解決）のいずれかを返す。 `{command}-runner` 値はカテゴリ委譲値（`python-runner` / `js-runner` / `bin-runner`）と 直接指定値（`direct` / `mise` / `uv` / `uvx` / `pnpx` / `pnpm` / `npm` / `npx` / `yarn`）の2分類で扱い、 対等な選択肢として並ぶ。 カテゴリ横断の組み合わせ（例: `mypy-runner = \"pnpm\"`）はバリデーションで拒否せず、 無意味な組み合わせは実行時に解決ロジックがエラー終了する（実装簡潔さ優先）。 解決経路の主要な設計判断は次の通り。 - `{command}-path` 非空指定は最優先で `effective_runner = \"direct\"` 固定とする （`runner_source = \"path-override\"`）。利用者が明示したパスを尊重するため - `uv` 経路は `uv.lock` 存在を必須とする。`uvx` 経路はlockを参照しない。両者の使い分けは 利用者プロジェクトの登録済みバージョン（`uv`）か最新バージョン（`uvx`）かの選択を意図する - `direct` フォールバックは `uv`・`uvx`・`mise` の各経路で前提条件を満たさないとき発動し、 `runner_fallback` に退行経路（例: `\"uv->direct\"`）を記録する。利用者環境差で起動失敗するより、 最低限PATH上のバイナリで動くようにするため - `mise` 経路はmise設定記述があり `{command}-version` が既定値 `\"latest\"` のときに限り tool spec部分を省略する。利用者がmise設定で固定したcomponents・バージョンを尊重するため `allow_side_effects=False`（既定）では `mise exec --version` の事前チェックや `mise trust` を行わない。判定関数 `get_mise_active_tools` も副作用OFFで呼び、 未信頼config由来エラーを「記述なし」扱いとして従来形のtool spec組み立てへフォールバックする。 `command-info` サブコマンドの `--check` 無し呼び出しから安全に呼べるようにするためである。 `allow_side_effects=True` 時は判定経路でも `mise-auto-trust` 設定に従いtrust→再呼び出しを許可する。 ツールが特定できない場合は `FileNotFoundError` を、 `{command}-runner` 値の組み合わせ自体が不正な場合は `ValueError` を送出する。": 1,
     "パッケージ実体がグローバル仮想ストアからsymlinkされる構造に変わった結果、": 1,
-    "公開設定値とeffective_runnerはpnpxを維持するが、版によってオプション解釈が異なる": 1,
+    "公開設定値とeffective_runnerはpnpxを維持するが、バージョンによってオプション解釈が異なる": 1,
     "解決してしまう挙動を回避するため、PATHからmise toolパスを除外したenvを渡す。": 1
   },
   "pyfltr/command/slow_tests.py": {
@@ -303,7 +302,7 @@
     "診断範囲の終了列。原則として1起点・終端排他の行内位置である。 `_to_inclusive_end_position`が終了行を直前の行へ補正する場合、直前行の終端列は ツール出力だけでは算出できないため`None`へ正規化する。 textlintは文を切り出すライブラリを用いるルールで行内位置にならない場合がある。": 1
   },
   "pyfltr/grep_/history.py": {
-    "Python 3.15以上で遅延importとなり、それ未満の版では通常のimportとして扱われる（PEP 810）。": 1,
+    "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
     "ulidは、置換履歴の識別子の採番で初めて使う時に読み込む。": 1,
     "保存する最大世代数。": 1,
     "保存期間の上限（日数）。": 1,
@@ -362,13 +361,13 @@
     "保存する最大世代数。": 1,
     "保存期間の上限 (日数)。": 1,
     "保存済みのツールメタ情報から読み取り時に除去するフィールド。": 1,
-    "実行枠の待機区間の一覧を保存する`meta.json`のキー。キーの有無で計測した版の記録かを判別する。": 1,
+    "実行枠の待機区間の一覧を保存する`meta.json`のキー。キーの有無で計測したバージョンの記録かを判別する。": 1,
     "実行起点（`--work-dir`・MCPの`work_dir`適用後）。`meta.json`に文字列で記録されていない場合は`None`。": 1,
-    "診断の`file`を起点相対で保存した版が`meta.json`へ書くキー。値は`DIAGNOSTIC_PATHS_START_RELATIVE`。 このキーを持たないrunは、サブプロジェクト相対の診断を保存していた版の記録として補正の対象にする。": 1
+    "診断の`file`を起点相対で保存したバージョンが`meta.json`へ書くキー。値は`DIAGNOSTIC_PATHS_START_RELATIVE`。 このキーを持たないrunは、サブプロジェクト相対の診断を保存していたバージョンの記録として補正の対象にする。": 1
   },
   "pyfltr/state/cache.py": {
     "JSONL / archiveスキーマを変えた際の一括無効化用識別子。": 1,
-    "`pyproject.toml`の版数は`hatch-vcs`管理でMAJORを手動更新できないため、": 1,
+    "pyfltrのバージョンは`hatch-vcs`管理でMAJORを手動更新できないため、": 1,
     "互換性を破棄する際はこの定数を更新してキャッシュを一括無効化する。": 1,
     "保存期間の上限（時間）。0以下で期間軸の自動削除を無効化する。": 1
   },
@@ -447,15 +446,15 @@
     "起点cwd配下にない絶対パス（外部パス）を実行対象として許容するか否か。 `True`（既定）の場合、外部パスもそのまま対象に含めて起動する。 `False`の場合、`_prepare_execution_params`が対象から外部パスを除外し、 各ファイルに対して警告を発行（`pyfltr.warnings_.emit_warning`）し、 `pyfltr.warnings_.add_filtered_direct_file(reason=\"external\")`へ蓄積する。 pre-commit・tester系（`pytest`・`vitest`・`cargo-test`・`dotnet-test`）・ リポジトリ全体走査型（`gitleaks`・`semgrep`）・ プロジェクト単位で起動する依存の脆弱性監査ツール（`uv-audit`・`pnpm-audit`・`npm-audit`・`yarn-audit`）等、 リポジトリ外ファイルを渡すと想定外動作となるツールで`False`を指定する。 利用者がCLIの`--allow-external-paths`を指定した場合、本フィールドの値にかかわらず 除外と警告を行わず外部パスを対象へ含める。既定の安全側動作を利用者責任で外す エスケープハッチとして`--no-exclude`と同格に扱う。非モノレポ経路では `_prepare_execution_params`が外部パスを保持し、モノレポ経路では `run_subproject_loop`が起点cwdで外部パス専用の追加実行を行う。": 1
   },
   "pyfltr/tools.py": {
-    "`{command}-runner`設定で指定できる値（対称12値）。 カテゴリ委譲値とper-tool直接指定値を対等な選択肢として並べる。 両者は対称で、利用者は委譲とper-toolオーバーライドを自由に選べる。 - カテゴリ委譲値（グローバル設定へ委譲）: - `\"python-runner\"`: グローバル`python-runner`設定（`direct` / `uv` / `uvx`）へ委譲する - `\"js-runner\"`: グローバル`js-runner`設定（`pnpx` / `pnpm` / `npm` / `npx` / `yarn` / `direct`）へ委譲する - `\"bin-runner\"`: グローバル`bin-runner`設定（`mise` / `direct`）へ委譲する - 直接指定値（per-toolで実装ツールを直接指定）: - `\"direct\"`: `{command}-path`またはbin名で直接実行する - `\"mise\"`: `mise exec <backend>@<version> -- <bin>`で実行する - `\"uv\"`: cwdに`uv.lock`があり、かつ`uv`バイナリが利用可能な場合は `uv run --frozen <bin>`経由で起動する。いずれかが満たされなければdirectへフォールバック - `\"uvx\"`: `uvx <bin>`形式でPyPI最新版を都度取得して起動する。 `uv.lock`は参照せず、`{command}-version`設定とも連動しない - `\"pnpx\"` / `\"pnpm\"` / `\"npm\"` / `\"npx\"` / `\"yarn\"`: 各JSパッケージマネージャー経由で起動する カテゴリ横断の組み合わせ（例: Python系ツールに`pnpm`を指定）はバリデーションでは拒否しない。 無意味な組み合わせは実行時の解決ロジックがエラー終了する。": 1,
+    "`{command}-runner`設定で指定できる値（対称12値）。 カテゴリ委譲値とper-tool直接指定値を対等な選択肢として並べる。 両者は対称で、利用者は委譲とper-toolオーバーライドを自由に選べる。 - カテゴリ委譲値（グローバル設定へ委譲）: - `\"python-runner\"`: グローバル`python-runner`設定（`direct` / `uv` / `uvx`）へ委譲する - `\"js-runner\"`: グローバル`js-runner`設定（`pnpx` / `pnpm` / `npm` / `npx` / `yarn` / `direct`）へ委譲する - `\"bin-runner\"`: グローバル`bin-runner`設定（`mise` / `direct`）へ委譲する - 直接指定値（per-toolで実装ツールを直接指定）: - `\"direct\"`: `{command}-path`またはbin名で直接実行する - `\"mise\"`: `mise exec <backend>@<version> -- <bin>`で実行する - `\"uv\"`: cwdに`uv.lock`があり、かつ`uv`バイナリが利用可能な場合は `uv run --frozen <bin>`経由で起動する。いずれかが満たされなければdirectへフォールバック - `\"uvx\"`: `uvx <bin>`形式でPyPI最新バージョンを都度取得して起動する。 `uv.lock`は参照せず、`{command}-version`設定とも連動しない - `\"pnpx\"` / `\"pnpm\"` / `\"npm\"` / `\"npx\"` / `\"yarn\"`: 各JSパッケージマネージャー経由で起動する カテゴリ横断の組み合わせ（例: Python系ツールに`pnpm`を指定）はバリデーションでは拒否しない。 無意味な組み合わせは実行時の解決ロジックがエラー終了する。": 1,
     "dotnet 設定に紐づく .NET 系コマンドの一覧。 言語カテゴリキー`dotnet`のgate対象で、preset内でTrueとなっているツールを 通過させる。挙動は`PYTHON_COMMANDS`と同じ。": 1,
     "javascript 設定に紐づく JavaScript / TypeScript 系コマンドの一覧。 TypeScriptはJavaScriptエコシステム上のツール群（eslint / prettier / tsc等）で 扱うため、専用カテゴリは設けずここに内包する。言語カテゴリキー`javascript`の gate対象で、preset内でTrueとなっているツールを通過させる。挙動は `PYTHON_COMMANDS`と同じ。": 1,
-    "python 設定に紐づく Python 系コマンドの一覧。 Python 系ツール一式は本体依存（`dependencies`）に同梱済みで、 `uvx pyfltr` 単発で揃う。`{command}-runner = \"python-runner\"` 既定（グローバル `python-runner = \"uv\"` 既定経由）により、 cwdに`uv.lock`がある場合は利用者プロジェクトのuv環境のツール版が優先される。 言語カテゴリキー`python`のgate対象で、preset内でTrueとなっているツールを 通過させる。`python = false`または未指定のときは、preset由来でTrueになった コマンドも個別`{command} = true`指定がなければFalseに上書きされる。 個別`{command} = true`はgateを越えて優先される。 `ty`のみpreset非収録のため、使用時は個別に`ty = true`を指定する運用を維持する。": 1,
+    "python 設定に紐づく Python 系コマンドの一覧。 Python 系ツール一式は本体依存（`dependencies`）に同梱済みで、 `uvx pyfltr` 単発で揃う。`{command}-runner = \"python-runner\"` 既定（グローバル `python-runner = \"uv\"` 既定経由）により、 cwdに`uv.lock`がある場合は利用者プロジェクトのuv環境のツールのバージョンが優先される。 言語カテゴリキー`python`のgate対象で、preset内でTrueとなっているツールを 通過させる。`python = false`または未指定のときは、preset由来でTrueになった コマンドも個別`{command} = true`指定がなければFalseに上書きされる。 個別`{command} = true`はgateを越えて優先される。 `ty`のみpreset非収録のため、使用時は個別に`ty = true`を指定する運用を維持する。": 1,
     "rust 設定に紐づく Rust 系コマンドの一覧。 言語カテゴリキー`rust`のgate対象で、preset内でTrueとなっているツールを 通過させる。挙動は`PYTHON_COMMANDS`と同じ。": 1,
     "v3.0.0 で削除されたコマンド名。 設定ファイル中に関連キー（`pyupgrade = true` / `black-args = [...]`など）を検出した 場合、`load_config`が案内付きのValueErrorを送出して移行を促す。": 1,
     "グローバル`bin-runner`設定で指定できる値。": 1,
     "グローバル`js-runner`設定で指定できる値。": 1,
-    "グローバル`python-runner`設定で指定できる値。 - `\"direct\"`: `shutil.which`で本体依存に同梱されたバイナリを直接呼ぶ - `\"uv\"`: cwdに`uv.lock`があり、かつ`uv`バイナリが利用可能な場合は `uv run --frozen <bin>`経由でプロジェクトのvenvにあるツールを呼ぶ。 いずれかが満たされなければdirectへフォールバック - `\"uvx\"`: `uvx <bin>`形式でPyPI最新版を都度取得して起動する。 `uv.lock`は参照せず、`{command}-version`設定とも連動しない": 1,
+    "グローバル`python-runner`設定で指定できる値。 - `\"direct\"`: `shutil.which`で本体依存に同梱されたバイナリを直接呼ぶ - `\"uv\"`: cwdに`uv.lock`があり、かつ`uv`バイナリが利用可能な場合は `uv run --frozen <bin>`経由でプロジェクトのvenvにあるツールを呼ぶ。 いずれかが満たされなければdirectへフォールバック - `\"uvx\"`: `uvx <bin>`形式でPyPI最新バージョンを都度取得して起動する。 `uv.lock`は参照せず、`{command}-version`設定とも連動しない": 1,
     "コマンドごとの数値を伴う自動引数マッピング。 各タプルは（設定キー, 引数テンプレート）の対。設定値が正の整数の場合、 `{value}`を展開した引数をコマンドライン先頭に自動挿入する。 `0`以下はツール側の既定値へ委ねる意味とし、引数を挿入しない。 ユーザーが`*-args`等で同じフラグを指定済みの場合もスキップする。 真偽値の`AUTO_ARGS`と分けるのは、既定値の意味（挿入する/しない）ではなく 数値そのものを利用者が調整する設定だからである。": 1,
     "コマンドごとの自動引数マッピング。 各タプルは（設定キー, 引数リスト）の対。設定キーがTrueの場合、 引数リストをコマンドライン先頭に自動挿入する。ユーザーの`*-args`と 重複する場合はスキップする。": 1,
     "ビルトインコマンドの名前リスト。": 1,

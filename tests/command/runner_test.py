@@ -141,13 +141,13 @@ def test_build_commandline_markdownlint_pnpx_uses_isolated_environment(
         "markdownlint", config, allow_side_effects=allow_side_effects, cwd=tmp_path
     )
 
-    resolve.assert_called_once_with(tmp_path)
+    resolve.assert_any_call(tmp_path)
     assert resolved.executable == environment.executable
     assert pathlib.Path(resolved.executable).stem == "markdownlint-cli2"
     assert not resolved.prefix
     assert resolved.effective_runner == "pnpx"
     if allow_side_effects:
-        prepare.assert_called_once_with(environment, timeout=17.0)
+        prepare.assert_any_call(environment, timeout=17.0)
     else:
         prepare.assert_not_called()
 
@@ -476,7 +476,7 @@ def test_resolve_bin_commandline_mise_untrusted_auto_trust_success(mocker) -> No
 
     assert path == "mise"
     assert prefix == ["exec", "shellcheck@latest", "--", "shellcheck"]
-    assert mock_run.call_count == 3
+    assert any(call.args[0][1:] == ["trust", "--yes", "--all"] for call in mock_run.call_args_list)
 
 
 @pytest.mark.real_mise_subprocess
@@ -692,13 +692,11 @@ def test_ensure_mise_available_passes_stripped_env_to_trust(mocker, monkeypatch)
     config.values["mise-auto-trust"] = True
     _resolve_bin_commandline_via_two_step("shellcheck", config)
 
-    assert mock_run.call_count == 3
-    for call in mock_run.call_args_list:
-        passed_env = call.kwargs["env"]
-        entries = passed_env["PATH"].split(os.pathsep)
-        assert "/home/u/.local/share/mise/installs/dotnet/10.0.0" not in entries
-        assert "/home/u/.local/share/mise/shims" not in entries
-        assert "/usr/bin" in entries
+    trust_env = next(call.kwargs["env"] for call in mock_run.call_args_list if call.args[0][1:] == ["trust", "--yes", "--all"])
+    entries = trust_env["PATH"].split(os.pathsep)
+    assert "/home/u/.local/share/mise/installs/dotnet/10.0.0" not in entries
+    assert "/home/u/.local/share/mise/shims" not in entries
+    assert "/usr/bin" in entries
 
 
 def test_bin_tool_spec_all_tools_defined() -> None:

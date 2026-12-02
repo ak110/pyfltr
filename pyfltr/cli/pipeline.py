@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 # TUI専用のtextualを読み込む`pyfltr.output.ui`は、TUIを使う実行だけで読み込む。
-# Python 3.15以上で遅延importとなり、それ未満の版では通常のimportとして扱われる（PEP 810）。
+# Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。
 __lazy_modules__ = ["pyfltr.output.ui", "pyfltr.verification_sync"]
 
 import argparse
@@ -54,7 +54,7 @@ lock = pyfltr.output.logging_.text_output_lock
 
 
 def can_use_ui() -> bool:
-    return sys.stdin.isatty() and sys.stdout.isatty()
+    return sys.stdin.isatty() and sys.stdout.isatty() and pyfltr.cli.output_format.detect_agent_indicator() is None
 
 
 class PipelineOutcome(typing.NamedTuple):
@@ -356,7 +356,7 @@ def _initialize_output(
     if not jsonl_warnings_reach_consumer:
         pyfltr.output.logging_.configure_structured_output(None)
 
-    if not args.no_clear and sys.stdout.isatty():
+    if not args.no_clear and sys.stdout.isatty() and pyfltr.cli.output_format.detect_agent_indicator() is None:
         clear_cmd = ["cmd", "/c", "cls"] if os.name == "nt" else ["clear"]
         subprocess.run(clear_cmd, check=False)
 

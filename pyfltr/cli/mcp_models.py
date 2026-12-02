@@ -33,7 +33,7 @@ _LAUNCH_BOUNDARY_DESCRIPTION = (
     "同じrunの整形（fix段・formatter段）が終わった時刻を含む1秒の区間が過ぎてから記録するため、"
     "更新時刻が秒単位のファイルでも、更新時刻の上限（秒+0.999999999）がこの値より前なら起動前に最後の更新を終えている。"
     "起動を試みた事実だけを示し、成否は`status`で判定する（実行ファイルが見つからない起動失敗も`failed`で記録する）。"
-    "テスター以外、スキップ・キャッシュ復元などプロセスを起動していない結果、本項目を記録しない版の古いrunでは項目を省く。"
+    "テスター以外、スキップ・キャッシュ復元などプロセスを起動していない結果、本項目を記録しないバージョンの古いrunでは項目を省く。"
 )
 
 
@@ -132,7 +132,7 @@ class SlotWaitModel(pydantic.BaseModel):
 
     kind: str | None = pydantic.Field(
         default=None,
-        description="待機の種別。現行版はinitial（最初の取得）だけを記録する。途中で譲る機能を撤去する前の実行にはreacquire（譲った後の取り直し）も残る。",
+        description="待機の種別。現行バージョンはinitial（最初の取得）だけを記録する。途中で譲る機能を撤去する前の実行にはreacquire（譲った後の取り直し）も残る。",
     )
     sequence: int | None = pydantic.Field(
         default=None, description="initialは0。撤去前の実行のreacquireは譲るたびに1から増える番号。"
@@ -152,7 +152,7 @@ class SlotWaitModel(pydantic.BaseModel):
 class RunTimingModel(pydantic.BaseModel):
     """runの経過時間と実行枠の待機区間の要約。値が確定していない項目はNoneとする。"""
 
-    measured: bool = pydantic.Field(description="待機区間を計測した版のrunか。偽なら待機時間は未計測で、0秒を意味しない。")
+    measured: bool = pydantic.Field(description="実行枠の待機を計測したか。偽は未計測を示し、待機時間0秒とは異なる。")
     run_elapsed: float | None = pydantic.Field(
         default=None, description="run全体の経過秒数。完了記録の無いrun（実行中・強制終了）はNone。"
     )

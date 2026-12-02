@@ -34,13 +34,13 @@ _TOOL_META_FILENAME = "tool.json"
 TOOL_META_REMOVED_KEYS: frozenset[str] = frozenset({"has_error"})
 """保存済みのツールメタ情報から読み取り時に除去するフィールド。"""
 DIAGNOSTIC_PATHS_META_KEY = "diagnostic_paths"
-"""診断の`file`を起点相対で保存した版が`meta.json`へ書くキー。値は`DIAGNOSTIC_PATHS_START_RELATIVE`。
+"""診断の`file`を起点相対で保存したバージョンが`meta.json`へ書くキー。値は`DIAGNOSTIC_PATHS_START_RELATIVE`。
 
-このキーを持たないrunは、サブプロジェクト相対の診断を保存していた版の記録として補正の対象にする。
+このキーを持たないrunは、サブプロジェクト相対の診断を保存していたバージョンの記録として補正の対象にする。
 """
 DIAGNOSTIC_PATHS_START_RELATIVE = "start-relative"
 SLOT_WAITS_META_KEY = "slot_waits"
-"""実行枠の待機区間の一覧を保存する`meta.json`のキー。キーの有無で計測した版の記録かを判別する。"""
+"""実行枠の待機区間の一覧を保存する`meta.json`のキー。キーの有無で計測したバージョンの記録かを判別する。"""
 _SECTION_HEADER_RE = re.compile(r"^# (?:subproject: (?P<relative>.+)|external paths)$")
 _TRACKS_RUN_STATUS = "tracks_run_status"
 RunStatus = typing.Literal["running", "completed", "interrupted", "unknown"]

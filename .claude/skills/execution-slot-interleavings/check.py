@@ -98,7 +98,7 @@ def release(count: int, occupied: tuple[int, ...], slot: int) -> None:
 # pylint: enable=protected-access
 
 
-def check(count: int, kinds: tuple[Kind, ...]) -> int:
+def check(count: int, kinds: tuple[Kind, ...], reached: set[str]) -> int:
     """空の状態から登録・調停・取消・解放の全順序を探索する。 pyfltr: allow-comment"""
 
     def invariant(state: State) -> bool:
@@ -108,6 +108,8 @@ def check(count: int, kinds: tuple[Kind, ...]) -> int:
     def next_states(state: State) -> list[tuple[str, State]]:
         states, queue = state
         occupied = tuple(sorted(value for value in states if value >= 0))
+        if len(occupied) == count:
+            reached.add("all-slots-held")
         suffix = {"legacy": "id", "fifo": "m-id", "normal": "m-priority", "priority": "m-priority-id"}
         waiters = tuple(
             pathlib.Path(f"execution.wait-{index:020d}-{suffix[kinds[actor]]}") for index, actor in enumerate(queue)
@@ -115,6 +117,7 @@ def check(count: int, kinds: tuple[Kind, ...]) -> int:
         steps: list[tuple[str, State]] = []
 
         def add(action: str, actor: int, value: int, next_queue: tuple[int, ...]) -> None:
+            reached.add(action)
             steps.append((f"{action} {actor} {value}", ((*states[:actor], value, *states[actor + 1 :]), next_queue)))
 
         for actor, value in enumerate(states):
@@ -147,8 +150,16 @@ def check(count: int, kinds: tuple[Kind, ...]) -> int:
                 )
                 if free != expected:
                     raise AssertionError(("poll", actor, free, expected))
+                if kind in {"normal", "priority"} and any(kinds[other] == "fifo" for other in queue):
+                    reached.add("mixed-fifo")
                 if free is not None:
+                    if kind == "priority" and any(kinds[other] == "normal" for other in queue[:index]):
+                        reached.add("priority-overtakes")
+                    if free > 0 and any(kinds[other] == "legacy" for other in queue[:index]):
+                        reached.add("slot-with-legacy-waiter")
                     add("acquire", actor, free, queue)
+                elif kind in {"normal", "priority"} and (occupied or ahead):
+                    reached.add("wait")
             elif actor in queue:
                 add("dequeue", actor, value, tuple(other for other in queue if other != actor))
             elif value >= 0:
@@ -182,12 +193,28 @@ def main() -> None:
         if count != limit:
             raise AssertionError((flag, count, limit))
         directory = pathlib.Path("locks")
-        # 旧版と共有する枠0のロック名は内部関数が決める。
+        # 枠0のロック名は1枠だけを使う実装との互換性に必要。
         lock_paths = [execution_slot._slot_paths(directory, index)[0] for index in range(count)]  # pylint: disable=protected-access
         if lock_paths[0] != directory / "execution.lock" or len(set(lock_paths)) != count:
             raise AssertionError(lock_paths)
-        sizes = [check(count, kinds) for kinds in itertools.product(KINDS, repeat=ACTORS)]
-        print(f"slots={count}: {len(sizes)} actor assignments, {sum(sizes)} states")
+        reached: set[str] = set()
+        sizes = [check(count, kinds, reached) for kinds in itertools.product(KINDS, repeat=ACTORS)]
+        required = {
+            "register",
+            "wait",
+            "acquire",
+            "dequeue",
+            "release",
+            "cancel",
+            "all-slots-held",
+            "priority-overtakes",
+            "mixed-fifo",
+        }
+        if count > 1:
+            required.add("slot-with-legacy-waiter")
+        if missing := required - reached:
+            raise AssertionError(f"slots={count}: missing coverage: {sorted(missing)}")
+        print(f"slots={count}: {len(sizes)} actor assignments, {sum(sizes)} states; reached={', '.join(sorted(reached))}")
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ async def tool_command_info(
         pydantic.Field(
             description=(
                 "Trueで実行時と同じ事前確認を行う。`mise install`・`mise trust`の試行や"
-                "パッケージマネージャーの版確認などの副作用が起こりうる。既定はFalseで副作用を起こさない。"
+                "パッケージマネージャーのバージョンの確認などの副作用が起こりうる。既定はFalseで副作用を起こさない。"
             ),
         ),
     ] = False,
@@ -284,7 +284,7 @@ def build_server() -> MCPServer:
             "command_info",
             "ツール起動方式の確認",
             "コマンドの起動方式（runner・実行ファイル・最終コマンドラインなど）の解決結果を返す。"
-            "既定は副作用を起こさない。`check=True`は`mise install`・`mise trust`の試行や版確認の副作用を伴う。",
+            "既定は副作用を起こさない。`check=True`は`mise install`・`mise trust`の試行やバージョンの確認の副作用を伴う。",
             _mcp_types.ToolAnnotations(read_only_hint=False, destructive_hint=False),
             tool_command_info,
         ),

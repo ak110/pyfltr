@@ -23,7 +23,7 @@ pyfltrが対応するformatter/linter/testerの依存指定および実行時の
   - 汎用的に有用なもの（例: `typos`、`pre-commit`）
   - Python系ツール一式（例: `ruff`、`mypy`、`pylint`、`pyright`、`ty`、`pytest`、`uv-sort`）。
     `uvx pyfltr`単発で揃うようにし、`{command}-runner = "python-runner"`の既定値によりグローバル
-    `python-runner = "uv"`へ委譲し、cwdの`uv.lock`検出時は利用者プロジェクトの登録版へ切り替える。
+    `python-runner = "uv"`へ委譲し、cwdの`uv.lock`検出時は利用者プロジェクトの登録済みバージョンへ切り替える。
     `pyright[nodejs]` extrasはNode.jsランタイム取得を伴うが、Python系ツール一式を`uvx pyfltr`単発で
     揃える利便性を優先して同梱する
 - uvx分離: 他の依存へ厳密ピンまたは上限制約を課し、pyfltr本体や他ツールの更新を妨げるもの
@@ -48,7 +48,7 @@ mise backend付きの`runner`を登録する。
 `[python]` extrasは空配列エイリアスとして残す。
 本体依存にPython系ツール一式が同梱されているため、`uv add --dev "pyfltr[python]"`でも
 `uv add --dev pyfltr`でも利用者プロジェクトのvenvに同じものが入る。
-extrasの空エイリアスは過去版からの利用者環境の`pyfltr[python]`指定をエラー化させない互換維持と、
+extrasの空エイリアスは過去のリリースからの利用者環境の`pyfltr[python]`指定をエラー化させない互換維持と、
 将来Python系ツールの依存配置を見直す際の表記予約のために維持する。
 推奨表記はドキュメント側で`uv add --dev "pyfltr[python]"`を採用し、
 利用者に提示する表記を将来の方針変更に対しても安定させる。
@@ -81,7 +81,7 @@ runnerの許容値は`pyfltr/tools.py`の`COMMAND_RUNNERS`・`PYTHON_RUNNERS`・
 - JSONL commandレコード: fallback発生時のみ`effective_runner`・`runner_source`・`runner_fallback`を出力する。
   通常の解決では省略しトークン消費を抑える
 - `pyfltr command-info <command>`: 通常の解決を含む詳細な解決状態（runner・effective_runner・mise/uv診断）を取得する。
-  `--check`指定時は実行時と同じ事前確認を実施し、成功した場合は実行版を取得して`check_installed_version`として返す。
+  `--check`指定時は実行時と同じ事前確認を実施し、成功した場合は実行時のバージョンを取得して`check_installed_version`として返す。
   設定値の`version`（`{command}-version`）とは別のフィールドである
 
 JSONLレコードでfallbackを能動通知し、必要時にcommand-infoで詳細確認するという責務分担とする。
@@ -95,9 +95,9 @@ JSONLフィールドの追加・名称変更は[.claude/skills/output-format/SKI
 `runner = "direct"`でPATH上のバイナリを直接呼び出す。
 Python系ツール解決表（`PYTHON_TOOL_BIN`）へ相乗りさせると、未検出時の案内文がuv経由起動を案内する構造になるため分離する。
 `{command}-version`キーは設けない（バージョン固定はパッケージマネージャー側に委ねる）。
-機能が成立する最低版の要件は`pyfltr/command/tool_version.py`の`PACKAGE_MANAGER_MIN_VERSION`へ登録し、
+機能が成立する最低バージョンの要件は`pyfltr/command/tool_version.py`の`PACKAGE_MANAGER_MIN_VERSION`へ登録し、
 `ensure_package_manager_version`が起動前にチェックして`resolution_failed`へ倒す。
-旧版が処理を実施しないまま終了コード0を返す事象は、終了コード0が無条件に成功となり
+機能を持たないツールが処理を実施しないまま終了コード0を返す事象は、終了コード0が無条件に成功となり
 出力解析の結果が成否へ関与しないため、出力解析では検知できない。
 
 ## pnpx論理値のpnpm dlx解決
