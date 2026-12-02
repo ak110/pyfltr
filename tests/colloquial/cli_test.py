@@ -41,6 +41,38 @@ def test_no_detection_exits_zero(tmp_path: pathlib.Path) -> None:
     assert result.stdout == ""
 
 
+def test_noun_and_verbs_do_not_mask_other_occurrences(tmp_path: pathlib.Path) -> None:
+    target = tmp_path / "context.md"
+    target.write_text(
+        "通知の受け手が次の操作を選ぶ。\n"
+        "結果が届かなければ委譲元へ知らせる。\n"
+        "新しい規定で保守の負担を減らせる。\n"
+        "範囲を絞る。\n"
+        "受け手は範囲を絞る。\n"
+        "受けが良い。\n"
+        "古い処理を走らせる。\n"
+        "相手に責任の重さを思い知らせる。\n"
+        "申し出を受け手続きを始める。\n"
+        "知らせる。\n"
+        "減らせる。\n",
+        encoding="utf-8",
+    )
+    result = _run(target)
+    assert result.returncode == 1
+    prefix = pyfltr.paths.normalize_separators(target)
+    diagnostics = [line.removeprefix(prefix + ":").split(" -> ", 1)[0] for line in result.stdout.splitlines()]
+    assert diagnostics == [
+        "4:4: [絞る]",
+        "5:8: [絞る]",
+        "6:1: [受け]",
+        "7:6: [走ら]",
+        "7:7: [らせる]",
+        "8:13: [らせる]",
+        "9:5: [受け]",
+    ]
+    assert not result.stderr
+
+
 def test_natural_written_actions_exit_zero(tmp_path: pathlib.Path) -> None:
     target = tmp_path / "natural.md"
     target.write_text(

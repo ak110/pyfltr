@@ -9,6 +9,9 @@ _PatternList = list[tuple[re.Pattern[str], str | None]]
 
 
 def _expand_pattern(pattern_str: str) -> str:
+    literal, _, guard = pattern_str.partition("(?")
+    if literal.isalpha() and guard.startswith(("!", "<!")):
+        return literal
     s = re.sub(r"\(\?(?:<?[=!]|:)[^)]*\)", "", pattern_str)
     s = re.sub(r"\[([^\]]+)\]", lambda m: m.group(1)[0], s)
     s = re.sub(r"\(([^)]+)\)", lambda m: m.group(1).split("|")[0], s)
@@ -145,6 +148,24 @@ class TestLoadPatterns:
 
 
 class TestFirstHit:
+    @pytest.mark.parametrize("particle", ["を", "へ", "に", "が", "は", "も", "と", "で", "から", "まで", "より"])
+    def test_standalone_words_after_particles(
+        self, particle: str, deny_patterns: _PatternList, allow_patterns: _PatternList
+    ) -> None:
+        for word in ("知らせる", "減らせる"):
+            text = f"関係者{particle}{word}。"
+            assert not pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
+            assert not pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns)
+
+    @pytest.mark.parametrize(
+        "following",
+        ["を", "へ", "に", "が", "は", "も", "と", "で", "から", "まで", "より", "の", "だけ", "など", "。", " ", ""],
+    )
+    def test_recipient_noun(self, following: str, deny_patterns: _PatternList, allow_patterns: _PatternList) -> None:
+        text = f"受け手{following}"
+        assert not pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
+        assert not pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns)
+
     def test_detects_isolated_deny(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, overlap_sample: tuple[str, str]
     ) -> None:
