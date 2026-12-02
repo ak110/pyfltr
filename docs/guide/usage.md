@@ -237,7 +237,10 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-det
 ツールの生出力・診断本文と、実行直後の再試行案内は従来どおりである。
 
 - 概要の`verification_input`: 実行モード、起点から見た指定パス（省略時は空）、ツールの選択・有効化・無効化、
-  常時追加試験の有無、変更ファイルや失敗分への絞り込みの有無、追加指定を認識できたかを確認できる。
+  常時追加試験の有無、変更ファイルや失敗分に限定したか、追加指定を認識できたかを確認できる。
+  pytest以外への実行時の追加引数が指定されていれば`non_pytest_tool_options_supplied`は真になる。
+  空の指定や実行対象外のツールへの指定も数える。
+  以前の記録で項目がない場合は指定の有無を判定できない。
   `pytest_options`はpyfltrに渡したpytestの専用領域・ワーカー数・最大失敗数を示し、実際に使った証拠ではない
 - `--commands=pytest`の`pytest_executions`: 実際の起動ごとに、起点から見た対象、実行ディレクトリ、成否・時刻と、
   コマンド、`PYTEST_ADDOPTS`、pytestの設定ファイルから確認できた`options`を取得できる。

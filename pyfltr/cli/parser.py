@@ -288,7 +288,6 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
         registered.add(command)
         common.add_argument(
             f"--{command}-args",
-            default="",
             help=f"{command} への追加引数を指定します。",
         )
     for command in custom_commands:
@@ -296,7 +295,6 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
             continue
         common.add_argument(
             f"--{command}-args",
-            default="",
             help=f"{command} への追加引数を指定します。",
         )
 

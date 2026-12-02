@@ -264,6 +264,51 @@ def _archived_input(cache_root: pathlib.Path) -> dict[str, object]:
     return meta["verification_input"]
 
 
+@pytest.mark.parametrize(
+    ("options", "supplied", "known"),
+    [
+        ([], False, True),
+        (["--ty-args=--python-version 3.12"], True, True),
+        (["--ty-args="], True, True),
+        (["--pytest-args=--maxfail=1"], False, True),
+        (["--ty-args=synthetic-ty-marker"], True, False),
+        (["--no-exclude"], False, False),
+    ],
+)
+def test_show_run_distinguishes_non_pytest_options(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker,
+    options: list[str],
+    supplied: bool,
+    known: bool,
+) -> None:
+    project = tmp_path / "proj"
+    project.mkdir()
+    _write_project(project, extra="pytest = true\npytest-args = ['-q']\nty-args = ['--quiet']\n")
+    cache_root = tmp_path / "cache"
+    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(cache_root))
+    proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
+    mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
+
+    assert pyfltr.cli.main.run(["run", "--commands=pytest", "--work-dir", str(project), "--no-cache", *options]) == 0
+    capsys.readouterr()
+    assert pyfltr.cli.main.run(["show-run", "latest", "--output-format=json"]) == 0
+
+    overview = json.loads(capsys.readouterr().out)
+    record = overview["meta"]["verification_input"]
+    assert record == _archived_input(cache_root)
+    assert record["non_pytest_tool_options_supplied"] is supplied
+    assert record["additional_options_known"] is known
+    assert "ty" not in overview["meta"]["commands"]
+    (meta_path,) = cache_root.rglob("meta.json")
+    (tool_path,) = cache_root.rglob("tool.json")
+    for path in (meta_path, tool_path):
+        assert "synthetic-ty-marker" not in path.read_text(encoding="utf-8")
+    assert "synthetic-ty-marker" not in json.dumps(overview)
+
+
 def test_cli_no_always_targets_is_recorded_in_archive_input(
     tmp_path: pathlib.Path, mocker, monkeypatch: pytest.MonkeyPatch
 ) -> None:

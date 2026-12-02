@@ -129,6 +129,7 @@ def _verification_input(
         "changed_since": args.changed_since is not None,
         "only_failed": args.only_failed,
         "from_run": args.from_run is not None,
+        "non_pytest_tool_options_supplied": any(name != "pytest" for name in args.command_arguments),
         "additional_options_known": (
             not args.exclude_fence_under
             and args.short_static is None

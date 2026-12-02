@@ -88,6 +88,20 @@ async def test_tool_show_run_overview(tmp_path: pathlib.Path) -> None:
     assert "mypy" in command_names
 
 
+@pytest.mark.parametrize("supplied", [None, False, True])
+@pytest.mark.asyncio
+async def test_show_run_preserves_presence_of_non_pytest_options(tmp_path: pathlib.Path, supplied: bool | None) -> None:
+    store = pyfltr.state.archive.ArchiveStore(cache_root=tmp_path)
+    key = "non_pytest_tool_options_supplied"
+    verification_input = {} if supplied is None else {key: supplied}
+    run_id = store.start_run(verification_input=verification_input)
+    store.finalize_run(run_id, exit_code=0)
+
+    overview = await pyfltr.cli.mcp_runs_tools.tool_show_run(run_id)
+
+    assert overview.meta["verification_input"] == verification_input
+
+
 @pytest.mark.asyncio
 async def test_show_run_includes_elapsed_and_slow_tests(tmp_path: pathlib.Path) -> None:
     store = pyfltr.state.archive.ArchiveStore(cache_root=tmp_path)
