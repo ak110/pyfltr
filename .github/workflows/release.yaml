@@ -12,6 +12,10 @@ on:
           - MINOR
           - MAJOR
         default: PATCH
+      expected_sha:
+        description: 検収済みコミットの完全なSHA
+        required: true
+        type: string
 
 concurrency:
   group: release
@@ -26,10 +30,20 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
     steps:
-      - name: Require release dispatch from master
+      - name: Verify release dispatch
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           if [[ "$GITHUB_REF" != refs/heads/master ]]; then
             echo "Releaseはmasterブランチを選んで実行してください。" >&2
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "expected_shaには40桁の小文字16進数で検収済みコミットのSHAを指定してください。" >&2
+            exit 1
+          fi
+          if [[ "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "検収済みコミットとRelease起動時のコミットが一致しません。公開対象を検収し直してください。" >&2
             exit 1
           fi
 
@@ -38,6 +52,14 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Verify checkout HEAD
+        run: |
+          if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+            echo "チェックアウトしたコミットがRelease起動時のコミットと一致しません。" >&2
+            echo "checkoutのログで取得先を確認し、原因が分かるまで公開を再実行しないでください。" >&2
+            exit 1
+          fi
 
       - name: Wait for CI to pass
         env:
