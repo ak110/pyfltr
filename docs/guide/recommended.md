@@ -547,7 +547,7 @@ pre-commit・prek統合の自動スキップなど双方向の挙動は[トラ�
 ## pyfltrとpre-commit・prekの呼び出し方法
 
 推奨構成はpyfltrをlocal hookとして登録し、通常実行ではpre-commit・prekのhookも統合する。
-呼出し機構、再帰抑制、SKIPの設定は[CLIコマンドの統合説明](usage.md#precommit-integration)を参照。
+フックの登録、実行系の選択、スキップ設定は[pre-commit・prekとの統合](usage.md#precommit-integration)を参照。
 
 ## タスクランナー
 
@@ -1279,4 +1279,4 @@ Python以外のプロジェクトでの推奨設定例については[推奨設�
 ### 形式検証の記録
 
 形式検証の対象を変更したときに古い記録のまま変更が通るのを防ぐには、
-[形式検証の記録を追従させる](usage.md#サブコマンド-verification-sync)を参照する。
+[形式検証の記録を追従させる](usage.md#verification-sync)を参照する。

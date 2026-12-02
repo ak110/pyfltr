@@ -373,7 +373,7 @@ lychee-extend-args = ["--exclude=github\\.com/owner/repo/actions"]
 - `gitleaks`
 - `uv-audit` / `pnpm-audit` / `npm-audit` / `yarn-audit`
 
-pre-commit・prekの呼出しとhookのファイル選定は[CLIコマンドの統合説明](usage.md#precommit-integration)を参照。
+pre-commit・prekの呼出しでどのファイルが対象になるかは[pyfltrからフックを実行する](usage.md#precommit-execution)を参照。
 
 カスタムコマンドでも同様に設定可能。
 

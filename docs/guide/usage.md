@@ -988,42 +988,13 @@ with pyfltr.command.execution_slot.hold(label="my-check"):
 
 ## pre-commit・prekとの統合 {#precommit-integration}
 
-pyfltrはpre-commit・prekのうち有効な方を内部で呼び出し、pre-commit・prekはpyfltrをフックとして呼び出す。
-git commit経由でpre-commit・prekのいずれかが起動した場合、pyfltrは`PRE_COMMIT=1`を検出する。
-pyfltrは内部の統合を自動スキップし、二重実行を防ぐ。
+Gitのコミット時はpre-commitまたはprekのフックから`pyfltr fast`を実行できる。
+`pyfltr run`からも同じ設定に登録した`check-yaml`などのフックをまとめて実行できる。
 
-```mermaid
-sequenceDiagram
-    participant U as git commit
-    participant PC as pre-commit / prek
-    participant PH as pre-commit-hooks
-    participant PF as pyfltr fast
+### コミット時にpyfltrを実行する
 
-    U->>PC: フック起動
-    PC->>PH: check-yaml, trailing-whitespace等
-    PC->>PF: pyfltr fast（local hook）
-    Note over PF: PRE_COMMIT=1 検出で<br/>統合をスキップ
-    PF->>PF: ruff-format, ruff-check等
-```
-
-逆に`make test`等から`pyfltr run`を呼び出した場合、pyfltr側が`SKIP=pyfltr`付きで有効なpre-commitまたはprekを起動する。
-pre-commitとprekは、いずれも変更ファイル指定（`--files <対象>`）で起動する。
-各hook内部の`types`・`types_or`・`files`・`exclude`フィルタはファイル指定起動でも適用されるため、関係するhookのみ動作する。
-これによりpre-commit-hooks（check-yaml等）を統合実行できる。
-
-`pass_filenames: false`属性のhook（`gitleaks`等）はリポジトリ全体を走査する。
-pyfltr関連hookは`.pre-commit-config.yaml`から自動検出し、既存の`SKIP`と
-`pre-commit-skip` / `prek-skip`の手動指定と合わせて子プロセスへ渡す。
-自動検出を止めるには`pre-commit-auto-skip = false` / `prek-auto-skip = false`を設定する。
-
-`fast`が`{command}-fast = true`のツールに限定する条件は、統合の再帰抑制とは別である。
-既定の`--files`起動は未ステージ変更を退避・復元せず、対象が0件なら実行系を起動しない。
-実行されないツールの確認方法は[トラブルシューティング](troubleshooting.md)を参照。
-
-pyfltrは`.pre-commit-hooks.yaml`を同梱していない。
-pre-commit・prekいずれから呼び出す場合も、`.pre-commit-config.yaml`の`repo: local`でlocal hookとして登録する。
-prekは同じ設定ファイルをそのまま読む。
-entryには`uvx pyfltr`を指定する（`uvx`でキャッシュされるため2回目以降は実用速度）。
+pre-commit・prekのどちらを使う場合も、`.pre-commit-config.yaml`の`repo: local`にpyfltrを登録する。
+pyfltrはリモートフック用の`.pre-commit-hooks.yaml`を同梱していない。
 
 ```yaml
 repos:
@@ -1039,8 +1010,36 @@ repos:
 
 dev依存に`pyfltr`を固定する運用では`entry: uv run --frozen pyfltr fast`に置き換えることもできる。
 
-pyfltrからprekのhookを呼び出す統合は`prek = true`で有効化する。
-詳細は[設定項目（ツール別）](configuration-tools.md)のprekに関する説明を参照。
+コミット時に自動実行するにはリポジトリのルートで使う実行系のフックを有効にする。
+
+- prek: `prek --config=.pre-commit-config.yaml install`
+- pre-commit: `pre-commit install`
+
+実行系を`uvx`で使う場合は、上のコマンドの先頭に`uvx`を付ける。
+
+### pyfltrからフックを実行する {#precommit-execution}
+
+`[tool.pyfltr]`で`prek = true`または`pre-commit = true`のどちらか一方を設定する。
+プリセットなどでもう一方が有効な場合は、その設定を`false`にする。
+両方を有効にすると同じフックを二重に実行するため、pyfltrは警告を出す。
+起動引数は使う実行系ごとの設定を参照: [pre-commit](configuration-tools.md#pre-commit)・[prek](configuration-tools.md#prek)。
+
+pyfltrの既定の起動引数では`--files`で対象ファイルを渡す。
+各フックが受け取るファイルは`types`・`types_or`・`files`・`exclude`で絞られる。
+`always_run: true`のフックは条件に合うファイルがなくても動く。
+`pass_filenames: false`のフックには個別ファイルを渡さないため、`gitleaks`などはリポジトリ全体を走査する。
+対象が0件ならpre-commit・prekを起動しない。
+未ステージの変更は退避・復元しない。
+
+コミット時にフックからpyfltrを呼ぶ場合、pyfltrはpre-commit・prekを呼び直さない。
+逆にpyfltrからフックを呼ぶ場合は、自動検出または手動指定で除外したフックからpyfltrを呼び直さない。
+間接的にpyfltrを呼び出すフックなど、自動検出されないフックのIDは手動で指定する。
+実行系に応じて`pre-commit-skip`・`prek-skip`に設定するか、環境変数`SKIP`で渡す。
+自動検出を無効にする場合の設定はpre-commitでは`pre-commit-auto-skip = false`、prekでは`prek-auto-skip = false`。
+
+`fast`が`{command}-fast = true`のツールに絞ることと、呼び出しの繰り返しを防ぐためのスキップは別である。
+実行されないツールの調べ方は[統合時の自動スキップの確認方法](troubleshooting.md#pre-commitprek)を参照。
+双方向の起動順と停止条件は[pre-commit・prek統合の設計](../development/architecture.md#precommit-recursion)を参照。
 
 ### 共通の注意点
 

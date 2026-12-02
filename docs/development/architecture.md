@@ -126,6 +126,40 @@ pyfltr本体はこれらの依存を抱えない。
 
 ## コマンド実行の設計判断
 
+### pre-commit・prek統合で相互呼び出しを止める {#precommit-recursion}
+
+コミット時とpyfltrの通常実行で同じ`.pre-commit-config.yaml`を使えるようにする。
+抑えるのは相互呼び出しが入れ子になることであり、別々の実行で同じフックが動くことは妨げない。
+二方向で呼び直しを止める位置が異なる。
+
+1. Gitのコミット時は、pre-commit・prekが登録されたフックから`pyfltr fast`を起動する。
+   pyfltrは`PRE_COMMIT=1`を検出したとき、統合をスキップしてpre-commit・prekを呼び直さない。
+
+2. `pyfltr run`ではpyfltrが有効なpre-commit・prekを起動する。
+   pyfltrは手動指定のフックIDを既存の`SKIP`に追加し、自動検出が有効なら、設定ファイルで`entry`に`pyfltr`を含むフックのIDも追加する。
+   固定のIDではなく実際のフックIDを使うため、別名で登録されたフックも除外できる。
+   `entry`に`pyfltr`が現れない間接起動は自動検出できない。
+   自動検出を無効にした場合も、手動指定か既存の`SKIP`に含まれるフックだけが除外対象になる。
+
+コミット時の起動順を次の図に示す。
+
+```mermaid
+sequenceDiagram
+    participant U as git commit
+    participant PC as pre-commit / prek
+    participant PH as pre-commit-hooks
+    participant PF as pyfltr fast
+
+    U->>PC: フック起動
+    PC->>PH: check-yaml, trailing-whitespace等
+    PC->>PF: pyfltr fast（local hook）
+    Note over PF: PRE_COMMIT=1 検出で<br/>統合をスキップ
+    PF->>PF: ruff-format, ruff-check等
+```
+
+判定とIDの選定は`command/precommit_guidance.py`、実行時の`SKIP`の組み立ては`command/precommit.py`を参照。
+フックの登録、使う実行系の選択、スキップ設定は[pre-commit・prekとの統合](../guide/usage.md#precommit-integration)を参照。
+
 ### 検証の実行枠 {#execution-slot}
 
 同一ホスト・同一OSアカウントで独立した検証がツールを実行する区間を、`command/execution_slot.py`の実行枠で同時に2つ（`DEFAULT_SLOTS`）までに限る。

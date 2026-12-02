@@ -145,11 +145,11 @@ pyfltrを起動する。
 一方、キャッシュそのものが無い状態では固定したバージョンでも構築が実行されるため、
 原因2の全体を解消する対処にはならない。
 
-## pre-commit・prek統合時の自動スキップ
+## pre-commit・prek統合時の自動スキップ {#pre-commitprek}
 
 pre-commit・prek（以下いずれも実行系と呼ぶ）からpyfltrを呼び出しているのに、一部のツールが実行されないことがある。
 `fast`によるツールの絞込みと、再帰呼出しを防ぐ統合のスキップは別の条件である。
-各条件と呼出し方法は[CLIコマンドの統合説明](usage.md#precommit-integration)を参照。
+対象ファイルやスキップ設定は[pyfltrからフックを実行する](usage.md#precommit-execution)を参照。
 
 確認方法。
 
