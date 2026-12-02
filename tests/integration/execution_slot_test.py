@@ -67,13 +67,25 @@ async def main():
         async with mcp.ClientSession(reader, writer) as client:
             await client.initialize()
             result = await client.call_tool(
-                "run", {"paths": ["sample.txt"], "commands": ["slot-probe"], "no_cache": True, "slot_priority": True}
+                "run", {
+                    "paths": ["sample.txt"], "commands": ["slot-probe"], "no_cache": True,
+                    "slot_priority": "short" not in sys.argv[1:], "slot_short": "short" in sys.argv[1:],
+                }
             )
             assert not result.is_error, result
             print(json.dumps(result.structured_content))
 
 
 asyncio.run(main())
+"""
+
+_SHORT_API_SCRIPT = """import subprocess
+import sys
+
+from pyfltr.command.execution_slot import hold
+
+with hold(short=True):
+    subprocess.run([sys.executable, *sys.argv[1:]], check=True)
 """
 
 
@@ -135,6 +147,65 @@ def test_cli_runs_overlap_with_two_slots(monkeypatch: pytest.MonkeyPatch, tmp_pa
             assert spans["b"][1] is not None, spans
             release.touch()
             assert run_a.wait() == 0, run_a.stderr
+
+
+@pytest.mark.timeout(240)
+@pytest.mark.parametrize("entry", ["cli", "mcp", "python"])
+def test_short_validation_completes_while_next_normal_waits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, entry: str
+) -> None:
+    monkeypatch.setenv(pyfltr.command.execution_slot.RESERVE_SHORT_SLOT_ENV, "1")
+    monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "2")
+    log = tmp_path / "intervals.log"
+    release = tmp_path / "release-a"
+    project_a = helper.make_project(tmp_path, "a", log=log, release=release)
+    project_b = helper.make_project(tmp_path, "b", log=log, release=None)
+    project_short = helper.make_project(tmp_path, "short", log=log, release=None)
+    match entry:
+        case "mcp":
+            short_argv = [sys.executable, "-c", _PRIORITY_MCP_CLIENT, "short"]
+        case "python":
+            short_argv = [
+                sys.executable,
+                "-c",
+                _SHORT_API_SCRIPT,
+                str(tmp_path / "probe.py"),
+                str(helper.record_path(log, "short")),
+                "short",
+                "-",
+                "0",
+            ]
+        case _:
+            short_argv = [*helper.pyfltr_argv("run"), "--slot-short"]
+
+    with helper.start(helper.pyfltr_argv("run"), project_a) as run_a:
+        try:
+            helper.wait_for(
+                lambda: helper.started(log, "a"), expected="Aが開始する", observed=lambda: helper.describe(log, run_a)
+            )
+            with helper.start(helper.pyfltr_argv("run"), project_b) as run_b:
+                try:
+                    helper.wait_for(
+                        lambda: helper.waiting_notified(run_b),
+                        expected="Aが1枠だけ保持している間もBは待機する",
+                        observed=lambda: helper.describe(log, run_a, run_b),
+                    )
+                    with helper.start(short_argv, project_short) as run_short:
+                        assert run_short.wait(timeout=60) == 0, helper.describe(log, run_a, run_b, run_short)
+                    spans = helper.intervals(log)
+                    assert set(spans) == {"a", "short"}, spans
+                    assert spans["short"][1] is not None, spans
+                    assert spans["a"][1] is None, spans
+                    assert run_a.process.poll() is None
+                    release.touch()
+                    assert run_a.wait() == 0, run_a.stderr
+                    assert run_b.wait() == 0, run_b.stderr
+                finally:
+                    release.touch()
+        finally:
+            release.touch()
+    _assert_after(log, "short", "b")
+    _assert_after(log, "a", "b")
 
 
 @pytest.mark.timeout(240)
@@ -259,7 +330,13 @@ def test_slot_priority_starts_first_through_public_entry(
 
 
 @pytest.mark.timeout(120)
-def test_abnormal_exit_of_priority_waiter_leaves_normal_waiter_runnable(tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize("reserve_short", [False, True])
+def test_abnormal_exit_of_priority_waiter_leaves_normal_waiter_runnable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, reserve_short: bool
+) -> None:
+    if reserve_short:
+        monkeypatch.setenv(pyfltr.command.execution_slot.RESERVE_SHORT_SLOT_ENV, "1")
+        monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "2")
     log = tmp_path / "intervals.log"
     release = tmp_path / "release-holder"
     holder_project = helper.make_project(tmp_path, "holder", log=log, release=release)

@@ -30,10 +30,14 @@ DEFAULT_SLOTS = 2
 """同時に外部ツールを実行できる独立した検証の既定の上限。"""
 SLOTS_ENV = "PYFLTR_EXECUTION_SLOTS"
 """上限を`DEFAULT_SLOTS`以下へ下げる環境変数。資源が不足するホストで1件ずつに戻す退避手段である。"""
+RESERVE_SHORT_SLOT_ENV = "PYFLTR_RESERVE_SHORT_SLOT"
 _QUEUE_FILENAME = "execution.queue.lock"
 _MULTI_SLOT_MARK = "m"
 """複数の枠を扱う実装の要求ファイル名に入れる目印。枠を1つだけ扱う実装の要求（`execution.wait-<連番>-<乱数>`）と区別する。"""
 _PRIORITY_MARK = "priority"
+_NORMAL_MARK = "normal"
+_SHORT_MARK = "short"
+_Admission = typing.Literal["normal", "short"]
 _POLL_INTERVAL = 0.2
 """待機中の再試行間隔（秒）。解放から次の取得までの遅れと、待機中の負荷の釣り合いで選ぶ。"""
 _CREATE_TIME_TOLERANCE = 1.0
@@ -123,7 +127,9 @@ def hold(
     on_wait_interval: WaitIntervalCallback | None = None,
     lock_dir: pathlib.Path | None = None,
     priority: bool = False,
+    short: bool = False,
 ) -> collections.abc.Generator[None, None, None]:
+    """共有の実行枠を保有する。短時間と確認した検証だけが `short=True` を渡す。 pyfltr: allow-comment"""
     if getattr(_local, "depth", 0):
         _local.depth += 1
         try:
@@ -134,10 +140,15 @@ def hold(
 
     directory = lock_dir if lock_dir is not None else default_lock_dir()
     slots = [_slot_paths(directory, index) for index in range(slot_count())]
+    admission: _Admission | None = None
+    if len(slots) > 1 and os.environ.get(RESERVE_SHORT_SLOT_ENV) == "1":
+        admission = "short" if short else "normal"
     held: list[tuple[pyfltr.file_lock.FileLock, pathlib.Path]] = []
 
     def acquire() -> bool:
-        slot = _acquire(directory, slots, label=label, should_abort=should_abort, on_wait=on_wait, priority=priority)
+        slot = _acquire(
+            directory, slots, label=label, should_abort=should_abort, on_wait=on_wait, priority=priority, admission=admission
+        )
         if slot is not None:
             held.append(slot)
         return slot is not None
@@ -222,11 +233,15 @@ def _sequence(path: pathlib.Path) -> int:
 
 
 @contextlib.contextmanager
-def _request(directory: pathlib.Path, *, priority: bool) -> collections.abc.Generator[pathlib.Path, None, None]:
+def _request(
+    directory: pathlib.Path, *, priority: bool, admission: _Admission | None
+) -> collections.abc.Generator[pathlib.Path, None, None]:
     with _queue_guard(directory):
         waiters = _waiters(directory)
         sequence = _sequence(waiters[-1]) + _SEQUENCE_STEP if waiters else _SEQUENCE_STEP
         marker = f"{_MULTI_SLOT_MARK}-{_PRIORITY_MARK}" if priority else _MULTI_SLOT_MARK
+        if admission is not None:
+            marker += f"-{_SHORT_MARK if admission == 'short' else _NORMAL_MARK}"
         with tempfile.NamedTemporaryFile(
             prefix=f"execution.wait-{sequence:020d}-{marker}-", dir=directory, delete=False
         ) as file:
@@ -271,6 +286,29 @@ def _eligible_slots(waiters: list[pathlib.Path], request: pathlib.Path, count: i
     return range(0)
 
 
+def _admission_mark(path: pathlib.Path) -> str | None:
+    parts = path.name.split("-")
+    if len(parts) >= 5 and parts[2] == _MULTI_SLOT_MARK and parts[-2] in {_NORMAL_MARK, _SHORT_MARK}:
+        return parts[-2]
+    return None
+
+
+def _candidates(
+    waiters: list[pathlib.Path], request: pathlib.Path, count: int, admission: _Admission | None
+) -> collections.abc.Iterable[int]:
+    if admission is None:
+        return _eligible_slots(waiters, request, count)
+
+    marked = [(path, _admission_mark(path)) for path in waiters]
+    if admission == "normal":
+        return _eligible_slots([path for path, mark in marked if mark != _SHORT_MARK], request, 1)
+
+    short_queue = [path for path, mark in marked if mark != _NORMAL_MARK]
+    eligible = _eligible_slots(short_queue, request, count)
+    normal_waiting = any(mark == _NORMAL_MARK for _, mark in marked)
+    return tuple(index for index in reversed(eligible) if index != 0 or not normal_waiting)
+
+
 def waiter_count(lock_dir: pathlib.Path | None = None) -> int:
     directory = lock_dir if lock_dir is not None else default_lock_dir()
     if not directory.is_dir():
@@ -302,8 +340,9 @@ def _acquire(
     should_abort: collections.abc.Callable[[], bool] | None,
     on_wait: collections.abc.Callable[[SlotOwner | None], None] | None,
     priority: bool,
+    admission: _Admission | None,
 ) -> tuple[pyfltr.file_lock.FileLock, pathlib.Path] | None:
-    with _request(directory, priority=priority) as request:
+    with _request(directory, priority=priority, admission=admission) as request:
         notified = False
         while True:
             owners = read_owners(directory)
@@ -311,7 +350,7 @@ def _acquire(
                 return None
             with _queue_guard(directory):
                 waiters = _waiters(directory)
-                for index in _eligible_slots(waiters, request, len(slots)):
+                for index in _candidates(waiters, request, len(slots), admission):
                     lock_path, owner_path = slots[index]
                     lock = pyfltr.file_lock.FileLock(lock_path)
                     if not lock.try_acquire():

@@ -507,6 +507,19 @@ def test_slot_count_rejects_out_of_range(monkeypatch: pytest.MonkeyPatch, lock_d
 
 
 @pytest.mark.timeout(120)
+def test_short_reservation_does_not_open_a_second_slot(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, lock_dir: pathlib.Path
+) -> None:
+    monkeypatch.setenv(pyfltr.command.execution_slot.RESERVE_SHORT_SLOT_ENV, "1")
+    with (
+        _holder(tmp_path, lock_dir),
+        pytest.raises(pyfltr.command.execution_slot.WaitAborted),
+        pyfltr.command.execution_slot.hold(lock_dir=lock_dir, short=True, should_abort=lambda: True),
+    ):
+        pytest.fail("総枠1では短い検証も空きを待つ")
+
+
+@pytest.mark.timeout(120)
 def test_two_slots_let_second_process_enter_and_third_wait(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, lock_dir: pathlib.Path
 ) -> None:
@@ -531,13 +544,16 @@ def test_two_slots_let_second_process_enter_and_third_wait(
 
 
 @pytest.mark.timeout(120)
+@pytest.mark.parametrize("reserve_short", [False, True])
 def test_child_inherits_owner_of_second_slot(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, lock_dir: pathlib.Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, lock_dir: pathlib.Path, reserve_short: bool
 ) -> None:
     monkeypatch.delenv(pyfltr.command.execution_slot.SLOTS_ENV)
+    if reserve_short:
+        monkeypatch.setenv(pyfltr.command.execution_slot.RESERVE_SHORT_SLOT_ENV, "1")
     script = tmp_path / "child.py"
     script.write_text(_CHILD_SCRIPT, encoding="utf-8")
-    with _holder(tmp_path, lock_dir), pyfltr.command.execution_slot.hold(lock_dir=lock_dir):
+    with _holder(tmp_path, lock_dir), pyfltr.command.execution_slot.hold(lock_dir=lock_dir, short=reserve_short):
         completed = subprocess.run(
             [sys.executable, str(script), str(lock_dir)],
             capture_output=True,

@@ -191,6 +191,7 @@ def run_stages(
     include_fix_stage: bool = False,
     fail_fast: bool = False,
     slot_priority: bool = False,
+    slot_short: bool = False,
     callbacks: StageCallbacks | None = None,
     results: list[pyfltr.command.core_.CommandResult] | None = None,
 ) -> list[pyfltr.command.core_.CommandResult]:
@@ -339,6 +340,7 @@ def run_stages(
         if fixers or formatters or parallel:
             with pyfltr.command.execution_slot.hold(
                 priority=slot_priority,
+                short=slot_short,
                 should_abort=hooks.is_interrupted,
                 on_wait=_notify_slot_wait,
                 on_wait_interval=on_wait_interval if reporter is not None or hooks.on_slot_wait is not None else None,

@@ -223,7 +223,12 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
     common.add_argument(
         "--slot-priority",
         action="store_true",
-        help="この検証を通常の待機より優先して次の空き実行枠で始めます。実行中の検証は中断しません。",
+        help="この検証が取得できる実行枠で、通常の待機より優先します。実行中の検証は中断しません。",
+    )
+    common.add_argument(
+        "--slot-short",
+        action="store_true",
+        help="短時間と確認した検証を短い要求として扱います。PYFLTR_RESERVE_SHORT_SLOT=1で総枠が2のときだけ有効です。",
     )
     common.add_argument(
         "--fail-fast",

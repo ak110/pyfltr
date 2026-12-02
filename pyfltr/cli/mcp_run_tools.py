@@ -130,7 +130,12 @@ async def tool_run(
     ] = False,
     jobs: typing.Annotated[int | None, pydantic.Field(description="並列実行するツール数の上限。省略時は設定値を使う。")] = None,
     slot_priority: typing.Annotated[
-        bool, pydantic.Field(description="Trueで通常の待機より優先して次の空き実行枠を取得する。実行中の検証は中断しない。")
+        bool,
+        pydantic.Field(description="Trueで、この検証が取得できる実行枠では通常の待機より優先する。実行中の検証は中断しない。"),
+    ] = False,
+    slot_short: typing.Annotated[
+        bool,
+        pydantic.Field(description="短時間と確認した検証にTrueを指定する。PYFLTR_RESERVE_SHORT_SLOT=1で総枠が2のとき有効。"),
     ] = False,
 ) -> RunResult:
     pyfltr.warnings_.clear()
@@ -180,6 +185,7 @@ async def tool_run(
             allow_external_paths=allow_external_paths,
             jobs=jobs,
             slot_priority=slot_priority,
+            slot_short=slot_short,
             work_dir=work_dir_path,
             exit_zero_even_if_formatted=False,
             version=False,
