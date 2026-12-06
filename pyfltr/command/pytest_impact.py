@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import subprocess
+import time
 from collections.abc import Generator
 from typing import Any
 
@@ -24,9 +25,15 @@ _PROBE = (
     _POSIX_DEPS
     + """
 import hashlib, json, os, pathlib, sys
-from importlib.metadata import distributions, version
+from importlib.metadata import PackageNotFoundError, distributions, version
 
-if sys.version_info < (3, 12) or version("testscope") != "0.4.2":
+try:
+    installed = version("testscope")
+except PackageNotFoundError:
+    installed = None
+if installed is None:
+    print(json.dumps({"reason": "testscope未導入"}))
+elif sys.version_info < (3, 12) or installed != "0.4.2":
     print(json.dumps({"reason": "Pythonまたはtestscopeの版が対象外"}))
 else:
     from testscope.selection import MAP_VERSION, compute
@@ -39,10 +46,15 @@ else:
     )).encode()).hexdigest()
     result = {"signature": signature}
     if sys.argv[1] == "select":
-        data = pathlib.Path(".testscope/map.json").read_bytes()
-        stamp = json.loads(pathlib.Path(".testscope/pyfltr.json").read_bytes())
-        m = json.loads(data)
-        if stamp != [signature, hashlib.sha256(data).hexdigest()]:
+        try:
+            data = pathlib.Path(".testscope/map.json").read_bytes()
+            stamp = json.loads(pathlib.Path(".testscope/pyfltr.json").read_bytes())
+        except FileNotFoundError:
+            data = stamp = None
+        m = json.loads(data) if data is not None else None
+        if m is None:
+            result["reason"] = "全件実行の履歴なし"
+        elif stamp != [signature, hashlib.sha256(data).hexdigest()]:
             result["reason"] = "記録と実行環境が不一致"
         elif m["version"] != MAP_VERSION or m["python"] != sys.version.split()[0] or not m["tests"]:
             result["reason"] = "地図の形式またはPythonの版が不一致"
@@ -77,10 +89,12 @@ def probe(
     invocation: list[str],
     *,
     record: bool,
+    timeout: float | None = 20.0,
 ) -> Probe:
     python = _python_prefix(prefix, runner)
     if not python:
         return Probe(reason="pytestと同じPython環境を特定できない")
+    start = time.perf_counter()
     try:
         completed = subprocess.run(
             [*python, "-c", _PROBE, "record" if record else "select", *invocation],
@@ -88,8 +102,16 @@ def probe(
             env=env,
             capture_output=True,
             check=True,
-            timeout=20,
+            timeout=timeout,
         )
+    except subprocess.TimeoutExpired:
+        elapsed = time.perf_counter() - start
+        return Probe(reason=f"影響選択の選定が時間切れ（経過{elapsed:.1f}秒、上限{timeout:g}秒）")
+    except subprocess.CalledProcessError as e:
+        return Probe(reason=f"影響選択の選定処理が失敗（終了コード{e.returncode}）")
+    except (OSError, subprocess.SubprocessError):
+        return Probe(reason="影響選択の選定処理を起動できない")
+    try:
         data = json.loads(completed.stdout)
         if not isinstance(data, dict):
             raise ValueError
@@ -113,8 +135,8 @@ def probe(
             paths=lists["paths"],
             known=lists["known"],
         )
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return Probe(reason="testscope未導入、履歴欠損、または選択処理の失敗")
+    except ValueError:
+        return Probe(reason="影響選択の選定結果を解釈できない")
 
 
 def _python_prefix(prefix: list[str], runner: str | None) -> list[str]:

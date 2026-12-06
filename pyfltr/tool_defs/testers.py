@@ -33,6 +33,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "pytest-fast-targets": [],
             "pytest-always-targets": [],
             "pytest-impact-selection": False,
+            "pytest-impact-timeout": 20,
         },
     ),
     "vitest": CommandInfo(

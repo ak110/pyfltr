@@ -129,6 +129,13 @@ async def tool_run(
         bool, pydantic.Field(description="Trueでformatterによる書き換えだけなら終了コードを0にする。")
     ] = False,
     jobs: typing.Annotated[int | None, pydantic.Field(description="並列実行するツール数の上限。省略時は設定値を使う。")] = None,
+    pytest_impact_timeout: typing.Annotated[
+        int | None,
+        pydantic.Field(
+            ge=0,
+            description="pytestの変更影響選択でテストを選ぶ処理の時間上限（秒）。0で上限なし。省略時は設定値を使う。",
+        ),
+    ] = None,
     slot_priority: typing.Annotated[
         bool,
         pydantic.Field(description="Trueで、この検証が取得できる実行枠では通常の待機より優先する。実行中の検証は中断しない。"),
@@ -184,6 +191,7 @@ async def tool_run(
             no_gitignore=no_gitignore,
             allow_external_paths=allow_external_paths,
             jobs=jobs,
+            pytest_impact_timeout=pytest_impact_timeout,
             slot_priority=slot_priority,
             slot_short=slot_short,
             work_dir=work_dir_path,

@@ -279,6 +279,14 @@ def resolve_command_timeout(values: dict[str, typing.Any], command: str) -> floa
     return float(global_value) if global_value > 0 else None
 
 
+def resolve_pytest_impact_timeout(values: dict[str, typing.Any]) -> float | None:
+    default = DEFAULT_CONFIG["pytest-impact-timeout"]
+    raw = values.get("pytest-impact-timeout", default)
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or raw < 0:
+        raw = default
+    return float(raw) if raw > 0 else None
+
+
 def resolve_retry_kwargs(values: dict[str, typing.Any]) -> dict[str, typing.Any]:
     return {
         "retry_on_oom": bool(values["retry-on-oom"]),

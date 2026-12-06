@@ -39,6 +39,7 @@ class RunOptions:
     changed_since: str | None = None
     work_dir: pathlib.Path | None = None
     jobs: int | None = None
+    pytest_impact_timeout: int | None = None
     version: bool = False
     subcommand: str = "run"
     format_source: str | None = None
@@ -89,7 +90,16 @@ class RunOptions:
             "include_fix_stage",
         }
         sequence_fields = {"commands", "enable", "disable", "exclude_fence_under"}
-        value_fields = {"work_dir", "jobs", "from_run", "changed_since", "output_format", "output_file", "short_static"}
+        value_fields = {
+            "work_dir",
+            "jobs",
+            "pytest_impact_timeout",
+            "from_run",
+            "changed_since",
+            "output_format",
+            "output_file",
+            "short_static",
+        }
         order = [
             "work_dir",
             "no_fix",

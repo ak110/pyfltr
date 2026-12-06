@@ -723,6 +723,51 @@ def test_pytest_impact_preserves_explicit_scope(
     assert "--testscope-record" not in request.params.commandline
 
 
+@pytest.mark.parametrize(
+    ("probe_result", "launched"),
+    [
+        pytest.param(
+            pyfltr.command.pytest_impact.Probe(known=("first_test.py::test_first", "second_test.py::test_second")),
+            False,
+            id="no-affected",
+        ),
+        pytest.param(pyfltr.command.pytest_impact.Probe(reason="全件実行の履歴なし"), True, id="no-history"),
+    ],
+)
+def test_pytest_impact_without_affected_tests_succeeds_without_pytest(
+    tmp_path: pathlib.Path, mocker: typing.Any, probe_result: pyfltr.command.pytest_impact.Probe, *, launched: bool
+) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values.update(
+        {"pytest": True, "pytest-impact-selection": True, "pytest-impact-timeout": 0, "respect-gitignore": False}
+    )
+    for name in ("first_test.py", "second_test.py", "README.md"):
+        (tmp_path / name).touch()
+    probe = mocker.patch("pyfltr.command.pytest_impact.probe", return_value=probe_result)
+    mocker.patch("pyfltr.command.runner.shutil.which", return_value=str(tmp_path / "pytest"))
+    process = mocker.patch(
+        "pyfltr.command.process.run_process",
+        return_value=pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=["pytest"], returncode=0, stdout=""),
+    )
+    args = pyfltr.run_options.RunOptions(changed_since="HEAD")
+    ctx = _testconf.make_execution_context(config, [pathlib.Path("README.md")], start_cwd=tmp_path)
+
+    result = pyfltr.command.dispatcher.execute_command("pytest", args, ctx)
+
+    assert probe.call_args.kwargs["timeout"] is None
+    assert process.called is launched
+    assert result.status == "succeeded"
+    messages = [w["message"] for w in pyfltr.warnings_.collected_warnings() if w["source"] == "pytest-impact-selection"]
+    if launched:
+        assert sorted(str(t) for t in result.target_files) == ["first_test.py", "second_test.py"]
+        assert messages == ["全件実行の履歴なし。範囲内の全件（2ファイル）を実行します。"]
+    else:
+        assert result.files == 0
+        assert result.target_files == []
+        assert messages == ["影響する試験がないため、範囲内の2ファイルを実行せずに成功とします（実行0件）。"]
+        assert "実行0件" in result.output
+
+
 @pytest.mark.parametrize("launched", [False, True])
 def test_interrupted_linter_preserves_observed_delivery(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launched: bool

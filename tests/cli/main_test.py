@@ -13,6 +13,7 @@ import pytest
 import pyfltr.cli.main
 import pyfltr.cli.output_format
 import pyfltr.cli.overrides
+import pyfltr.cli.parser
 import pyfltr.cli.pipeline
 import pyfltr.command.core_
 import pyfltr.command.dispatcher
@@ -480,6 +481,21 @@ def test_apply_cli_overrides_enable(enable: list[str], expected_enabled: set[str
         config.values[name] = False
     pyfltr.cli.overrides.apply_cli_overrides(config, _make_overrides_args(enable=enable))
     assert {name for name in candidates if config.values[name]} == expected_enabled
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"), [([], 20), (["--pytest-impact-timeout=0"], 0), (["--pytest-impact-timeout=90"], 90)]
+)
+def test_pytest_impact_timeout_cli_overrides_config(argv: list[str], expected: int) -> None:
+    namespace = pyfltr.cli.parser.build_parser().parse_args(["run", *argv])
+    config = pyfltr.config.config.create_default_config()
+    pyfltr.cli.overrides.apply_cli_overrides(config, pyfltr.run_options.RunOptions.from_values(vars(namespace)))
+    assert config.values["pytest-impact-timeout"] == expected
+
+
+def test_pytest_impact_timeout_cli_rejects_negative() -> None:
+    with pytest.raises(SystemExit):
+        pyfltr.cli.parser.build_parser().parse_args(["run", "--pytest-impact-timeout=-1"])
 
 
 def test_apply_cli_overrides_disable_single():

@@ -403,6 +403,7 @@ MCPクライアントは結果を構造化データとして1件の応答で受�
 | `commands` | `--commands` |
 | `no_fix` | `--no-fix` |
 | `no_always_targets` | `--no-always-targets` |
+| `pytest_impact_timeout` | `--pytest-impact-timeout` |
 | `only_failed` | `--only-failed` |
 | `changed_since` | `--changed-since` |
 | `shuffle` | `--shuffle` |
@@ -741,6 +742,8 @@ VSCodeのターミナルからクリックして該当箇所にジャンプで�
 - `--no-archive`: 実行アーカイブ（ユーザーキャッシュ配下への全実行の保存）を無効化する
 - `--no-cache`: [ファイルhashキャッシュ](#file-hash-cache)を無効化する
 - `--no-always-targets`: `pytest-always-targets`に一致するテストをpytestの対象へ常時追加する処理を、その実行に限り無効化する（[設定](configuration.md#pytest-always-targets)）
+- `--pytest-impact-timeout=SECONDS`: pytestの変更影響選択でテストを選ぶ処理の時間上限を秒で指定する。
+  `0`で上限なし（[設定](configuration.md#pytest-impact-selection)）
 - `--fail-fast`: 1ツールでもエラーが発生した時点で残りのジョブを打ち切る
   （起動済みサブプロセスには`terminate()`を送り、未開始ジョブは`skipped`として扱われる）
 - `--slot-priority`: [取得できる実行枠](#execution-slot)で通常の待機より先に検証を始める

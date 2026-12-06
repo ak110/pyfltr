@@ -166,6 +166,8 @@ pyfltr config list --all
 - pytest-fast-targets : fast実行時だけpytestの対象を置き換えるglob（既定: 空。[後述](#pytest-fast-targets)）
 - pytest-always-targets : すべての実行でpytestの対象へ加えるglob（既定: 空。[後述](#pytest-always-targets)）
 - pytest-impact-selection : 変更の影響を受けるpytestのテストを履歴から選ぶ（既定: `false`。[後述](#pytest-impact-selection)）
+- pytest-impact-timeout : 変更影響選択でテストを選ぶ処理の時間上限（秒）。
+  `0`で上限なし（既定: `20`。[後述](#pytest-impact-selection)）
 - {command}-fix-args : fix段で`{command}-args`の後に追加する引数
  （既定値はtextlint / markdownlint / markdown-structure / ruff-check / eslint / biome / cargo-clippyに定義）
 - {command}-targets : 対象ファイルパターンの完全上書き
@@ -659,6 +661,20 @@ pytest-impact-selection = true
 `pyfltr fast`では既存の対象選定を使い、履歴を更新しない。
 `--only-failed`や`--pytest-args`を指定した実行でも同様に扱う。
 実行しなかったテストを不要と判断する用途には使わない。
+
+全件へ戻った理由（履歴なし、時間切れ、選択処理の失敗など）は警告としてテキスト出力とJSONL出力の両方に出る。
+選択が正常に終わり、影響するテストが1件もなかった場合は、pytestを起動せずに成功とし、実行0件と理由を警告に出す。
+文書だけの変更などで全件を実行しないための動作であり、選択できなかった場合の全件実行とは区別する。
+
+テストを選ぶ処理は20秒（既定値）で打ち切り、全件へ戻る。
+依存の多いリポジトリで打ち切られる場合は、`pytest-impact-timeout`で上限を秒単位で延ばすか、`0`で上限をなくす。
+この実行に限って変える場合は`--pytest-impact-timeout=SECONDS`（MCPでは`pytest_impact_timeout`）を指定する。
+打ち切った場合は、時間切れの経過秒と上限を警告に出す。
+
+```toml
+[tool.pyfltr]
+pytest-impact-timeout = 120
+```
 
 ## 出力順序
 

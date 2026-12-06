@@ -20,6 +20,8 @@ def apply_cli_overrides(
 ) -> None:
     if args.jobs is not None:
         config.values["jobs"] = args.jobs
+    if args.pytest_impact_timeout is not None:
+        config.values["pytest-impact-timeout"] = args.pytest_impact_timeout
     if args.no_exclude:
         config.values["exclude"] = []
         config.values["extend-exclude"] = []

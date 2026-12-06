@@ -57,6 +57,43 @@ def test_invalid_probe_response_falls_back(tmp_path: pathlib.Path, monkeypatch: 
     assert not result.known
 
 
+@pytest.mark.parametrize("timeout", [20.0, None])
+def test_probe_passes_timeout_to_selection(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, timeout: float | None
+) -> None:
+    calls: list[typing.Any] = []
+
+    def fake_run(*args: typing.Any, **kwargs: typing.Any) -> subprocess.CompletedProcess[bytes]:
+        calls.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(args, 0, b'{"signature": "s", "tests": [], "known": ["a_test.py::t"]}')
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = pytest_impact.probe(["uv", "run", "pytest"], "uv", tmp_path, {}, [], record=False, timeout=timeout)
+    assert calls == [timeout]
+    assert not result.reason
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (subprocess.TimeoutExpired(["python"], 3), "影響選択の選定が時間切れ（経過"),
+        (subprocess.CalledProcessError(1, ["python"]), "影響選択の選定処理が失敗（終了コード1）"),
+        (OSError("missing"), "影響選択の選定処理を起動できない"),
+    ],
+)
+def test_probe_distinguishes_fallback_reasons(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, error: Exception, expected: str
+) -> None:
+    def fake_run(*_args: typing.Any, **_kwargs: typing.Any) -> typing.NoReturn:
+        raise error
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = pytest_impact.probe(["uv", "run", "pytest"], "uv", tmp_path, {}, [], record=False, timeout=3)
+    assert result.reason.startswith(expected)
+    if isinstance(error, subprocess.TimeoutExpired):
+        assert result.reason.endswith("秒、上限3秒）")
+
+
 def test_recording_rejects_partial_tests_in_unchanged_file(tmp_path: pathlib.Path) -> None:
     file = pathlib.Path("first_test.py")
     directory = tmp_path / ".testscope"
@@ -90,25 +127,26 @@ def test_posix_deps_aligns_recorded_paths_with_git_paths(*, sep: str) -> None:
     ]
 
 
-@pytest.mark.skipif(sys.version_info < (3, 12), reason="選択処理はPython 3.12以上だけで動く")
-def test_probe_selects_tests_from_map_recorded_with_os_separator(tmp_path: pathlib.Path) -> None:
+def _fake_testscope(tmp_path: pathlib.Path, *, delay: float = 0.0) -> tuple[pathlib.Path, dict[str, str]]:
     site = tmp_path / "site"
     package = site / "testscope"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "selection.py").write_text(
         textwrap.dedent(
-            """
+            f"""
+            import time
             import types
 
             MAP_VERSION = 2
 
             def compute(root, m):
+                time.sleep({delay})
                 changed = ["src/pkg/mod.py"]
-                deps = {d: i for i, d in enumerate(m["deps"])}
-                hit = {deps[f"f:{f}::func"] for f in changed if f"f:{f}::func" in deps}
-                tests = {n: "changed" for n, ids in m["tests"].items() if hit & set(ids)}
-                return types.SimpleNamespace(full=None, unobserved=[], changed=changed, tests=tests, paths={})
+                deps = {{d: i for i, d in enumerate(m["deps"])}}
+                hit = {{deps[f"f:{{f}}::func"] for f in changed if f"f:{{f}}::func" in deps}}
+                tests = {{n: "changed" for n, ids in m["tests"].items() if hit & set(ids)}}
+                return types.SimpleNamespace(full=None, unobserved=[], changed=changed, tests=tests, paths={{}})
             """
         ),
         encoding="utf-8",
@@ -118,7 +156,10 @@ def test_probe_selects_tests_from_map_recorded_with_os_separator(tmp_path: pathl
     (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: testscope\nVersion: 0.4.2\n", encoding="utf-8")
     project = tmp_path / "project"
     (project / ".testscope").mkdir(parents=True)
-    env = {**os.environ, "PYTHONPATH": str(site)}
+    return project, {**os.environ, "PYTHONPATH": str(site)}
+
+
+def _write_history(project: pathlib.Path, env: dict[str, str]) -> None:
     command = [sys.executable, "-c", pytest_impact._PROBE]  # pylint: disable=protected-access
     record = subprocess.run([*command, "record"], cwd=project, env=env, capture_output=True, check=True)
     signature = json.loads(record.stdout)["signature"]
@@ -133,5 +174,38 @@ def test_probe_selects_tests_from_map_recorded_with_os_separator(tmp_path: pathl
     (project / ".testscope" / "pyfltr.json").write_text(
         json.dumps([signature, hashlib.sha256(data).hexdigest()]), encoding="utf-8"
     )
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="選択処理はPython 3.12以上だけで動く")
+def test_probe_selects_tests_from_map_recorded_with_os_separator(tmp_path: pathlib.Path) -> None:
+    project, env = _fake_testscope(tmp_path)
+    _write_history(project, env)
+    command = [sys.executable, "-c", pytest_impact._PROBE]  # pylint: disable=protected-access
     selected = subprocess.run([*command, "select"], cwd=project, env=env, capture_output=True, check=True)
     assert json.loads(selected.stdout)["tests"] == ["tests/mod_test.py::test_mod"]
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="選択処理はPython 3.12以上だけで動く")
+def test_probe_reports_missing_history(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project, env = _fake_testscope(tmp_path)
+    monkeypatch.setattr(pytest_impact, "_python_prefix", lambda *_: [sys.executable])
+    result = pytest_impact.probe(["pytest"], "direct", project, env, [], record=False)
+    assert result.reason == "全件実行の履歴なし"
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="選択処理はPython 3.12以上だけで動く")
+@pytest.mark.parametrize("timeout", [0.5, None])
+def test_probe_timeout_limits_slow_selection(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, timeout: float | None
+) -> None:
+    project, env = _fake_testscope(tmp_path, delay=1.5)
+    _write_history(project, env)
+    monkeypatch.setattr(pytest_impact, "_python_prefix", lambda *_: [sys.executable])
+    result = pytest_impact.probe(["pytest"], "direct", project, env, [], record=False, timeout=timeout)
+    if timeout is None:
+        assert not result.reason
+        assert result.tests == ("tests/mod_test.py::test_mod",)
+    else:
+        assert result.reason.startswith("影響選択の選定が時間切れ（経過")
+        assert result.reason.endswith("秒、上限0.5秒）")
+        assert not result.tests

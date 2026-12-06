@@ -72,6 +72,16 @@ def preflight_tool_name_as_subcommand(sys_args: typing.Sequence[str]) -> None:
     sys.exit(2)
 
 
+def _non_negative_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"0以上の整数を指定してください: {raw!r}") from e
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"0以上の整数を指定してください: {raw!r}")
+    return value
+
+
 def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "_HelpOnErrorArgumentParser":
     common = _HelpOnErrorArgumentParser(add_help=False)
     common.add_argument(
@@ -290,6 +300,16 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
             "linters/testers の最大並列数を指定します(既定: 8、pyproject.toml でも設定可能です)。"
             "モノレポ検出時は同一ツールのサブプロジェクト実行を同時に開始する件数の算出にも使われます。"
         ),
+    )
+
+    common.add_argument(
+        "--pytest-impact-timeout",
+        type=_non_negative_int,
+        default=None,
+        metavar="SECONDS",
+        help="pytest の変更影響選択で、テストを選ぶ処理の時間上限を秒で指定します(0 で上限なし)。"
+        "pyproject.toml の pytest-impact-timeout より優先します(既定: 20)。"
+        "上限に達した場合は範囲内の全件を実行します。",
     )
 
     registered: set[str] = set()

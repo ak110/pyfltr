@@ -765,7 +765,13 @@ def _run_pytest_impact(
         return run(params.targets)
 
     probe = pyfltr.command.pytest_impact.probe(
-        params.commandline_prefix, params.effective_runner, cwd, env, signature_args, record=full
+        params.commandline_prefix,
+        params.effective_runner,
+        cwd,
+        env,
+        signature_args,
+        record=full,
+        timeout=pyfltr.config.model.resolve_pytest_impact_timeout(request.ctx.config.values),
     )
     if probe.reason:
         _report_impact(f"{probe.reason}。範囲内の全件（{len(params.targets)}ファイル）を実行します。")
@@ -789,8 +795,28 @@ def _run_pytest_impact(
         if selected:
             _report_impact(f"影響選択で範囲内の{len(params.targets)}ファイル中{len(selected)}ファイルを実行します。")
             return run(selected)
-        _report_impact("影響選択の対象がないため、範囲内の全件を実行します。")
+        message = f"影響する試験がないため、範囲内の{len(params.targets)}ファイルを実行せずに成功とします（実行0件）。"
+        _report_impact(message)
+        return _no_affected_tests_result(request, message)
     return run(params.targets)
+
+
+def _no_affected_tests_result(request: pyfltr.command.core_.ExecutionRequest, message: str) -> CommandResult:
+    params = request.params
+    result = CommandResult.from_run(
+        command=request.command,
+        command_info=params.command_info,
+        commandline=[],
+        returncode=0,
+        output=message,
+        files=0,
+        elapsed=time.perf_counter() - request.start_time,
+    )
+    result.not_applicable = True
+    result.target_files = []
+    if params.planned_unit is not None:
+        result.execution_units = [params.planned_unit.finished("no_targets")]
+    return result
 
 
 def _report_impact(message: str) -> None:
