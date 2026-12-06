@@ -20,6 +20,12 @@ def _no_target(command: str) -> pyfltr.command.core_.CommandResult:
     return result
 
 
+def _evaluated_without_launch(command: str) -> pyfltr.command.core_.CommandResult:
+    result = _make_result(command, returncode=0, files=0)
+    result.evaluated_without_launch = True
+    return result
+
+
 @dataclasses.dataclass(frozen=True)
 class _Case:
     results: list[pyfltr.command.core_.CommandResult]
@@ -74,6 +80,9 @@ _CASES: dict[str, _Case] = {
         ["mypy"],
         ["textlint"],
         requested=("mypy", "textlint"),
+    ),
+    "影響するテストが0件で起動せずに成功したコマンドは完了": _Case(
+        [_evaluated_without_launch("pytest")], 1, "completed", ["pytest"], [], requested=("pytest",)
     ),
     "全コマンドが対象なし（拡張子の不一致）": _Case([_no_target("textlint")], 1, "not_reached", [], []),
     "時間上限超過だけでも開始済みならincomplete": _Case([_timeout("pytest")], 1, "incomplete", [], ["pytest"]),

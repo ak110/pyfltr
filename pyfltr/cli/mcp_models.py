@@ -334,7 +334,10 @@ class RunResult(pydantic.BaseModel):
     )
     files_reached: int = pydantic.Field(description="対象解決後に実行へ渡したファイル数。early exit時は0。")
     completed_commands: list[str] = pydantic.Field(
-        description="1件以上の対象を評価し、skip・ツール解決失敗・時間上限超過ではない結果を返したコマンド名。",
+        description=(
+            "1件以上の対象を評価し、skip・ツール解決失敗・時間上限超過ではない結果を返したコマンド名。"
+            "pytestの変更影響選択で影響するテストが無く、実行0件で成功した場合も含む。"
+        ),
     )
     incomplete_commands: list[str] = pydantic.Field(
         description=(

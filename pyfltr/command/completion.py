@@ -76,7 +76,7 @@ def evaluate_completion(
 def _is_completed(result: pyfltr.command.core_.CommandResult) -> bool:
     if result.timeout_exceeded or result.skipped or result.resolution_failed:
         return False
-    return result.files >= 1
+    return result.files >= 1 or result.evaluated_without_launch
 
 
 def _ordered(names: set[str], config: pyfltr.config.model.Config) -> tuple[str, ...]:

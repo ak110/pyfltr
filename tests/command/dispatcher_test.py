@@ -763,6 +763,8 @@ def test_pytest_impact_without_affected_tests_succeeds_without_pytest(
         assert messages == ["全件実行の履歴なし。範囲内の全件（2ファイル）を実行します。"]
     else:
         assert result.files == 0
+        assert result.evaluated_without_launch
+        assert not result.not_applicable
         assert result.target_files == []
         assert messages == ["影響する試験がないため、範囲内の2ファイルを実行せずに成功とします（実行0件）。"]
         assert "実行0件" in result.output

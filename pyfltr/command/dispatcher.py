@@ -812,7 +812,7 @@ def _no_affected_tests_result(request: pyfltr.command.core_.ExecutionRequest, me
         files=0,
         elapsed=time.perf_counter() - request.start_time,
     )
-    result.not_applicable = True
+    result.evaluated_without_launch = True
     result.target_files = []
     if params.planned_unit is not None:
         result.execution_units = [params.planned_unit.finished("no_targets")]

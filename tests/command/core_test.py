@@ -25,6 +25,7 @@ import pyfltr.state.cache
 import pyfltr.state.only_failed
 import pyfltr.tools
 import pyfltr.warnings_
+from tests import conftest as _testconf
 
 
 def test_command_result_merge_retry_count() -> None:
@@ -139,3 +140,22 @@ def test_execution_context_resolves_effective_cwd_and_workspace_root(tmp_path: p
     assert root_context.uv_workspace_root is None
     assert subproject_context.effective_cwd == subproject_cwd
     assert subproject_context.uv_workspace_root == workspace_root
+
+
+@pytest.mark.parametrize(
+    ("others", "expected"),
+    [
+        pytest.param([], True, id="only-evaluated"),
+        pytest.param(["not_applicable"], True, id="with-no-target-subproject"),
+        pytest.param(["skipped"], False, id="with-unfinished-subproject"),
+    ],
+)
+def test_merge_keeps_evaluated_without_launch_only_when_every_subproject_finished(others: list[str], *, expected: bool) -> None:
+    evaluated = _testconf.make_command_result("pytest", returncode=0, files=0, command_type="tester")
+    evaluated.evaluated_without_launch = True
+    results = [evaluated]
+    for kind in others:
+        other = _testconf.make_command_result("pytest", returncode=None, files=0, command_type="tester")
+        other.not_applicable = kind == "not_applicable"
+        results.append(other)
+    assert pyfltr.command.core_.CommandResult.merge(results).evaluated_without_launch is expected

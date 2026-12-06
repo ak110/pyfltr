@@ -283,6 +283,7 @@ class CommandResult:
     対象があるのにツールを起動できなかったskipでは`False`のまま残し、完了判定
     （`pyfltr.command.completion`）が両者を区別する。
     """
+    evaluated_without_launch: bool = False
     timeout_exceeded: bool = False
     """`{command}-timeout` で指定された壁時計上限を超過してsubprocessが停止されたか。
 
@@ -557,6 +558,8 @@ class CommandResult:
             runner_source=representative.runner_source,
             runner_fallback=representative.runner_fallback,
             not_applicable=all(r.not_applicable for r in results),
+            evaluated_without_launch=any(r.evaluated_without_launch for r in results)
+            and all(r.evaluated_without_launch or r.not_applicable for r in results),
             timeout_exceeded=any_timeout,
             severity=worst.severity,
             retry_count=total_retry_count,
