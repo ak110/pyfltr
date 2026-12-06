@@ -42,9 +42,11 @@ def evaluate_completion(
 ) -> RunCompletion:
     completed: set[str] = set()
     incomplete: set[str] = set(unmet_commands)
+    evaluated_without_launch = False
     for result in results:
         if _is_completed(result):
             completed.add(result.command)
+            evaluated_without_launch |= result.evaluated_without_launch
         elif not result.not_applicable or result.command in requested_commands:
             incomplete.add(result.command)
     completed_commands = _ordered(completed, config)
@@ -54,7 +56,7 @@ def evaluate_completion(
     if not completed_commands and not any(result.timeout_exceeded for result in results):
         completion = "not_reached"
     elif (
-        files_reached >= 1
+        (files_reached >= 1 or evaluated_without_launch)
         and completed_commands
         and not incomplete_commands
         and not missing_targets

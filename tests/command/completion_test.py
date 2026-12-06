@@ -84,6 +84,20 @@ _CASES: dict[str, _Case] = {
     "影響するテストが0件で起動せずに成功したコマンドは完了": _Case(
         [_evaluated_without_launch("pytest")], 1, "completed", ["pytest"], [], requested=("pytest",)
     ),
+    "差分ファイルが0件でも影響選択で評価済みなら完了": _Case(
+        [_evaluated_without_launch("pytest")], 0, "completed", ["pytest"], [], requested=("pytest",)
+    ),
+    "評価済みでも別の明示コマンドが未完了なら未完了": _Case(
+        [_evaluated_without_launch("pytest"), _no_target("textlint")],
+        0,
+        "incomplete",
+        ["pytest"],
+        ["textlint"],
+        requested=("pytest", "textlint"),
+    ),
+    "差分ファイルが0件の通常のpytestは従来どおり未完了": _Case(
+        [_make_result("pytest", returncode=0)], 0, "incomplete", ["pytest"], [], requested=("pytest",)
+    ),
     "全コマンドが対象なし（拡張子の不一致）": _Case([_no_target("textlint")], 1, "not_reached", [], []),
     "時間上限超過だけでも開始済みならincomplete": _Case([_timeout("pytest")], 1, "incomplete", [], ["pytest"]),
     "無効化コマンドの指定": _Case([_make_result("mypy", returncode=0)], 1, "incomplete", ["mypy"], ["ec"], unmet=("ec",)),
