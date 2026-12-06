@@ -3,15 +3,18 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 import typing
 
 import psutil
 import pytest
 
+import pyfltr.command.process
 from pyfltr.command import pytest_impact
 
 
@@ -123,10 +126,9 @@ def _is_running(pid: int) -> bool:
         return False
 
 
-@pytest.mark.parametrize("launcher", ["direct", "uv-like", "uv"])
-def test_probe_timeout_stops_selection_process_tree(
+def _slow_selection(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launcher: str
-) -> None:
+) -> tuple[pathlib.Path, dict[str, str]]:
     dest = tmp_path / "dest"
     dest.mkdir()
     if launcher == "direct":
@@ -141,16 +143,97 @@ def test_probe_timeout_stops_selection_process_tree(
             pytest.skip("uvが見つからない")
         prefix = [uv, "run", "--no-project", "--no-sync", "--python", sys.executable, "python"]
     _use_probe_script(monkeypatch, _SLOW_SELECTION, prefix)
-    env = {**os.environ, "PYFLTR_TEST_PROBE_DEST": str(dest)}
+    return dest, {**os.environ, "PYFLTR_TEST_PROBE_DEST": str(dest)}
+
+
+def _wait_started(dest: pathlib.Path) -> None:
+    deadline = time.monotonic() + 10
+    while not (dest / "started").exists():
+        assert time.monotonic() < deadline, "選定用Pythonが起動しない"
+        time.sleep(0.02)
+
+
+def _assert_selection_stopped(dest: pathlib.Path) -> None:
+    started = dest / "started"
+    assert started.exists(), "選定用Pythonが停止前に起動していない"
+    pid = int(started.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 1.0
+    while _is_running(pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert not _is_running(pid)
+    time.sleep(2.5)
+    assert not (dest / "finished").exists()
+
+
+@pytest.mark.parametrize("launcher", ["direct", "uv-like", "uv"])
+def test_probe_timeout_stops_selection_process_tree(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launcher: str
+) -> None:
+    dest, env = _slow_selection(tmp_path, monkeypatch, launcher)
 
     result = pytest_impact.probe(["pytest"], "direct", tmp_path, env, [], record=False, timeout=1.5)
 
     assert result.timed_out
-    started = dest / "started"
-    assert started.exists(), "選定用Pythonが上限までに起動していない"
-    assert not _is_running(int(started.read_text(encoding="utf-8")))
-    time.sleep(2.5)
-    assert not (dest / "finished").exists()
+    _assert_selection_stopped(dest)
+
+
+def _interrupt_during_communicate(monkeypatch: pytest.MonkeyPatch, dest: pathlib.Path, interrupt: str) -> None:
+    if interrupt == "sigint":
+        if os.name == "nt":
+            pytest.skip("実シグナルの送出はPOSIXだけで試す（Windowsは疑似の中断で試す）")
+
+        def send() -> None:
+            _wait_started(dest)
+            os.kill(os.getpid(), signal.SIGINT)
+
+        threading.Thread(target=send, daemon=True).start()
+        return
+
+    def communicate(_self: subprocess.Popen[typing.Any], *_args: typing.Any, **_kwargs: typing.Any) -> typing.Any:
+        _wait_started(dest)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", communicate)
+
+
+@pytest.mark.parametrize("interrupt", ["simulated", "sigint"])
+@pytest.mark.parametrize("timeout", [10.0, None])
+@pytest.mark.parametrize("launcher", ["direct", "uv-like", "uv"])
+def test_probe_keyboard_interrupt_stops_selection_process_tree(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launcher: str, timeout: float | None, interrupt: str
+) -> None:
+    dest, env = _slow_selection(tmp_path, monkeypatch, launcher)
+    _interrupt_during_communicate(monkeypatch, dest, interrupt)
+
+    with pytest.raises(KeyboardInterrupt):
+        pytest_impact.probe(["pytest"], "direct", tmp_path, env, [], record=False, timeout=timeout)
+
+    _assert_selection_stopped(dest)
+
+
+@pytest.mark.parametrize("timeout", [10.0, None])
+@pytest.mark.parametrize("launcher", ["direct", "uv-like", "uv"])
+def test_probe_in_worker_is_interrupted_by_process_termination(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launcher: str, timeout: float | None
+) -> None:
+    dest, env = _slow_selection(tmp_path, monkeypatch, launcher)
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            pytest_impact.probe(["pytest"], "direct", tmp_path, env, [], record=False, timeout=timeout)
+        except BaseException as e:  # noqa: BLE001  # pylint: disable=broad-exception-caught
+            errors.append(e)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    _wait_started(dest)
+    pyfltr.command.process.terminate_active_processes(timeout=5.0)
+    thread.join(timeout=10)
+
+    assert not thread.is_alive()
+    assert [type(e) for e in errors] == [pyfltr.command.process.InterruptedExecution]
+    _assert_selection_stopped(dest)
 
 
 def test_recording_rejects_partial_tests_in_unchanged_file(tmp_path: pathlib.Path) -> None:

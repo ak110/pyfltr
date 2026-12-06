@@ -96,21 +96,21 @@ def probe(
     python = _python_prefix(prefix, runner)
     if not python:
         return Probe(reason="pytestと同じPython環境を特定できない")
-    popen_extra: dict[str, Any] = {}
-    if os.name == "nt":
-        popen_extra["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    else:
-        popen_extra["start_new_session"] = True
+    # Windowsは子孫を列挙して止めるため、Ctrl+Cが選定へ届くよう同じグループに残す。 pyfltr: allow-comment
+    popen_extra: dict[str, Any] = {} if os.name == "nt" else {"start_new_session": True}
     start = time.perf_counter()
     try:
-        with subprocess.Popen(
-            [*python, "-c", _PROBE, "record" if record else "select", *invocation],
-            cwd=cwd,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            **popen_extra,
-        ) as proc:
+        with (
+            subprocess.Popen(
+                [*python, "-c", _PROBE, "record" if record else "select", *invocation],
+                cwd=cwd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                **popen_extra,
+            ) as proc,
+            pyfltr.command.process.tracked_process_tree(proc),
+        ):
             try:
                 stdout, _ = proc.communicate(timeout=timeout)
             except subprocess.TimeoutExpired:

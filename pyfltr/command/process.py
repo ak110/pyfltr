@@ -31,23 +31,31 @@ logger = __import__("logging").getLogger(__name__)
 
 class ProcessRegistry:
     def __init__(self) -> None:
-        self.processes: list[subprocess.Popen[str]] = []
+        self.processes: list[subprocess.Popen[typing.Any]] = []
+        self.stopped: set[subprocess.Popen[typing.Any]] = set()
         self.lock = threading.Lock()
 
-    def add(self, proc: subprocess.Popen[str]) -> None:
+    def add(self, proc: subprocess.Popen[typing.Any]) -> None:
         with self.lock:
             self.processes.append(proc)
 
-    def remove(self, proc: subprocess.Popen[str]) -> None:
+    def remove(self, proc: subprocess.Popen[typing.Any]) -> None:
         with self.lock, contextlib.suppress(ValueError):
+            self.stopped.discard(proc)
             self.processes.remove(proc)
 
-    def snapshot(self) -> list[subprocess.Popen[str]]:
+    def was_stopped(self, proc: subprocess.Popen[typing.Any]) -> bool:
+        with self.lock:
+            return proc in self.stopped
+
+    def snapshot(self) -> list[subprocess.Popen[typing.Any]]:
         with self.lock:
             return list(self.processes)
 
     def terminate_all(self, *, timeout: float) -> None:
         for proc in self.snapshot():
+            with self.lock:
+                self.stopped.add(proc)
             with contextlib.suppress(OSError):
                 _kill_process_tree(proc, timeout=timeout)
 
@@ -130,6 +138,23 @@ atexit.register(_DEFAULT_REGISTRY.cleanup)
 def kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) -> None:
     with contextlib.suppress(OSError):
         _kill_process_tree(proc, timeout=timeout)
+
+
+@contextlib.contextmanager
+def tracked_process_tree(proc: subprocess.Popen[typing.Any]) -> typing.Generator[None]:
+    _DEFAULT_REGISTRY.add(proc)
+    try:
+        yield
+    except BaseException:
+        kill_process_tree(proc, timeout=5.0)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=5.0)
+        raise
+    else:
+        if _DEFAULT_REGISTRY.was_stopped(proc):
+            raise InterruptedExecution
+    finally:
+        _DEFAULT_REGISTRY.remove(proc)
 
 
 def terminate_active_processes(*, timeout: float = 5.0) -> None:

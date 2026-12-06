@@ -788,6 +788,23 @@ def test_pytest_impact_without_affected_tests_succeeds_without_pytest(
         assert "実行0件" in result.output
 
 
+def test_pytest_impact_interrupted_selection_does_not_start_pytest(tmp_path: pathlib.Path, mocker: typing.Any) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values.update({"pytest": True, "pytest-impact-selection": True, "respect-gitignore": False})
+    for name in ("first_test.py", "README.md"):
+        (tmp_path / name).touch()
+    mocker.patch("pyfltr.command.pytest_impact.probe", side_effect=pyfltr.command.process.InterruptedExecution)
+    mocker.patch("pyfltr.command.runner.shutil.which", return_value=str(tmp_path / "pytest"))
+    process = mocker.patch("pyfltr.command.process.run_process")
+    args = pyfltr.run_options.RunOptions(changed_since="HEAD")
+    ctx = _testconf.make_execution_context(config, [pathlib.Path("README.md")], start_cwd=tmp_path)
+
+    with pytest.raises(pyfltr.command.process.InterruptedExecution):
+        pyfltr.command.dispatcher.execute_command("pytest", args, ctx)
+
+    assert not process.called
+
+
 @pytest.mark.parametrize("launched", [False, True])
 def test_interrupted_linter_preserves_observed_delivery(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launched: bool
