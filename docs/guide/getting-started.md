@@ -19,6 +19,27 @@ pip環境では`pip install pyfltr`を使う。
 
 呼び出し方の使い分けは[呼び出し方の使い分け](recommended.md#calling-style)を参照。
 
+### PyPI配布物の来歴を検証する
+
+[GitHub Release](https://github.com/ak110/pyfltr/releases)にPyPI配布物の来歴証明の案内があるバージョンは、
+wheelとsdistを署名したワークフローと、証明に記録されたコミットを確認できる。
+`gh auth login`または`GH_TOKEN`でGitHub CLIを認証し、`X.Y.Z`を利用するバージョンに置き換えて実行する。
+証明に記録されたコミットは、バージョンタグの指すコミットと一致する。
+
+```shell
+version=X.Y.Z
+pip download --no-deps --only-binary=:all: --dest dist "pyfltr==$version" &&
+source_sha="$(gh api "repos/ak110/pyfltr/commits/v$version" --jq .sha)" &&
+gh attestation verify "dist/pyfltr-$version-py3-none-any.whl" \
+  --repo ak110/pyfltr \
+  --signer-workflow ak110/pyfltr/.github/workflows/release.yaml \
+  --source-digest "$source_sha"
+```
+
+sdist（PyPIの「Download files」から取得する`pyfltr-X.Y.Z.tar.gz`）も同じオプションで検証できる。
+PyPIのファイル詳細には、同じワークフローによるPEP 740の証明も表示される。
+コミットの取得や検証に失敗した場合、来歴は確認できていない。
+
 ### コンテナイメージの来歴を検証する
 
 [GitHub Release](https://github.com/ak110/pyfltr/releases)に来歴証明の案内があるバージョンは、

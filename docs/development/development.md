@@ -173,6 +173,19 @@ uv run --frozen pyfltr ci --commands=distribution-check --enable=distribution-ch
 リリースworkflowは公開候補のバージョンを指定して配布物をビルドし、上記の動作確認が成功してからタグを作成する。
 PyPIへ公開するのは動作確認済みの同じ配布物であり、再ビルドしない。
 
+`release.yaml`は次のジョブで構成する。
+
+- `build`: 起動時のコミットを検収して配布物をビルド・動作確認し、タグを作成して配布物をartifactとして渡す
+- `publish`: 渡された配布物に署名付き来歴証明とPEP 740証明を付け、Trusted PublishingでPyPIへ公開する。
+  OIDCトークンの権限はこのジョブだけが持つ
+- `github-release`: GitHub Releaseを作成し、PyPI配布物とコンテナイメージの検証方法を本文に加える
+- `docker-publish`: `docker-build.yaml`でコンテナイメージを公開する
+
+PyPIのTrusted Publisherには、owner `ak110`、repository `pyfltr`、workflow `release.yaml`、environment `pypi`を登録する。
+GitHub側にも同名のenvironment `pypi`を置く。
+途中のジョブが失敗した場合は、失敗したジョブだけを再実行すると同じartifactを公開できる。
+PyPIに既にある同一のファイルは`--check-url`によりアップロードを省略する。
+
 事前に`gh`コマンドをインストールして`gh auth login`でログインし、以下のいずれかを実行する。
 
 ```bash
