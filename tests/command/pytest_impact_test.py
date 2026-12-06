@@ -2,11 +2,14 @@ import hashlib
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import textwrap
+import time
 import typing
 
+import psutil
 import pytest
 
 from pyfltr.command import pytest_impact
@@ -46,52 +49,108 @@ def test_recording_preserves_previous_map_on_failure(tmp_path: pathlib.Path, *, 
     assert (directory / "pyfltr.json").exists() is accept
 
 
+def _use_probe_script(monkeypatch: pytest.MonkeyPatch, script: str, prefix: list[str] | None = None) -> None:
+    monkeypatch.setattr(pytest_impact, "_PROBE", script)
+    monkeypatch.setattr(pytest_impact, "_python_prefix", lambda *_: [sys.executable] if prefix is None else prefix)
+
+
 @pytest.mark.parametrize(
     "stdout",
     [b"not json", b'{"tests": [1]}', b'{"signature":"environment"}', b'{"reason":null}'],
 )
 def test_invalid_probe_response_falls_back(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, stdout: bytes) -> None:
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, stdout))
-    result = pytest_impact.probe(["uv", "run", "--frozen", "pytest"], "uv", tmp_path, {}, [], record=False)
+    _use_probe_script(monkeypatch, f"import sys; sys.stdout.buffer.write({stdout!r})")
+    result = pytest_impact.probe(["uv", "run", "--frozen", "pytest"], "uv", tmp_path, {**os.environ}, [], record=False)
     assert result.reason
     assert not result.known
+    assert not result.timed_out
 
 
 @pytest.mark.parametrize("timeout", [20.0, None])
-def test_probe_passes_timeout_to_selection(
+def test_probe_returns_selection_within_timeout(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, timeout: float | None
 ) -> None:
-    calls: list[typing.Any] = []
-
-    def fake_run(*args: typing.Any, **kwargs: typing.Any) -> subprocess.CompletedProcess[bytes]:
-        calls.append(kwargs["timeout"])
-        return subprocess.CompletedProcess(args, 0, b'{"signature": "s", "tests": [], "known": ["a_test.py::t"]}')
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = pytest_impact.probe(["uv", "run", "pytest"], "uv", tmp_path, {}, [], record=False, timeout=timeout)
-    assert calls == [timeout]
+    output = b'{"signature": "s", "tests": [], "known": ["a_test.py::t"]}'
+    _use_probe_script(monkeypatch, f"import sys; sys.stdout.buffer.write({output!r})")
+    result = pytest_impact.probe(["uv", "run", "pytest"], "uv", tmp_path, {**os.environ}, [], record=False, timeout=timeout)
     assert not result.reason
+    assert result.known == ("a_test.py::t",)
 
 
 @pytest.mark.parametrize(
-    ("error", "expected"),
+    ("script", "prefix", "expected", "timed_out"),
     [
-        (subprocess.TimeoutExpired(["python"], 3), "影響選択の選定が時間切れ（経過"),
-        (subprocess.CalledProcessError(1, ["python"]), "影響選択の選定処理が失敗（終了コード1）"),
-        (OSError("missing"), "影響選択の選定処理を起動できない"),
+        ("import time; time.sleep(30)", None, "影響選択の選定が時間切れ（経過", True),
+        ("import sys; sys.exit(1)", None, "影響選択の選定処理が失敗（終了コード1）", False),
+        ("", ["missing-python-for-pyfltr-test"], "影響選択の選定処理を起動できない", False),
     ],
 )
 def test_probe_distinguishes_fallback_reasons(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, error: Exception, expected: str
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    script: str,
+    prefix: list[str] | None,
+    expected: str,
+    *,
+    timed_out: bool,
 ) -> None:
-    def fake_run(*_args: typing.Any, **_kwargs: typing.Any) -> typing.NoReturn:
-        raise error
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = pytest_impact.probe(["uv", "run", "pytest"], "uv", tmp_path, {}, [], record=False, timeout=3)
+    _use_probe_script(monkeypatch, script, prefix)
+    result = pytest_impact.probe(["uv", "run", "pytest"], "uv", tmp_path, {**os.environ}, [], record=False, timeout=0.5)
     assert result.reason.startswith(expected)
-    if isinstance(error, subprocess.TimeoutExpired):
-        assert result.reason.endswith("秒、上限3秒）")
+    assert result.timed_out is timed_out
+    if timed_out:
+        assert result.reason.endswith("秒、上限0.5秒）")
+
+
+_SLOW_SELECTION = """
+import os, pathlib, time
+dest = pathlib.Path(os.environ["PYFLTR_TEST_PROBE_DEST"])
+(dest / "started").write_text(str(os.getpid()), encoding="utf-8")
+time.sleep(3)
+(dest / "finished").write_text("late", encoding="utf-8")
+"""
+
+_UV_LIKE_WRAPPER = """
+import subprocess, sys
+sys.exit(subprocess.call([sys.executable, *sys.argv[1:]]))
+"""
+
+
+def _is_running(pid: int) -> bool:
+    try:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+
+
+@pytest.mark.parametrize("launcher", ["direct", "uv-like", "uv"])
+def test_probe_timeout_stops_selection_process_tree(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launcher: str
+) -> None:
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    if launcher == "direct":
+        prefix = [sys.executable]
+    elif launcher == "uv-like":
+        wrapper = tmp_path / "uv_like.py"
+        wrapper.write_text(_UV_LIKE_WRAPPER, encoding="utf-8")
+        prefix = [sys.executable, str(wrapper)]
+    else:
+        uv = shutil.which("uv")
+        if uv is None:
+            pytest.skip("uvが見つからない")
+        prefix = [uv, "run", "--no-project", "--no-sync", "--python", sys.executable, "python"]
+    _use_probe_script(monkeypatch, _SLOW_SELECTION, prefix)
+    env = {**os.environ, "PYFLTR_TEST_PROBE_DEST": str(dest)}
+
+    result = pytest_impact.probe(["pytest"], "direct", tmp_path, env, [], record=False, timeout=1.5)
+
+    assert result.timed_out
+    started = dest / "started"
+    assert started.exists(), "選定用Pythonが上限までに起動していない"
+    assert not _is_running(int(started.read_text(encoding="utf-8")))
+    time.sleep(2.5)
+    assert not (dest / "finished").exists()
 
 
 def test_recording_rejects_partial_tests_in_unchanged_file(tmp_path: pathlib.Path) -> None:

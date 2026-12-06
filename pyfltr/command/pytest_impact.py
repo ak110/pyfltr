@@ -11,6 +11,7 @@ import time
 from collections.abc import Generator
 from typing import Any
 
+import pyfltr.command.process
 import pyfltr.file_lock
 import pyfltr.paths
 
@@ -79,6 +80,7 @@ class Probe:
     tests: tuple[str, ...] = ()
     paths: tuple[str, ...] = ()
     known: tuple[str, ...] = ()
+    timed_out: bool = False
 
 
 def probe(
@@ -94,25 +96,35 @@ def probe(
     python = _python_prefix(prefix, runner)
     if not python:
         return Probe(reason="pytestと同じPython環境を特定できない")
+    popen_extra: dict[str, Any] = {}
+    if os.name == "nt":
+        popen_extra["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        popen_extra["start_new_session"] = True
     start = time.perf_counter()
     try:
-        completed = subprocess.run(
+        with subprocess.Popen(
             [*python, "-c", _PROBE, "record" if record else "select", *invocation],
             cwd=cwd,
             env=env,
-            capture_output=True,
-            check=True,
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        elapsed = time.perf_counter() - start
-        return Probe(reason=f"影響選択の選定が時間切れ（経過{elapsed:.1f}秒、上限{timeout:g}秒）")
-    except subprocess.CalledProcessError as e:
-        return Probe(reason=f"影響選択の選定処理が失敗（終了コード{e.returncode}）")
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            **popen_extra,
+        ) as proc:
+            try:
+                stdout, _ = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                elapsed = time.perf_counter() - start
+                pyfltr.command.process.kill_process_tree(proc, timeout=5.0)
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.communicate(timeout=5.0)
+                return Probe(reason=f"影響選択の選定が時間切れ（経過{elapsed:.1f}秒、上限{timeout:g}秒）", timed_out=True)
     except (OSError, subprocess.SubprocessError):
         return Probe(reason="影響選択の選定処理を起動できない")
+    if proc.returncode != 0:
+        return Probe(reason=f"影響選択の選定処理が失敗（終了コード{proc.returncode}）")
     try:
-        data = json.loads(completed.stdout)
+        data = json.loads(stdout)
         if not isinstance(data, dict):
             raise ValueError
         for key in ("signature", "reason"):

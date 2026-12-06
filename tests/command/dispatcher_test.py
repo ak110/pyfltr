@@ -732,6 +732,11 @@ def test_pytest_impact_preserves_explicit_scope(
             id="no-affected",
         ),
         pytest.param(pyfltr.command.pytest_impact.Probe(reason="全件実行の履歴なし"), True, id="no-history"),
+        pytest.param(
+            pyfltr.command.pytest_impact.Probe(reason="影響選択の選定が時間切れ（経過1.0秒、上限1秒）", timed_out=True),
+            True,
+            id="timed-out",
+        ),
     ],
 )
 def test_pytest_impact_without_affected_tests_succeeds_without_pytest(
@@ -757,11 +762,24 @@ def test_pytest_impact_without_affected_tests_succeeds_without_pytest(
     assert probe.call_args.kwargs["timeout"] is None
     assert process.called is launched
     assert result.status == "succeeded"
-    messages = [w["message"] for w in pyfltr.warnings_.collected_warnings() if w["source"] == "pytest-impact-selection"]
-    if launched:
+    warnings = [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "pytest-impact-selection"]
+    messages = [w["message"] for w in warnings]
+    hints = [w["hint"] for w in warnings]
+    if probe_result.timed_out:
+        assert sorted(str(t) for t in result.target_files) == ["first_test.py", "second_test.py"]
+        assert messages == [
+            "影響選択の選定が時間切れ（経過1.0秒、上限1秒）。選定を停止し、範囲内の全件（2ファイル）を実行します。"
+        ]
+        (hint,) = hints
+        assert "全件を実行して続行した" in hint
+        assert "`pytest-impact-timeout`" in hint
+        assert "`--pytest-impact-timeout=SECONDS`" in hint
+    elif launched:
         assert sorted(str(t) for t in result.target_files) == ["first_test.py", "second_test.py"]
         assert messages == ["全件実行の履歴なし。範囲内の全件（2ファイル）を実行します。"]
+        assert hints == ["対応不要"]
     else:
+        assert hints == ["対応不要"]
         assert result.files == 0
         assert result.evaluated_without_launch
         assert not result.not_applicable

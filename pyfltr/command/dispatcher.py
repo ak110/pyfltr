@@ -773,7 +773,16 @@ def _run_pytest_impact(
         record=full,
         timeout=pyfltr.config.model.resolve_pytest_impact_timeout(request.ctx.config.values),
     )
-    if probe.reason:
+    if probe.timed_out:
+        _report_impact(
+            f"{probe.reason}。選定を停止し、範囲内の全件（{len(params.targets)}ファイル）を実行します。",
+            hint=(
+                "範囲内の全件を実行して続行したため、今回の結果に対する対応は不要です。"
+                "時間切れが繰り返す場合は、設定`pytest-impact-timeout`または`--pytest-impact-timeout=SECONDS`"
+                "（MCPでは`pytest_impact_timeout`）で上限の秒数を延ばすか、`0`で上限をなくしてください。"
+            ),
+        )
+    elif probe.reason:
         _report_impact(f"{probe.reason}。範囲内の全件（{len(params.targets)}ファイル）を実行します。")
     elif full:
         with pyfltr.command.pytest_impact.recording(cwd, probe.signature, params.targets, start) as recording:
@@ -819,8 +828,8 @@ def _no_affected_tests_result(request: pyfltr.command.core_.ExecutionRequest, me
     return result
 
 
-def _report_impact(message: str) -> None:
-    pyfltr.warnings_.emit_warning(source="pytest-impact-selection", message=message, hint="対応不要")
+def _report_impact(message: str, *, hint: str = "対応不要") -> None:
+    pyfltr.warnings_.emit_warning(source="pytest-impact-selection", message=message, hint=hint)
 
 
 def _dispatch_command(

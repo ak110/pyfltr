@@ -73,7 +73,7 @@ class TimeoutExceededExecution(Exception):
         self.timeout = timeout
 
 
-def _kill_process_tree(proc: subprocess.Popen[str], *, timeout: float) -> None:
+def _kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) -> None:
     targets: list[psutil.Process] = []
     if os.name == "nt":
         with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
@@ -125,6 +125,11 @@ def _kill_process_tree(proc: subprocess.Popen[str], *, timeout: float) -> None:
 
 
 atexit.register(_DEFAULT_REGISTRY.cleanup)
+
+
+def kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) -> None:
+    with contextlib.suppress(OSError):
+        _kill_process_tree(proc, timeout=timeout)
 
 
 def terminate_active_processes(*, timeout: float = 5.0) -> None:
