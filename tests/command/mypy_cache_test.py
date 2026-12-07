@@ -198,16 +198,14 @@ _HOLDER_SCRIPT = textwrap.dedent(
 
 @contextlib.contextmanager
 def _holder(target: pathlib.Path, seconds: float) -> collections.abc.Generator[tuple[subprocess.Popen[str], int], None, None]:
-    """別プロセスに保存先を保持させ、そのプロセスとロックを持つプロセスのpidを返す。
-
-    Windowsのuvのvenvでは`python.exe`が本体を子プロセスとして起動するため、`Popen.pid`はロックを持つpidと一致しない。
-    """
     with subprocess.Popen(
         [sys.executable, "-c", _HOLDER_SCRIPT, str(target), str(seconds)],
         stdout=subprocess.PIPE,
         text=True,
     ) as proc:
         assert proc.stdout is not None
+        # Windowsのuvのvenvでは`python.exe`が本体を子プロセスとして起動する。 pyfltr: allow-comment
+        # このため`Popen.pid`はロックを持つpidと一致しない。 pyfltr: allow-comment
         marker, pid = proc.stdout.readline().split()
         assert marker == "held"
         try:
