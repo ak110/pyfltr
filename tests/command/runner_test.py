@@ -1078,7 +1078,7 @@ def test_ensure_mise_available_sets_runner_fallback_when_mise_missing(mocker) ->
     config = pyfltr.config.config.create_default_config()
     after = pyfltr.command.runner.ensure_mise_available(resolved, config, command="cargo-fmt")
     assert after.executable == "/usr/bin/cargo"
-    assert after.prefix == []
+    assert not after.prefix
     assert after.effective_runner == "direct"
     assert after.runner_fallback == "mise->direct"
 

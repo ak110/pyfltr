@@ -187,7 +187,7 @@ class TestRunSubprojectLoop:
         assert len(collected) == 1
 
 
-def test_mypy_runs_subprojects_one_at_a_time_while_others_run_concurrently(tmp_path: pathlib.Path) -> None:
+def test_mypy_subprojects_run_concurrently_like_other_tools(tmp_path: pathlib.Path) -> None:
     ctx = _make_context(tmp_path, ["a", "b"], values={"mypy": True})
     assert ctx.config.values["jobs"] == 8
 
@@ -218,7 +218,7 @@ def test_mypy_runs_subprojects_one_at_a_time_while_others_run_concurrently(tmp_p
         )
         return max_active
 
-    assert _max_concurrency("mypy") == 1
+    assert _max_concurrency("mypy") == 2
     assert _max_concurrency("ruff-check") == 2
 
 

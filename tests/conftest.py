@@ -11,6 +11,7 @@ import pyfltr.cli.output_format
 import pyfltr.command.core_
 import pyfltr.command.execution_slot
 import pyfltr.command.mise
+import pyfltr.command.mypy_cache
 import pyfltr.command.only_failed
 import pyfltr.config.config
 import pyfltr.config.model
@@ -38,6 +39,11 @@ def _isolate_output_format_envs(monkeypatch: pytest.MonkeyPatch) -> None:
     for env_name in pyfltr.cli.output_format.AGENT_INDICATOR_ENVS:
         monkeypatch.delenv(env_name, raising=False)
     monkeypatch.delenv(pyfltr.cli.output_format.OUTPUT_FORMAT_ENV, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_mypy_cache_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(pyfltr.command.mypy_cache.CACHE_DIR_ENV, raising=False)
 
 
 @pytest.fixture(autouse=True)

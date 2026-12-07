@@ -40,7 +40,6 @@ COMMANDS: dict[str, CommandInfo] = {
             ("mypy-unused-awaitable", ["--enable-error-code=unused-awaitable"]),
         ],
         python_bin="mypy",
-        subproject_concurrent=False,
         diagnostic_pattern=r"^(?P<file>.+?):(?P<line>\d+):\s*error:\s*(?P<message>.+?)(?:\s*\[(?P<rule>[^\]]+)\])?\s*$",
         rule_url_builder=FunctionRef[[str, str | None], str | None]("pyfltr.rule_urls", "build_mypy_url"),
         language="python",

@@ -42,9 +42,6 @@ def _run_one(
 
 
 def resolve_subproject_workers(command: str, ctx: ExecutionContext, cwds: typing.Sequence[typing.Any]) -> int:
-    info = ctx.config.commands.get(command)
-    if info is not None and not info.subproject_concurrent:
-        return 1
     values = ctx.config.values
     budget = values.get("jobs", 1)
     if not isinstance(budget, int) or budget < 1:

@@ -634,6 +634,8 @@ class ExecutionParams:
     """一時ファイルパスから元ファイルパスへ戻すための辞書。"""
     injected_config_path: pathlib.Path | None = None
     """コマンドラインへ自動注入した設定ファイルの絶対パス。"""
+    cache_lock_target: pathlib.Path | None = None
+    """実行中に同じ値の他の実行と排他するキャッシュ保存先の絶対パス。排他しないツールでは`None`。 pyfltr: allow-comment"""
 
 
 class VerboseOptions(typing.Protocol):

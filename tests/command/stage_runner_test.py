@@ -14,6 +14,7 @@ import pytest
 
 import pyfltr.command.core_
 import pyfltr.command.execution_slot
+import pyfltr.command.process
 import pyfltr.command.stage_runner
 import pyfltr.config.config
 import pyfltr.config.model
@@ -603,3 +604,47 @@ def test_run_stages_drops_launch_boundary_when_result_is_replaced_by_skip(tmp_pa
     )
     assert [(result.status, result.launch_boundary_at) for result in results] == [("skipped", None)]
     assert [result.launch_boundary_at for result in archived] == [None]
+
+
+def test_run_stages_requests_termination_before_waiting_for_running_tools(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pyfltr]\njobs = 2\n"
+        + "".join(
+            f'[tool.pyfltr.custom-commands.{name}]\ntype="linter"\npath="{name}"\ntargets="*.txt"\n'
+            for name in ("quick", "slow")
+        ),
+        encoding="utf-8",
+    )
+    target = tmp_path / "input.txt"
+    target.write_text("x", encoding="utf-8")
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    stopped = threading.Event()
+    monkeypatch.setattr(pyfltr.command.process, "terminate_active_processes", stopped.set)
+    slow_started = threading.Event()
+    slow_saw_stop: list[bool] = []
+
+    def _execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
+        del fix_stage
+        if command == "slow":
+            slow_started.set()
+            slow_saw_stop.append(stopped.wait(timeout=10))
+        else:
+            assert slow_started.wait(timeout=10)
+        return make_command_result(command, returncode=0)
+
+    def _on_result(result: pyfltr.command.core_.CommandResult) -> None:
+        if result.command == "quick":
+            raise KeyboardInterrupt
+
+    started = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        pyfltr.command.stage_runner.run_stages(
+            ["quick", "slow"],
+            make_execution_context(config, [target], start_cwd=tmp_path).base,
+            _execute,
+            callbacks=pyfltr.command.stage_runner.StageCallbacks(on_result=_on_result),
+        )
+    assert slow_saw_stop == [True]
+    assert time.monotonic() - started < 5

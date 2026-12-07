@@ -34,6 +34,7 @@ class ProcessRegistry:
         self.processes: list[subprocess.Popen[typing.Any]] = []
         self.stopped: set[subprocess.Popen[typing.Any]] = set()
         self.lock = threading.Lock()
+        self.terminations = 0
 
     def add(self, proc: subprocess.Popen[typing.Any]) -> None:
         with self.lock:
@@ -53,6 +54,8 @@ class ProcessRegistry:
             return list(self.processes)
 
     def terminate_all(self, *, timeout: float) -> None:
+        with self.lock:
+            self.terminations += 1
         for proc in self.snapshot():
             with self.lock:
                 self.stopped.add(proc)
@@ -159,6 +162,12 @@ def tracked_process_tree(proc: subprocess.Popen[typing.Any]) -> typing.Generator
 
 def terminate_active_processes(*, timeout: float = 5.0) -> None:
     _DEFAULT_REGISTRY.terminate_all(timeout=timeout)
+
+
+def termination_count() -> int:
+    """`terminate_active_processes`を呼んだ回数。起動前の待機が停止の要求を検出するために使う。 pyfltr: allow-comment"""
+    with _DEFAULT_REGISTRY.lock:
+        return _DEFAULT_REGISTRY.terminations
 
 
 def _terminate_and_drop(proc: subprocess.Popen[str]) -> None:

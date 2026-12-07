@@ -16,6 +16,7 @@ import pyfltr.command.invocation
 import pyfltr.command.linter_fix
 import pyfltr.command.lychee
 import pyfltr.command.markdownlint_env
+import pyfltr.command.mypy_cache
 import pyfltr.command.only_failed
 import pyfltr.command.precommit
 import pyfltr.command.process
@@ -538,6 +539,8 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
         proc, pytest_execution = _run_observed_pytest(request)
     elif request.command == "lychee":
         proc = pyfltr.command.process.record_execution(request, _run_lychee)
+    elif request.params.cache_lock_target is not None:
+        proc = pyfltr.command.process.record_execution(request, _run_with_cache_lock)
     else:
         proc = pyfltr.command.process.run_recorded_process(request)
     returncode = proc.returncode
@@ -650,6 +653,15 @@ def _run_observed_pytest(
         returncode=proc.returncode,
         timed_out=proc.timeout_exceeded,
     )
+
+
+def _run_with_cache_lock(
+    request: pyfltr.command.core_.ExecutionRequest,
+) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
+    target = request.params.cache_lock_target
+    assert target is not None
+    with pyfltr.command.mypy_cache.hold(target, cwd=request.cwd, should_abort=request.ctx.is_interrupted):
+        return pyfltr.command.process.run_process(request)
 
 
 def _run_lychee(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
@@ -918,6 +930,8 @@ def _dispatch_command(
 
     if command == "pytest" and config.values.get("pytest-impact-selection") is True:
         env["TESTSCOPE"] = "off"
+    if command == "mypy":
+        params = pyfltr.command.mypy_cache.apply(params, env, cwd=ctx.effective_cwd)
 
     request = pyfltr.command.core_.ExecutionRequest(
         command=command,

@@ -3,6 +3,7 @@ import json
 import os
 import pathlib
 import subprocess
+import threading
 import typing
 
 import pytest
@@ -12,6 +13,7 @@ import pyfltr.command.dispatcher
 import pyfltr.command.env
 import pyfltr.command.glab
 import pyfltr.command.mise
+import pyfltr.command.mypy_cache
 import pyfltr.command.only_failed
 import pyfltr.command.process
 import pyfltr.command.pytest_impact
@@ -829,3 +831,56 @@ def test_interrupted_linter_preserves_observed_delivery(
     assert unit.selected_files == ["target.py"]
     assert unit.file_arguments == (["target.py"] if launched else [])
     assert not unit.to_dict()["file_scope_confirmed"]
+
+
+def test_mypy_receives_default_cache_dir_and_internal_error_is_not_retried(mocker, tmp_path: pathlib.Path) -> None:
+    target = tmp_path / "foo.py"
+    target.write_text("x = 1\n")
+    mock_run = mocker.patch(
+        "pyfltr.command.process.run_subprocess",
+        return_value=subprocess.CompletedProcess(["mypy"], returncode=2, stdout="foo.py: error: INTERNAL ERROR -- x\n"),
+    )
+    config = pyfltr.config.config.create_default_config()
+    config.values["mypy"] = True
+
+    result = pyfltr.command.dispatcher.execute_command(
+        "mypy", _testconf.make_args(), _testconf.make_execution_context(config, [target], start_cwd=tmp_path)
+    )
+
+    assert mock_run.call_count == 1
+    expected = f"--cache-dir={pyfltr.command.mypy_cache.default_cache_dir(tmp_path)}"
+    assert expected in mock_run.call_args.args[0]
+    assert expected in result.commandline
+    assert result.status == "failed"
+    assert all(unit.retry_count == 0 for unit in result.execution_units or [])
+
+
+def test_mypy_interrupted_while_waiting_for_cache_lock_does_not_start(mocker, tmp_path: pathlib.Path) -> None:
+    target = tmp_path / "foo.py"
+    target.write_text("x = 1\n")
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess")
+    config = pyfltr.config.config.create_default_config()
+    config.values["mypy"] = True
+    ctx = dataclasses.replace(
+        _testconf.make_execution_context(config, [target], start_cwd=tmp_path), is_interrupted=lambda: True
+    )
+    held = threading.Event()
+    release = threading.Event()
+
+    def hold_cache() -> None:
+        with pyfltr.command.mypy_cache.hold(pyfltr.command.mypy_cache.default_cache_dir(tmp_path).resolve()):
+            held.set()
+            release.wait(timeout=30)
+
+    holder = threading.Thread(target=hold_cache)
+    holder.start()
+    try:
+        assert held.wait(timeout=10)
+        result = pyfltr.command.dispatcher.execute_command("mypy", _testconf.make_args(), ctx)
+    finally:
+        release.set()
+        holder.join()
+
+    mock_run.assert_not_called()
+    assert result.execution_interrupted
+    assert [unit.outcome for unit in result.execution_units or []] == ["interrupted"]

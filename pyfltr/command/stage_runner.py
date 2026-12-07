@@ -292,20 +292,25 @@ def run_stages(
             aborted_commands: set[str] = set()
             with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as executor:
                 future_to_command = {executor.submit(execute, command, False): command for command in parallel}
-                for future in concurrent.futures.as_completed(future_to_command):
-                    command = future_to_command[future]
-                    try:
-                        result = future.result()
-                    except concurrent.futures.CancelledError:
-                        aborted_commands.add(command)
-                        continue
-                    record(result, "parallel")
-                    if fail_fast and not aborted and result.failed:
-                        aborted = True
-                        cancel_pending_futures(future_to_command, aborted_commands)
-                        pyfltr.command.process.terminate_active_processes()
-                    if hooks.is_interrupted():
-                        cancel_pending_futures(future_to_command, aborted_commands)
+                try:
+                    for future in concurrent.futures.as_completed(future_to_command):
+                        command = future_to_command[future]
+                        try:
+                            result = future.result()
+                        except concurrent.futures.CancelledError:
+                            aborted_commands.add(command)
+                            continue
+                        record(result, "parallel")
+                        if fail_fast and not aborted and result.failed:
+                            aborted = True
+                            cancel_pending_futures(future_to_command, aborted_commands)
+                            pyfltr.command.process.terminate_active_processes()
+                        if hooks.is_interrupted():
+                            cancel_pending_futures(future_to_command, aborted_commands)
+                except BaseException:
+                    cancel_pending_futures(future_to_command, aborted_commands)
+                    pyfltr.command.process.terminate_active_processes()
+                    raise
             if aborted_commands:
                 skip(list(aborted_commands))
         flush_fix_failures()
