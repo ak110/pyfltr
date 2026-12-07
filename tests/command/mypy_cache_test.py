@@ -182,6 +182,7 @@ class TestApply:
 
 _HOLDER_SCRIPT = textwrap.dedent(
     """
+    import os
     import pathlib
     import sys
     import time
@@ -189,23 +190,28 @@ _HOLDER_SCRIPT = textwrap.dedent(
     import pyfltr.command.mypy_cache
 
     with pyfltr.command.mypy_cache.hold(pathlib.Path(sys.argv[1])):
-        print("held", flush=True)
+        print("held", os.getpid(), flush=True)
         time.sleep(float(sys.argv[2]))
     """
 )
 
 
 @contextlib.contextmanager
-def _holder(target: pathlib.Path, seconds: float) -> collections.abc.Generator[subprocess.Popen[str], None, None]:
+def _holder(target: pathlib.Path, seconds: float) -> collections.abc.Generator[tuple[subprocess.Popen[str], int], None, None]:
+    """別プロセスに保存先を保持させ、そのプロセスとロックを持つプロセスのpidを返す。
+
+    Windowsのuvのvenvでは`python.exe`が本体を子プロセスとして起動するため、`Popen.pid`はロックを持つpidと一致しない。
+    """
     with subprocess.Popen(
         [sys.executable, "-c", _HOLDER_SCRIPT, str(target), str(seconds)],
         stdout=subprocess.PIPE,
         text=True,
     ) as proc:
         assert proc.stdout is not None
-        assert proc.stdout.readline().strip() == "held"
+        marker, pid = proc.stdout.readline().split()
+        assert marker == "held"
         try:
-            yield proc
+            yield proc, int(pid)
         finally:
             proc.kill()
 
@@ -213,7 +219,7 @@ def _holder(target: pathlib.Path, seconds: float) -> collections.abc.Generator[s
 class TestHold:
     def test_waits_for_other_process_and_warns(self, tmp_path: pathlib.Path) -> None:
         target = tmp_path / "cache"
-        with _holder(target, 1.5) as holder:
+        with _holder(target, 1.5) as (holder, holder_pid):
             started = time.monotonic()
             with pyfltr.command.mypy_cache.hold(target):
                 waited = time.monotonic() - started
@@ -222,7 +228,7 @@ class TestHold:
         warnings = [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "mypy-cache-lock"]
         assert len(warnings) == 1
         assert str(target) in warnings[0]["message"]
-        assert f"pid={holder.pid}" in warnings[0]["message"]
+        assert f"pid={holder_pid}" in warnings[0]["message"]
 
     def test_different_targets_do_not_wait(self, tmp_path: pathlib.Path) -> None:
         with _holder(tmp_path / "first", 30):
