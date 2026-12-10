@@ -55,7 +55,7 @@ Dependabotによる自動修正PRの作成は無効とし、更新は`make updat
 そのため`uvx`等で配布物を取得して依存を解決する利用者環境と、
 同じ方式でpyfltrを導入する公式Dockerイメージには波及しない。
 上流パッケージの厳密ピンにより依存更新だけでは解消できない場合の上書きによる迂回の採否は、
-[共通規範の「バージョン指定と更新」](https://github.com/ak110/dotfiles/blob/master/agent-basics/skills/coding-standards/references/dependency-management.md#バージョン指定と更新)を参照する。
+[共通規範の「バージョン指定と更新」](https://github.com/ak110/dotfiles/blob/master/agent-basics/skills/coding-standards/SKILL.md#バージョン指定と更新)を参照する。
 利用者へ波及する脆弱性は上書きで迂回せず、上流の追従を待つ。
 開発時のみ用いる依存の上書きは、共通規範の条件に従って判断する。
 上書きが依存の要求を置き換える仕様は、[uvのDependency overrides](https://docs.astral.sh/uv/concepts/resolution/#dependency-overrides)を参照する。
@@ -99,7 +99,8 @@ Dependabotによる自動修正PRの作成は無効とし、更新は`make updat
 `uv tree --frozen --invert --package <名前>`で逆依存を全件列挙する。
 各逆依存がPyPIの`requires_dist`で課している制約を個別に確認する。
 依存解決は複数の制約の連立であり、単一パッケージのメタデータだけでは充足を判定できない。
-上限制約を課す逆依存が1件でもある場合、他の逆依存が下限を引き上げていても解決は成立しない。
+適用される制約に共通部分がなければ、依存を解決できない。
+共通部分があっても、その範囲で利用できるバージョンがなかったり、ほかの依存条件を満たせなかったりする場合がある。
 
 `uv lock`は制約が緩んでも既存のロック内容を保持し、自動ではバージョンを上げない。
 特定パッケージのバージョンを引き上げる場合は`--upgrade-package <名前>`を、
