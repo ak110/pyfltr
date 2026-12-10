@@ -123,7 +123,7 @@ def build_header_record(
         return condensed
     record: dict[str, typing.Any] = {
         "kind": "header",
-        "version": importlib.metadata.version("pyfltr"),
+        "version": importlib.metadata.version("pyfltr2"),
         "python": sys.version,
         "executable": sys.executable,
         "platform": sys.platform,

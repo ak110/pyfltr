@@ -28,7 +28,7 @@ _EXTERNAL_OPTIONS_BY_PATH: dict[str, frozenset[str]] = {
     "pyfltr/cli/mcp_server.py": frozenset({"--reinstall"}),
     "pyfltr/cli/pipeline.py": frozenset({"--fix"}),
     "pyfltr/state/cache.py": frozenset({"--config", "--ignore-path"}),
-    "pyfltr/state/retry.py": frozenset({"--foo"}),
+    "pyfltr/state/retry.py": frozenset({"--foo", "--from"}),
 }
 
 
@@ -65,7 +65,7 @@ def _get_known_options() -> frozenset[str]:
 
 def _command_path(value: str) -> tuple[tuple[str, ...], str] | None:
     stripped = value.strip()
-    pyfltr_match = re.search(r"\bpyfltr\s+", stripped)
+    pyfltr_match = re.search(r"\bpyfltr\s+(?!--\s)", stripped)
     commandline = stripped[pyfltr_match.end() :] if pyfltr_match else stripped
     command_paths = sorted((path for path in _get_options_by_command() if path), key=len, reverse=True)
     for command_path in command_paths:
@@ -124,7 +124,7 @@ def _unknown_document_tokens(line: str, external_options: frozenset[str]) -> set
         has_command_context = True
 
     stripped = line.strip()
-    if not code_spans and re.search(r"\bpyfltr\s+", stripped):
+    if not code_spans and re.search(r"\bpyfltr\s+(?!--\s)", stripped):
         command = _command_path(stripped)
         if command is not None:
             command_path, commandline = command
@@ -177,7 +177,7 @@ def _split_command_segments(value: str) -> list[str]:
 def _unknown_command_segments(value: str, external_options: frozenset[str]) -> set[str]:
     unknown: set[str] = set()
     for segment in _split_command_segments(value):
-        command = _command_path(segment) if re.search(r"\bpyfltr\s+", segment.strip()) else None
+        command = _command_path(segment) if re.search(r"\bpyfltr\s+(?!--\s)", segment.strip()) else None
         if command is None:
             unknown.update(_unknown_tokens(segment, _get_known_options()) - external_options)
             continue
@@ -321,6 +321,14 @@ def test_option_values_after_equals_are_not_option_names() -> None:
     text = "- uvx pyfltr ci --pytest-args=--junitxml=report.xml"
     assert not _find_unknown_options(text, path, document=True)
     text = "- uvx pyfltr ci --definitely-invalid=--junitxml=report.xml"
+    assert _find_unknown_options(text, path, document=True) == ["docs/example.md:1: --definitely-invalid"]
+
+
+def test_registration_name_before_separator_is_not_pyfltr_command() -> None:
+    path = _REPO_ROOT / "docs/example.md"
+    text = "`claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp`"
+    assert not _find_unknown_options(text, path, document=True)
+    text = "`claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp --definitely-invalid`"
     assert _find_unknown_options(text, path, document=True) == ["docs/example.md:1: --definitely-invalid"]
 
 

@@ -193,7 +193,7 @@ def build_server() -> MCPServer:
     if _mcpserver is None:
         raise RuntimeError("MCPサーバー機能に必要な依存を読み込めません") from _MCP_IMPORT_ERROR
     assert _mcp_transport is not None and _mcp_types is not None
-    mcp = _mcpserver.MCPServer("pyfltr", version=importlib.metadata.version("pyfltr"), instructions=SERVER_INSTRUCTIONS)
+    mcp = _mcpserver.MCPServer("pyfltr", version=importlib.metadata.version("pyfltr2"), instructions=SERVER_INSTRUCTIONS)
     read_only = _mcp_types.ToolAnnotations(read_only_hint=True)
     writes_files = _mcp_types.ToolAnnotations(destructive_hint=True)
     for name, title, description, tool_annotations, handler in (
@@ -312,7 +312,7 @@ def execute_mcp(args: argparse.Namespace) -> int:
     if _mcpserver is None:
         logger.error(
             "MCPサーバー機能に必要な依存が解決されていません。"
-            "`uv tool install --reinstall pyfltr` でMCP用の環境を再導入し、"
+            "`uv tool install --reinstall pyfltr2` でMCP用の環境を再導入し、"
             "クライアントのMCPサーバーを再起動してください: %s",
             _MCP_IMPORT_ERROR,
         )

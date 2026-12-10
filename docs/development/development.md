@@ -172,6 +172,27 @@ uv run --frozen pyfltr ci --commands=distribution-check --enable=distribution-ch
 
 リリースworkflowは公開候補のバージョンを指定して配布物をビルドし、上記の動作確認が成功してからタグを作成する。
 PyPIへ公開するのは動作確認済みの同じ配布物であり、再ビルドしない。
+PyPIの配布名は`pyfltr2`で、import名・コマンド名・設定キーは`pyfltr`のままである。
+
+`release.yaml`は次のジョブで構成する。
+
+- `build`: 起動時のコミットを検収して配布物をビルド・動作確認し、
+  候補wheelでDockerイメージを事前ビルドしてCLI・MCPの起動を確かめる。
+  その後タグを作成して配布物をartifactとして渡す。
+  事前ビルドはPyPIへ未公開の候補を使うため、初回公開の前でも成立する
+- `publish`: 渡された配布物に署名付き来歴証明とPEP 740証明を付け、Trusted PublishingでPyPIへ公開する。
+  PyPIの公開に使うOIDCトークンの権限はこのジョブだけが持ち、APIトークンは使わない
+  （`docker-publish`もGHCRのイメージの証明のために`id-token: write`を持つ）
+- `github-release`: GitHub Releaseを作成し、PyPI配布物とコンテナイメージの検証方法を本文に加える
+- `docker-publish`: `docker-build.yaml`でPyPIへ公開した版からコンテナイメージを公開する
+
+PyPIのTrusted Publisherには、配布名`pyfltr2`に対してowner `ak110`、repository `pyfltr`、workflow `release.yaml`、environment `pypi`を登録する。
+PyPIにプロジェクトがまだ無い初回は、アカウントの「Publishing」ページでpending publisherとして登録する。
+プロジェクトの作成後は、プロジェクトの「Settings」の「Publishing」で確認・変更する。
+GitHub側にも同名のenvironment `pypi`を置く。
+`build`が成功した後に`publish`以降のジョブが失敗した場合は、失敗したジョブだけを再実行すると`build`が渡した同じartifactを公開できる。
+PyPIに既にある同一のファイルは`--check-url`によりアップロードを省略する。
+`build`自体を再実行すると配布物を作り直すため、同じartifactの再利用にはならない。
 
 通常のリリースには、対象のコミットを確認してから起動するdotfilesの`releaser`を使う。
 pyfltrには同梱していない。
@@ -212,8 +233,10 @@ gh workflow run release.yaml --ref master --raw-field "bump=PATCH" --raw-field "
 ### Dockerイメージの補完
 
 補完する版のGitタグが指すコミットの完全なSHAを確認する。
-Actionsで同じSHAの`master`のReleaseを開き、`release`ジョブで作成または再利用されたタグが対象の版と一致することを確かめる。
-`Verify release dispatch`と`release`が成功し、`docker-publish`だけが失敗した元の実行で、`Re-run failed jobs`を選ぶ。
+Actionsで同じSHAの`master`のReleaseを開き、タグを作成または再利用したジョブで、そのタグが対象の版と一致することを確かめる。
+タグを扱うジョブは、配布名を`pyfltr2`へ変えた後の実行では`build`、それより前の実行では`release`である。
+後の実行では`build`・`publish`・`github-release`、前の実行では`release`が成功し、
+`docker-publish`だけが失敗した元の実行で、`Re-run failed jobs`を選ぶ。
 別の版の実行や、版を確認できない実行は選ばない。
 対象コミットを確認していない旧実行は再実行しない。
 タグをrefにしたReleaseの新規起動も行わない。

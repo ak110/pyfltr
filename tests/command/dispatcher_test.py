@@ -113,7 +113,7 @@ def test_uvx_default_tool_missing_returns_resolution_failed_with_individual_pack
     assert result.status == "resolution_failed"
     assert f"uv add --dev {command}" in result.output
     assert f'{command}-runner = "direct"' in result.output
-    assert "pyfltr[python]" not in result.output
+    assert "pyfltr2[python]" not in result.output
     assert f'{command}-runner = "uvx"' not in result.output
 
 
@@ -580,7 +580,7 @@ def test_execute_command_uv_path_does_not_have_emits_uv_add_hint(
     assert len(uv_warnings) == 1
     hint = uv_warnings[0].get("hint", "")
     assert "uv add --dev" in hint
-    assert "pyfltr[python]" in hint
+    assert "pyfltr2[python]" in hint
 
 
 @dataclasses.dataclass(frozen=True)

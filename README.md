@@ -1,7 +1,7 @@
 # pyfltr: 多言語プロジェクトの品質チェック基盤
 
 [![CI][ci-badge]][ci-url]
-[![PyPI version](https://badge.fury.io/py/pyfltr.svg)](https://badge.fury.io/py/pyfltr)
+[![PyPI version](https://badge.fury.io/py/pyfltr2.svg)](https://badge.fury.io/py/pyfltr2)
 
 [ci-badge]: https://github.com/ak110/pyfltr/actions/workflows/ci.yaml/badge.svg
 [ci-url]: https://github.com/ak110/pyfltr/actions/workflows/ci.yaml
@@ -25,16 +25,18 @@ formatter・linter・testerを単一コマンドで実行する。
 
 ## インストール
 
-`uvx pyfltr`で実行する。
-事前インストールやdev依存への追加なしで最新バージョンを取得して実行する。
+`uvx --from pyfltr2 pyfltr`で実行する。
+事前インストールやdev依存への追加なしで実行できる。
 
 ```shell
-uvx pyfltr --help
+uvx --from pyfltr2 pyfltr --help
 ```
 
-`uv`でバージョン管理する場合は`uv add --dev pyfltr`または`uv add --dev "pyfltr[python]"`で追加し、
+`uv`でバージョン管理する場合は`uv add --dev pyfltr2`または`uv add --dev "pyfltr2[python]"`で追加し、
 `uv run pyfltr ...`で呼び出す。
-pip環境では`pip install pyfltr`を使う。
+pip環境では`pip install pyfltr2`を使う。
+PyPIの配布名は`pyfltr2`で、旧配布名`pyfltr`とは同じ環境へ併存させない。
+切り替え手順は[はじめに](docs/guide/getting-started.md)の「旧配布名pyfltrからの切り替え」を参照。
 
 実行するツールはpyproject.tomlの`[tool.pyfltr]`セクションで指定する。
 段階的な導入手順は[はじめに](docs/guide/getting-started.md)を参照。
@@ -54,10 +56,10 @@ pip環境では`pip install pyfltr`を使う。
 
 ```shell
 # 直接呼び出し（JSONL出力）
-uvx pyfltr run
+uvx --from pyfltr2 pyfltr run
 
 # MCPサーバーとして登録（Claude Code例）
-claude mcp add pyfltr -- uvx pyfltr mcp
+claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp
 ```
 
 詳細は[CLIコマンド](docs/guide/usage.md)の「コーディングエージェント連携」を参照。

@@ -4,6 +4,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 
@@ -85,7 +86,7 @@ def main() -> int:
         }
     }
     try:
-        with tempfile.TemporaryDirectory(prefix="pyfltr-distribution-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="pyfltr2-distribution-") as temporary:
             work = pathlib.Path(temporary)
             dist = pathlib.Path(candidate).resolve() if candidate else work / "dist"
             if candidate is None:
@@ -94,11 +95,11 @@ def main() -> int:
                     cwd=work,
                     env=env,
                 )
-            wheels = list(dist.glob("pyfltr-*.whl"))
-            sources = list(dist.glob("pyfltr-*.tar.gz"))
+            wheels = list(dist.glob("pyfltr2-*.whl"))
+            sources = list(dist.glob("pyfltr2-*.tar.gz"))
             if len(wheels) != 1 or len(sources) != 1:
                 raise RuntimeError(
-                    f"pyfltrのwheelとsource distributionを各1件用意してください: {dist}"
+                    f"pyfltr2のwheelとsource distributionを各1件用意してください: {dist}"
                     f"（wheel {len(wheels)}件、source distribution {len(sources)}件）"
                 )
             wheel = wheels[0]
@@ -106,6 +107,17 @@ def main() -> int:
                 metadata_name = next(name for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
                 metadata = email.parser.BytesParser().parsebytes(archive.read(metadata_name))
             version = metadata["Version"]
+            with tarfile.open(sources[0]) as archive:
+                extracted = archive.extractfile(f"{sources[0].name.removesuffix('.tar.gz')}/PKG-INFO")
+                if extracted is None:
+                    raise RuntimeError(f"source distributionのPKG-INFOを読み取れません: {sources[0].name}")
+                source_metadata = email.parser.BytesParser().parsebytes(extracted.read())
+            for artifact, artifact_metadata in [(wheel, metadata), (sources[0], source_metadata)]:
+                if artifact_metadata["Name"] != "pyfltr2" or artifact_metadata["Version"] != version:
+                    raise RuntimeError(
+                        f"配布メタデータの名前か版が想定と異なります: {artifact.name}"
+                        f"（Name {artifact_metadata['Name']}、Version {artifact_metadata['Version']}、期待 pyfltr2 {version}）"
+                    )
             for index, artifact in enumerate([wheel, *sources]):
                 venv = work / f"venv-{index}"
                 _run([uv, "venv", "--no-config", "--python", sys.executable, str(venv)], cwd=work, env=env)
@@ -127,7 +139,7 @@ def main() -> int:
                 )
                 print(f"配布物検査成功: {artifact.name}")
         return 0
-    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+    except (OSError, KeyError, RuntimeError, tarfile.TarError, subprocess.TimeoutExpired) as exc:
         sys.stderr.write(f"エラー: {exc}。ビルド・導入・公開入口の出力を確認してください。公開は行っていません。\n")
         return 1
 

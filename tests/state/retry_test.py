@@ -216,7 +216,10 @@ def test_populate_retry_command_skips_for_formatted(tmp_path):
     ("parent_command", "expected"),
     [
         (b"uv\0run\0pyfltr\0", ["uv", "run", "pyfltr"]),
-        (b"uvx\0pyfltr\0", ["uvx", "pyfltr"]),
+        (b"uvx\0pyfltr\0", ["uvx", "--from", "pyfltr2", "pyfltr"]),
+        (b"uvx\0--from\0pyfltr2\0pyfltr\0", ["uvx", "--from", "pyfltr2", "pyfltr"]),
+        (b"/home/u/.local/bin/uv\0tool\0uvx\0--from\0pyfltr2\0pyfltr\0run\0", ["uvx", "--from", "pyfltr2", "pyfltr"]),
+        (b"uv\0tool\0run\0--from\0pyfltr2\0pyfltr\0", ["uvx", "--from", "pyfltr2", "pyfltr"]),
         (None, ["pyfltr"]),
     ],
 )

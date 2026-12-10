@@ -126,7 +126,7 @@ Python系ツールとして扱われ、`python = true`で有効化される（�
 ### bandit
 
 `bandit`はPython専用source-level SAST。
-pyfltr本体依存に同梱されるため、`uvx pyfltr`単発でも利用できる。
+pyfltr本体依存に同梱されるため、`uvx --from pyfltr2 pyfltr`単発でも利用できる。
 既定は無効（opt-in）。
 
 ```toml
@@ -192,7 +192,7 @@ semgrep / sqlfluffの既定値は無効（opt-in）で、`{command}-runner`の�
 `semgrep`は多言語SAST。
 他の依存へ厳密ピンを課すためpyfltr本体依存には同梱せず、
 `semgrep-runner = "uvx"`の既定値により実行時に別環境へ解決する。
-`uvx`が利用できる環境なら`uvx pyfltr`単発でも利用できる。
+`uvx`が利用できる環境なら`uvx --from pyfltr2 pyfltr`単発でも利用できる。
 `uv tool install semgrep`で導入済みの環境がある場合は`uvx`がその環境を再利用するため、
 実行のたびの解決は発生しない。
 公式Dockerイメージはこの手順で導入済みである。
@@ -221,7 +221,7 @@ pyfltrの出力にはsemgrepの`semgrep-core exited with -11!`と、エンジン
 semgrepが対応バージョンとして掲げるPython（3.14以前）を環境変数`UV_PYTHON`で指定すると解消する。
 
 ```sh
-UV_PYTHON=3.14 uvx pyfltr run --commands=semgrep
+UV_PYTHON=3.14 uvx --from pyfltr2 pyfltr run --commands=semgrep
 ```
 
 PowerShellでは次のように指定する。
@@ -232,7 +232,7 @@ PowerShellでは次のように指定する。
 $savedUvPython = $env:UV_PYTHON
 $env:UV_PYTHON = "3.14"
 try {
-    uvx pyfltr run --commands=semgrep
+    uvx --from pyfltr2 pyfltr run --commands=semgrep
 } finally {
     if ($null -eq $savedUvPython) {
         Remove-Item Env:UV_PYTHON -ErrorAction SilentlyContinue
@@ -250,7 +250,7 @@ semgrepの異常終了はLinuxで確認した事象であり、Windowsでの発�
 `sqlfluff`はSQL専用linter。
 他の依存へ上限制約を課すためpyfltr本体依存には同梱せず、
 `sqlfluff-runner = "uvx"`の既定値により実行時に別環境へ解決する。
-`uvx`が利用できる環境なら`uvx pyfltr`単発でも利用できる。
+`uvx`が利用できる環境なら`uvx --from pyfltr2 pyfltr`単発でも利用できる。
 `uv tool install sqlfluff`で導入済みの環境がある場合は`uvx`がその環境を再利用するため、
 実行のたびの解決は発生しない。
 公式Dockerイメージはこの手順で導入済みである。
@@ -283,7 +283,7 @@ pyfltr既定の`sqlfluff-args = ["lint", "--format=json"]`は出力パースの�
 ### typos
 
 `typos`はスペルチェッカー。
-PyPI経由でインストールされるため、`uv add pyfltr`だけで利用可能。
+PyPI経由でインストールされるため、`uv add pyfltr2`だけで利用可能。
 
 ```toml
 [tool.pyfltr]
@@ -304,7 +304,7 @@ typos-path = "/path/to/typos"
 ### yamllint
 
 `yamllint`はPython製のYAMLリンター。
-PyPI経由でインストールされるため、`uv add pyfltr`だけで利用可能。
+PyPI経由でインストールされるため、`uv add pyfltr2`だけで利用可能。
 直接実行（PATH上または`yamllint-path`で指定した実行ファイル）で動作する。
 actionlintの`.github/workflows/*.yaml`対象とは独立して、YAML全般を対象とする。
 
@@ -657,7 +657,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      - run: uvx pyfltr ci
+      - run: uvx --from pyfltr2 pyfltr ci
 ```
 
 `GITHUB_TOKEN`を渡さないと、mise本体やツールのリリース取得時にGitHub APIの匿名レート制限へ達する。
@@ -1113,7 +1113,7 @@ pyfltr run src/app.py --commands=comment-check --comment-check-args=--update-bas
 #### 単体での起動
 
 pyfltrを導入した環境では`python -m pyfltr.comment_check [オプション] <ファイル>...`で起動する。
-プロジェクトの環境にpyfltrが無い場合は`uvx --from pyfltr python -m pyfltr.comment_check [オプション] <ファイル>...`を使う。
+プロジェクトの環境にpyfltrが無い場合は`uvx --from pyfltr2 python -m pyfltr.comment_check [オプション] <ファイル>...`を使う。
 
 引数にはファイルを指定する。
 ディレクトリを指定すると続行できないエラーになる。

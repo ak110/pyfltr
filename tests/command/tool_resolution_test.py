@@ -53,5 +53,5 @@ def test_execute_command_isolated_tool_missing_emits_uvx_direct_hint(
     hint = uv_warnings[0].get("hint", "")
     assert f"uvx {command}" in hint
     assert f'{command}-runner = "direct"' in hint
-    assert "pyfltr[python]" not in hint
+    assert "pyfltr2[python]" not in hint
     assert "uv add --dev" not in hint

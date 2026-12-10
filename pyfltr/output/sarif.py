@@ -40,7 +40,7 @@ def build_sarif(
         "runs": sarif_runs,
         "properties": {
             "pyfltr": {
-                "version": importlib.metadata.version("pyfltr"),
+                "version": importlib.metadata.version("pyfltr2"),
                 "exit_code": exit_code,
                 "commands": commands or [],
                 "files": files,

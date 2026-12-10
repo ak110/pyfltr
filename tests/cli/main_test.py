@@ -1417,7 +1417,7 @@ def test_version_is_written_to_stdout(args: list[str]) -> None:
         check=False,
     )
     assert result.returncode == 0
-    assert result.stdout == f"pyfltr {importlib.metadata.version('pyfltr')}\n"
+    assert result.stdout == f"pyfltr {importlib.metadata.version('pyfltr2')}\n"
     assert result.stderr == ""
 
 

@@ -343,7 +343,7 @@ async def test_show_run_diagnostics_publishes_projected_contract() -> None:
 def test_build_server_reports_name_and_version() -> None:
     server = pyfltr.cli.mcp_server.build_server()
     assert server.name == "pyfltr"
-    assert server.version == importlib.metadata.version("pyfltr")
+    assert server.version == importlib.metadata.version("pyfltr2")
 
 
 def test_execute_mcp_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:

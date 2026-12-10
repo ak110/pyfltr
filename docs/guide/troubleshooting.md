@@ -32,7 +32,7 @@ MCPクライアントから`pyfltr mcp`を登録しても`run`等のツール呼
 - `command`にはPATHで解決できる`uvx`か、`uv tool install`で事前導入したpyfltr実行ファイルの絶対パスを使う
 - クライアント側のMCPサーバーログ（Claude Codeであれば設定UIから確認可能）でJSON-RPCエラーの詳細を確認する
 - stdoutに非JSON出力が混じっていないかをstderrへリダイレクトして確認する
- （`uvx pyfltr mcp 2>/tmp/pyfltr-mcp.err`のように手動起動して観察できる）
+ （`uvx --from pyfltr2 pyfltr mcp 2>/tmp/pyfltr-mcp.err`のように手動起動して観察できる）
 
 ## MCPクライアントの起動handshakeが接続断で失敗する
 
@@ -57,9 +57,12 @@ handshaking with MCP server failed: connection closed: initialize response
 
 ```sh
 printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}\n' \
-  | uvx --from "pyfltr>=3.16" pyfltr mcp
+  | uvx --from pyfltr2 pyfltr mcp
 echo "exit=$?"
 ```
+
+例は版を指定しない登録の場合である。
+版を固定している場合（`--from "pyfltr2==X.Y.Z"`など）は登録している指定をそのまま使う。
 
 - 標準出力へJSON-RPC応答が1行出て終了コードが0であれば、pyfltr側は正常に応答している。
   クライアント側の設定（起動待ち時間、作業ディレクトリ、環境変数）を確認する
@@ -83,15 +86,18 @@ echo "exit=$?"
 断続的に発生するのは、通信を要する起動と要さない起動が混在するためである。
 
 通信の要否はバージョンの指定方法に依存しない。
-`--from "pyfltr==3.17.0"`のような完全一致指定でも、インデックス応答のキャッシュが無ければ問い合わせが発生する。
+`--from "pyfltr2==X.Y.Z"`のような完全一致指定でも、インデックス応答のキャッシュが無ければ問い合わせが発生する。
 
 対処はpyfltrをツール環境へ事前に導入し、起動のたびにパッケージを解決しない形へ変更することである。
 通信できる状態で次のコマンドを実行し、実行ファイルの格納先を確認する。
 
 ```sh
-uv tool install "pyfltr==3.17.0"
+uv tool install "pyfltr2==X.Y.Z"  # X.Y.Zは導入するバージョン
 uv tool dir --bin
 ```
+
+旧配布名の`pyfltr`を`uv tool install`で導入済みの場合は、同じ実行ファイルを持つため、
+先に[旧配布名pyfltrからの切り替え](getting-started.md#migrate-from-pyfltr)の手順で旧配布名を外す。
 
 MCPクライアントの`command`には表示されたディレクトリ内にあるpyfltr実行ファイルの絶対パスを指定する。
 Windowsでは実行ファイル名が`pyfltr.exe`になる。
@@ -103,7 +109,7 @@ Windowsでは実行ファイル名が`pyfltr.exe`になる。
 ```
 
 事前導入後の直接起動はインデックス応答のキャッシュを参照せず、起動時の通信を必要としない。
-更新は`uv tool install --force "pyfltr==<更新先のバージョン>"`で明示的に実施する。
+更新は`uv tool install --force "pyfltr2==<更新先のバージョン>"`で明示的に実施する。
 
 ### 原因2: 環境の構築を伴う起動が待ち時間を超過する
 
@@ -130,8 +136,10 @@ pyfltrを起動する。
 - 登録しているコマンドを手元で1回実行し、クライアントの起動より先に環境の構築を済ませておく
 
   ```sh
-  uvx --from "pyfltr>=3.16" pyfltr --version
+  uvx --from pyfltr2 pyfltr --version
   ```
+
+  版を固定して登録している場合は、`--from`に登録と同じ指定を渡す
 
 - クライアント側の起動待ち時間を延ばす。
   codexでは`~/.codex/config.toml`へ次を記述する
@@ -286,15 +294,15 @@ directにフォールバックせず`failed`として扱う。
 - `pyfltr command-info <tool> --check`で実際の起動コマンドラインを観察する
 - ユーザーシェル設定で`PATH`に`mise/installs/`配下を直接追加していないか確認する
 
-## uvx pyfltr単独実行時にpylintのimport-errorが出る
+## uvxでの単独実行時にpylintのimport-errorが出る
 
-`uvx pyfltr`単発で実行した場合、cwdに`uv.lock`がある環境では
+`uvx --from pyfltr2 pyfltr`単発で実行した場合、cwdに`uv.lock`がある環境では
 利用者プロジェクトのvenv経由で起動されるため、pylintが`import-error`を発行するケースがある。
 
 対処は次のいずれかを選ぶ。
 
 - 利用者プロジェクトのdev依存にpyfltr本体を加える（推奨）。
-  `uv add --dev "pyfltr[python]"`を実行して`uv run pyfltr ...`で呼び出す
+  `uv add --dev "pyfltr2[python]"`を実行して`uv run pyfltr ...`で呼び出す
 - もしくは`pylint-runner = "direct"`を`pyproject.toml`の`[tool.pyfltr]`配下に明示する
 
 呼び出し方の使い分けと推奨理由は[呼び出し方の使い分け](recommended.md#calling-style)を参照。
@@ -366,14 +374,14 @@ ruffへ統合済みのため、これらの設定をすべて削除する。
 
 ```text
 ツールが見つかりません: Python系ツール `mypy` が PATH 上にありません。
-`mypy-runner = "uv"`（cwdに uv.lock が必要、`uv add --dev "pyfltr[python]"` で依存追加）
+`mypy-runner = "uv"`（cwdに uv.lock が必要、`uv add --dev "pyfltr2[python]"` で依存追加）
 または `mypy-runner = "uvx"` への切り替え、もしくは `mypy-path` で実行ファイルを明示してください
 ```
 
 対処方法。
 
 - `{command}-runner = "uv"`へ切り替える。
-  プロジェクト直下に`uv.lock`が必要で、`uv add --dev "pyfltr[python]"`で依存追加する
+  プロジェクト直下に`uv.lock`が必要で、`uv add --dev "pyfltr2[python]"`で依存追加する
 - `{command}-runner = "uvx"`へ切り替える。
   PyPI最新バージョンをその都度取得する（`uv.lock`は参照せず、再現性は犠牲になる）
 - `{command}-path = "/path/to/bin"`で実行ファイルを直接指定する

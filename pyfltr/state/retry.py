@@ -43,8 +43,10 @@ def detect_launcher_prefix() -> list[str]:
     launcher = os.path.basename(tokens[0])
     if launcher == "uv" and len(tokens) >= 2 and tokens[1] == "run":
         return ["uv", "run", "pyfltr"]
-    if launcher == "uvx":
-        return ["uvx", "pyfltr"]
+    # `uvx`は`uv tool uvx`として自身を起動し直すため、親のargvは`uv tool uvx ...`になる。 pyfltr: allow-comment
+    if launcher == "uvx" or (launcher == "uv" and tokens[1:3] in (["tool", "uvx"], ["tool", "run"])):
+        # 配布名（pyfltr2）と実行ファイル名が異なり、`uvx pyfltr`では旧配布物を取得するため。 pyfltr: allow-comment
+        return ["uvx", "--from", "pyfltr2", "pyfltr"]
     return fallback
 
 

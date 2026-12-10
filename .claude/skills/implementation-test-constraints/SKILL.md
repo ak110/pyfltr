@@ -114,7 +114,7 @@ description: >
     代表検証し、他言語は`discover_subprojects`単体テストで検証する
 - pyfltrテストで`pyfltr.cli.main.run([subcmd, <target>])`のスモークテストを`--commands`未指定で書く場合、
   `<target>`と`--work-dir`にリポジトリルートを渡さず`tests/conftest.py`の`_isolated_target`フィクスチャの`tmp_path`を使う。
-  外側`uvx pyfltr ci`のdogfoodingと同一のリポジトリツリーへ実I/Oでアクセスする構造条件をテストが持たない形に保つため
+  外側`uvx --from pyfltr2 pyfltr ci`のdogfoodingと同一のリポジトリツリーへ実I/Oでアクセスする構造条件をテストが持たない形に保つため
 - pytest全体の`--timeout`（`pyproject.toml`の`addopts`で指定）より長い実行を要するテストは、
   `@pytest.mark.timeout`で個別に上限を指定する。
   外側のpytestタイムアウトはテスト内部の`subprocess.run(timeout=...)`より長く保つ。

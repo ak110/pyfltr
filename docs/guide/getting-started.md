@@ -6,18 +6,62 @@ pyfltrを設定して実行するまでの導入手順。
 
 ## インストール
 
-`uvx pyfltr`で実行する。
-事前インストールやdev依存への追加なしで最新バージョンを取得して実行する。
+`uvx --from pyfltr2 pyfltr`で実行する。
+事前インストールやdev依存への追加なしで実行できる。
 
 ```shell
-uvx pyfltr --help
+uvx --from pyfltr2 pyfltr --help
 ```
 
-`uv`でバージョン管理する場合は`uv add --dev pyfltr`または`uv add --dev "pyfltr[python]"`で追加し、
+`uv`でバージョン管理する場合は`uv add --dev pyfltr2`または`uv add --dev "pyfltr2[python]"`で追加し、
 `uv run pyfltr ...`で呼び出す。
-pip環境では`pip install pyfltr`を使う。
+pip環境では`pip install pyfltr2`を使う。
 
 呼び出し方の使い分けは[呼び出し方の使い分け](recommended.md#calling-style)を参照。
+
+### 旧配布名pyfltrからの切り替え {#migrate-from-pyfltr}
+
+PyPIの配布名は`pyfltr2`である。
+import名、コマンド名、`[tool.pyfltr]`の設定、コンテナイメージ名（`ghcr.io/ak110/pyfltr`）は従来どおり`pyfltr`を使う。
+旧配布名`pyfltr`と`pyfltr2`は同じimport名と実行ファイルを持つため、同じ環境へ併存させない。
+片方を削除すると、もう片方が使うファイルも消える。
+`pyfltr2`を取得できることを確かめてから切り替える。
+旧配布名で動いている環境は、確認が済むまでそのまま使い続ける。
+
+```shell
+uvx --from pyfltr2 pyfltr --version
+```
+
+上のコマンドが成功して`pyfltr2`を取得できることを確かめたら、旧配布名を削除してから`pyfltr2`を導入する。
+
+- `uvx`で実行している場合は、`uvx pyfltr ...`を`uvx --from pyfltr2 pyfltr ...`へ置き換える。
+  `uvx pyfltr`のままでは旧配布名を取得する。
+  pre-commitの`entry`、Makefile、CI設定、MCPクライアントの登録も同様に置き換える
+- dev依存の場合は`uv remove --dev pyfltr`の後に`uv add --dev "pyfltr2[python]"`を実行する
+- `uv tool install`で導入している場合は`uv tool uninstall pyfltr`の後に`uv tool install pyfltr2`を実行する
+- pip環境では`pip uninstall pyfltr`の後に`pip install pyfltr2`を実行する
+
+### PyPI配布物の来歴を検証する
+
+[GitHub Release](https://github.com/ak110/pyfltr/releases)にPyPI配布物の来歴証明の案内があるバージョンは、
+wheelとsdistを署名したワークフローと、証明に記録されたコミットを確認できる。
+`gh auth login`または`GH_TOKEN`でGitHub CLIを認証し、`X.Y.Z`を利用するバージョンに置き換えて実行する。
+証明に記録されたコミットは、バージョンタグの指すコミットと一致する。
+
+```shell
+version=X.Y.Z
+pip download --no-deps --only-binary=:all: --dest dist "pyfltr2==$version" &&
+source_sha="$(gh api "repos/ak110/pyfltr/commits/v$version" --jq .sha)" &&
+gh attestation verify "dist/pyfltr2-$version-py3-none-any.whl" \
+  --repo ak110/pyfltr \
+  --signer-workflow ak110/pyfltr/.github/workflows/release.yaml \
+  --source-digest "$source_sha"
+```
+
+sdist（PyPIの「Download files」から取得する`pyfltr2-X.Y.Z.tar.gz`）も同じオプションで検証できる。
+PyPIのファイル詳細には、同じワークフローによるPEP 740の証明も表示される。
+コミットの取得や検証に失敗した場合、来歴は確認できていない。
+証明の一覧は[来歴証明の一覧](https://github.com/ak110/pyfltr/attestations)で確認できる。
 
 ### コンテナイメージの来歴を検証する
 
@@ -86,20 +130,20 @@ javascript = true
 
 ```shell
 # ローカル開発用：自動修正あり、formatter差分は成功扱い
-uvx pyfltr run
+uvx --from pyfltr2 pyfltr run
 
 # CI・コミット前用：自動修正なし、formatter差分も失敗扱い
-uvx pyfltr ci
+uvx --from pyfltr2 pyfltr ci
 
 # pre-commitフック向け軽量チェック：重いツール（mypy / pylint / pytest等）を除外
-uvx pyfltr fast
+uvx --from pyfltr2 pyfltr fast
 ```
 
 特定ツールだけ実行したい場合は`--commands`で限定する。
 
 ```shell
-uvx pyfltr run --commands=ruff-check src/
-uvx pyfltr run --commands=mypy,pyright path/to/file.py
+uvx --from pyfltr2 pyfltr run --commands=ruff-check src/
+uvx --from pyfltr2 pyfltr run --commands=mypy,pyright path/to/file.py
 ```
 
 サブコマンドの違いと全オプションは[CLIコマンド](usage.md)を参照。
@@ -116,7 +160,7 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
 呼び出し元はシェル実行のタイムアウトとstdout・stderrからの出力取得を扱う必要がある。
 
 ```shell
-uvx pyfltr run
+uvx --from pyfltr2 pyfltr run
 ```
 
 ### MCP経由（推奨）
@@ -125,7 +169,7 @@ uvx pyfltr run
 
 ```shell
 # Claude Codeへの登録例
-claude mcp add pyfltr -- uvx pyfltr mcp
+claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp
 ```
 
 提供するMCPツールと応答の読み方は[CLIコマンドのMCP参照](usage.md#mcp)、

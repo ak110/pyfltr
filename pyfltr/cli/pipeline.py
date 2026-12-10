@@ -383,7 +383,7 @@ def _initialize_output(
 
 def _log_runtime(start_cwd_path: pathlib.Path, run_id: str | None, launcher_prefix: list[str]) -> None:
     text_logger.info(f"{'-' * 10} pyfltr {'-' * (72 - 10 - 8)}")
-    text_logger.info(f"version:        {importlib.metadata.version('pyfltr')}")
+    text_logger.info(f"version:        {importlib.metadata.version('pyfltr2')}")
     text_logger.info(f"sys.executable: {sys.executable}")
     text_logger.info(f"sys.version:    {sys.version}")
     text_logger.info(f"cwd:            {start_cwd_path}")
@@ -739,7 +739,7 @@ def run_impl(
         parser.error("--ui と --no-ui は同時に指定できません。どちらか一方を指定してください。")
 
     if args.version:
-        print(f"pyfltr {importlib.metadata.version('pyfltr')}")
+        print(f"pyfltr {importlib.metadata.version('pyfltr2')}")
         return 0
 
     subcommand = getattr(args, "subcommand", None)

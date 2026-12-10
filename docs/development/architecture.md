@@ -119,7 +119,7 @@ MCPツール本体は`cli/mcp_run_tools.py`・`cli/mcp_runs_tools.py`・`cli/mcp
 プリセットは各時点の推奨ツール構成を示すスナップショットで言語別ツールも含むが、
 カテゴリキーが`false`のままだとプリセット由来の該当ツール`true`は`false`に上書きされる。
 個別`{command} = true`は言語カテゴリ設定に関わらず最優先される。
-Python系ツール一式は本体依存に同梱されており、`uvx pyfltr`単発で利用できる。
+Python系ツール一式は本体依存に同梱されており、`uvx --from pyfltr2 pyfltr`単発で利用できる。
 JavaScript / Rust / .NET系は各言語のツールチェイン（Node.js・cargo・dotnet CLI）が前提のため、
 pyfltr本体はこれらの依存を抱えない。
 
@@ -339,7 +339,7 @@ commandレコードの`effective_runner` / `runner_source` / `runner_fallback`�
 通常の解決では省略してLLM入力のトークン消費を抑え、通常時の解決状況の確認は
 `pyfltr command-info`の責務とする。
 利用者プロジェクトに対象のツールが未登録の状態で`uv run --frozen`が失敗した場合は、
-`uv add --dev "pyfltr[python]"`を案内する警告を発行する。
+`uv add --dev "pyfltr2[python]"`を案内する警告を発行する。
 
 ### uvx既定のPython製ツール
 
@@ -614,7 +614,8 @@ CLI JSONLはシェルしか使えない消費側向けの代替手段として�
 対象のツール1件を再実行するshellコマンド文字列で、`command`レコードに埋め込む。
 構成要素は次の3点。
 
-- 起動プレフィックス: 親プロセスから`uv run pyfltr`/`uvx pyfltr`/`pyfltr`を判定する。
+- 起動プレフィックス: 親プロセスから`uv run pyfltr`/`uvx`経由/`pyfltr`を判定する。
+  `uvx`経由の場合は、配布名が実行ファイル名と異なるため`uvx --from pyfltr2 pyfltr`を返す。
   Linuxでは`/proc/self/status`経由、macOS/Windowsではargv basenameへフォールバックする
 - ベーステンプレート: 起動時のargvをコピーし、`--commands`値を対象のツールへ差し替え、位置引数を除去する
 - ターゲット: 対象のツールで失敗したファイルを絶対パス化して末尾に追加する。

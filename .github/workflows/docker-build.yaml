@@ -54,10 +54,10 @@ jobs:
           set -euo pipefail
           input_version="${INPUT_VERSION}"
           if [ -z "${input_version}" ]; then
-            echo "Input version is empty; fetching latest pyfltr version from PyPI"
-            input_version="$(curl -fsSL "https://pypi.org/pypi/pyfltr/json" | jq -r '.info.version')"
+            echo "Input version is empty; fetching latest pyfltr2 version from PyPI"
+            input_version="$(curl -fsSL "https://pypi.org/pypi/pyfltr2/json" | jq -r '.info.version')"
             if [ -z "${input_version}" ] || [ "${input_version}" = "null" ]; then
-              echo "PyPIから最新のpyfltrの版を取得できませんでした。ActionsのRun workflowでversion入力を明示して再実行してください。" >&2
+              echo "PyPIから最新のpyfltr2の版を取得できませんでした。ActionsのRun workflowでversion入力を明示して再実行してください。" >&2
               exit 1
             fi
           fi
@@ -81,11 +81,11 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # `uv publish --check-url` 直後でも PyPI 配信エッジ (Fastly) のキャッシュ反映には
-      # ラグがあり、Docker build 内の `uv tool install pyfltr==X.Y.Z` が
+      # ラグがあり、Docker build 内の `uv tool install pyfltr2==X.Y.Z` が
       # 「No solution found」で失敗する事象が継続発生したため、Docker build 直前に
       # 同等条件 (clean cache) で解決可能になるまで polling する。
       # extras (`[python]`) 込みで解決確認することで、Docker build と同じ要求形を検証する。
-      # 利用者向けコマンド `uv run --with="pyfltr[python]" pyfltr` の解決可能性も間接的に確認できる。
+      # 利用者向けコマンド `uv run --with="pyfltr2[python]" pyfltr` の解決可能性も間接的に確認できる。
       # さらに ``required_consecutive`` 回連続成功するまで待つことで、
       # 単発でエッジを掴んだ瞬間だけ通る揺らぎを排除する。
       - name: Wait for PyPI propagation
@@ -97,25 +97,25 @@ jobs:
           required_consecutive=3
           success_count=0
           for i in $(seq 1 60); do
-            if uv tool install --reinstall --no-cache "pyfltr[python]==${version}" >/dev/null 2>&1; then
+            if uv tool install --reinstall --no-cache "pyfltr2[python]==${version}" >/dev/null 2>&1; then
               success_count=$((success_count + 1))
-              echo "Attempt ${i}/60: pyfltr[python]==${version} resolvable (${success_count}/${required_consecutive})"
-              uv tool uninstall pyfltr >/dev/null 2>&1 || true
+              echo "Attempt ${i}/60: pyfltr2[python]==${version} resolvable (${success_count}/${required_consecutive})"
+              uv tool uninstall pyfltr2 >/dev/null 2>&1 || true
               if [ "${success_count}" -ge "${required_consecutive}" ]; then
-                echo "pyfltr[python]==${version} is stably installable from PyPI"
+                echo "pyfltr2[python]==${version} is stably installable from PyPI"
                 exit 0
               fi
             else
               if [ "${success_count}" -gt 0 ]; then
                 echo "Attempt ${i}/60: resolution flapped, resetting consecutive counter"
               else
-                echo "Attempt ${i}/60: pyfltr[python]==${version} not yet resolvable"
+                echo "Attempt ${i}/60: pyfltr2[python]==${version} not yet resolvable"
               fi
               success_count=0
             fi
             sleep 10
           done
-          echo "PyPIでのpyfltr[python]==${version}の公開反映を待つ時間が上限に達しました。時間をおいてActionsのRe-run jobsで再実行してください。" >&2
+          echo "PyPIでのpyfltr2[python]==${version}の公開反映を待つ時間が上限に達しました。時間をおいてActionsのRe-run jobsで再実行してください。" >&2
           exit 1
 
       - name: Select image tags

@@ -88,7 +88,8 @@ PYTHON_COMMANDS = tuple(command for command, info in BUILTIN_COMMANDS.items() if
 """python 設定に紐づく Python 系コマンドの一覧。
 
 Python 系ツール一式は本体依存（`dependencies`）に同梱済みで、
-`uvx pyfltr` 単発で揃う。`{command}-runner = "python-runner"` 既定（グローバル `python-runner = "uv"` 既定経由）により、
+`uvx --from pyfltr2 pyfltr` 単発で揃う。
+`{command}-runner = "python-runner"` 既定（グローバル `python-runner = "uv"` 既定経由）により、
 cwdに`uv.lock`がある場合は利用者プロジェクトのuv環境のツールのバージョンが優先される。
 
 言語カテゴリキー`python`のgate対象で、preset内でTrueとなっているツールを

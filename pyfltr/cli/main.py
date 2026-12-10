@@ -53,7 +53,7 @@ def run(sys_args: typing.Sequence[str] | None = None) -> int:
         sys_args = sys.argv[1:]
 
     if len(sys_args) == 1 and sys_args[0] in ("-V", "--version"):
-        print(f"pyfltr {importlib.metadata.version('pyfltr')}")
+        print(f"pyfltr {importlib.metadata.version('pyfltr2')}")
         return 0
 
     pyfltr.cli.parser.preflight_tool_name_as_subcommand(sys_args)

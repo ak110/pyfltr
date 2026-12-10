@@ -56,7 +56,7 @@ async def _mcp() -> None:
 def main() -> int:
     assert pyfltr.__file__ is not None
     assert pathlib.Path(pyfltr.__file__).resolve().is_relative_to(pathlib.Path(sys.prefix).resolve())
-    assert importlib.metadata.version("pyfltr") == sys.argv[1]
+    assert importlib.metadata.version("pyfltr2") == sys.argv[1]
     help_result = _cli(["--help"])
     assert help_result.returncode == 0, help_result.stderr
     version_result = _cli(["--version"])

@@ -22,9 +22,9 @@ pyfltrが対応するformatter/linter/testerの依存指定および実行時の
 - 本体依存（`dependencies`）: 本家公式かつ自己完結なPyPIパッケージ
   - 汎用的に有用なもの（例: `typos`、`pre-commit`）
   - Python系ツール一式（例: `ruff`、`mypy`、`pylint`、`pyright`、`ty`、`pytest`、`uv-sort`）。
-    `uvx pyfltr`単発で揃うようにし、`{command}-runner = "python-runner"`の既定値によりグローバル
+    `uvx --from pyfltr2 pyfltr`単発で揃うようにし、`{command}-runner = "python-runner"`の既定値によりグローバル
     `python-runner = "uv"`へ委譲し、cwdの`uv.lock`検出時は利用者プロジェクトの登録済みバージョンへ切り替える。
-    `pyright[nodejs]` extrasはNode.jsランタイム取得を伴うが、Python系ツール一式を`uvx pyfltr`単発で
+    `pyright[nodejs]` extrasはNode.jsランタイム取得を伴うが、Python系ツール一式を`uvx --from pyfltr2 pyfltr`単発で
     揃える利便性を優先して同梱する
 - uvx分離: 他の依存へ厳密ピンまたは上限制約を課し、pyfltr本体や他ツールの更新を妨げるもの
   - `{command}-runner`既定値を`"uvx"`とし、実行時に別環境で解決してpyfltrの依存グラフから切り離す
@@ -46,11 +46,14 @@ mise backend付きの`runner`を登録する。
 利用者は`{command}-runner = "direct"`または`{command}-path`の明示で個別に上書きできる。
 
 `[python]` extrasは空配列エイリアスとして残す。
-本体依存にPython系ツール一式が同梱されているため、`uv add --dev "pyfltr[python]"`でも
-`uv add --dev pyfltr`でも利用者プロジェクトのvenvに同じものが入る。
-extrasの空エイリアスは過去のリリースからの利用者環境の`pyfltr[python]`指定をエラー化させない互換維持と、
-将来Python系ツールの依存配置を見直す際の表記予約のために維持する。
-推奨表記はドキュメント側で`uv add --dev "pyfltr[python]"`を採用し、
+本体依存にPython系ツール一式が同梱されているため、`uv add --dev "pyfltr2[python]"`でも
+`uv add --dev pyfltr2`でも利用者プロジェクトのvenvに同じものが入る。
+extrasの空エイリアスは2つの目的で維持する。
+1つは過去のリリースからの利用者環境の`[python]`指定をエラー化させず、
+旧配布名からの切り替え（`pyfltr[python]`から`pyfltr2[python]`）でextrasの指定の形を変えずに済ませる互換維持である。
+切り替えの手順（旧配布名を外してから導入し、併存させない）は`docs/guide/getting-started.md`の切り替え節が扱う。
+もう1つは将来Python系ツールの依存配置を見直す際の表記予約である。
+推奨表記はドキュメント側で`uv add --dev "pyfltr2[python]"`を採用し、
 利用者に提示する表記を将来の方針変更に対しても安定させる。
 
 ## 呼び出し方の推奨

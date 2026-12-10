@@ -12,7 +12,7 @@ TypeScript/JS・Rust・.NETプロジェクト向けの推奨構成例。
   `preset = "20260413"`を指定し続ける場合は、追加設定なしでpre-commitを利用できる。
   `preset = "latest"`のままpre-commitを使う場合は、`prek = false`と`pre-commit = true`を指定する
 - 言語カテゴリによる限定の詳細は[設定項目](configuration.md)を参照
-- `uvx pyfltr`: pyfltrをdev依存に含めないため、`uvx`で都度取得して実行する
+- `uvx --from pyfltr2 pyfltr`: pyfltrをdev依存に含めず、`uvx`で取得して実行する
 - 言語固有のツール + ドキュメント系lint（textlint / markdownlint / prettier）を組み合わせる
     - textlint / markdownlintの設定例（`.textlintrc.yaml`・`.markdownlint-cli2.yaml`）は
       [推奨設定例](recommended.md)を参照
@@ -134,7 +134,7 @@ TypeScript/JS用の`.pre-commit-config.yaml`の例を以下に示す。
     hooks:
       - id: pyfltr
         name: pyfltr
-        entry: uvx pyfltr fast
+        entry: uvx --from pyfltr2 pyfltr fast
         types_or: [javascript, jsx, ts, tsx, json, css, yaml, markdown]
         require_serial: true
         language: system
@@ -235,7 +235,7 @@ Rust用の`.pre-commit-config.yaml`の例を以下に示す。
     hooks:
       - id: pyfltr
         name: pyfltr
-        entry: uvx pyfltr fast
+        entry: uvx --from pyfltr2 pyfltr fast
         types_or: [rust, markdown, toml, yaml, javascript, ts]
         require_serial: true
         language: system
@@ -281,7 +281,7 @@ PythonとRustの両方を対象にする`.pre-commit-config.yaml`の例を以下
     hooks:
       - id: pyfltr
         name: pyfltr
-        entry: uvx pyfltr fast
+        entry: uvx --from pyfltr2 pyfltr fast
         types_or: [rust, python, markdown, toml, yaml]
         require_serial: true
         language: system
@@ -339,7 +339,7 @@ extend-exclude = [
     hooks:
       - id: pyfltr
         name: pyfltr
-        entry: uvx pyfltr fast
+        entry: uvx --from pyfltr2 pyfltr fast
         types_or: [c#, csproj, sln, msbuild, editorconfig, markdown, toml, yaml]
         require_serial: true
         language: system

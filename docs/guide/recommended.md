@@ -19,8 +19,8 @@ pyfltr本体の設定（`[tool.pyfltr]`）と、呼び出される各ツール�
   詳細は[プリセット設定](configuration.md#preset)を参照
 - `python = true`: 言語カテゴリ`python`に属する推奨ツール（ruff-format / ruff-check / mypy /
   pylint / pyright / pytest / uv-sort / arid）を一式有効化する
-    - Python系ツール一式は本体依存に同梱されているため、`uvx pyfltr`単発で利用できる
-    - dev依存に固定する場合は`uv add --dev "pyfltr[python]"`（pip環境では`pip install pyfltr`）を使う
+    - Python系ツール一式は本体依存に同梱されているため、`uvx --from pyfltr2 pyfltr`単発で利用できる
+    - dev依存に固定する場合は`uv add --dev "pyfltr2[python]"`（pip環境では`pip install pyfltr2`）を使う
 - `pylint-args`: pylintに追加で渡す引数。
   `--load-plugins=pylint_pydantic`はpyfltrが自動で追加するため個別指定不要
     - mypyの`--enable-error-code=unused-awaitable`もpyfltrが自動で追加するため、`mypy-args`への個別指定は不要
@@ -63,8 +63,8 @@ pyfltr本体の設定（`[tool.pyfltr]`）と、呼び出される各ツール�
 - ruffの `per-file-ignores`: テストコード（`**_test.py`）を対象にした除外
     - テストコードには試験用の入力として`exec`や`shell=True`を意図して使う箇所があるため、前述のS系8規則を除外する
 
-`uvx pyfltr`での実行では`pyproject.toml`にpyfltrを記述する必要はなく、`[tool.pyfltr]`セクションのみで完結する。
-dev依存に固定する場合のみ`[dependency-groups] dev`に`"pyfltr[python]"`を追加する（後置の併記例）。
+`uvx --from pyfltr2 pyfltr`での実行では`pyproject.toml`にpyfltrを記述する必要はなく、`[tool.pyfltr]`セクションのみで完結する。
+dev依存に固定する場合のみ`[dependency-groups] dev`に`"pyfltr2[python]"`を追加する（後置の併記例）。
 
 ```toml
 [tool.uv]
@@ -248,7 +248,7 @@ pytestは`filterwarnings`を後勝ちで適用するため、`ignore`エント�
 
 - `python-runner = "direct"`の指定ではpyfltrのvenv配下のpytestを直接起動するため
   本体依存の`pytest-timeout`・`pytest-xdist`がそのまま利用できる
-- `uvx pyfltr`を`uv.lock`不在のディレクトリで実行する標準シナリオでは、`uv`指定の前提が満たされず
+- `uvx --from pyfltr2 pyfltr`を`uv.lock`不在のディレクトリで実行する標準シナリオでは、`uv`指定の前提が満たされず
   `shutil.which`によるdirectフォールバックが発生する
     - この場合もpyfltrの本体venv同梱のpytestが採用されるため本体依存のプラグインが有効
 - `uv`指定（既定）でcwdの`uv.lock`にpytestが登録されている場合は、
@@ -303,8 +303,8 @@ min-lines = 10
 前提条件と制約は次の通り。
 
 - カスタムコマンドは`uv run --frozen arid`でaridを起動するため、
-  プロジェクトのuv環境へpyfltrをdev依存として導入しておく（`uv add --dev pyfltr`）。
-  `uvx pyfltr`単発で実行する構成では、その環境にaridが無く、カスタムコマンドの起動が失敗する
+  プロジェクトのuv環境へpyfltrをdev依存として導入しておく（`uv add --dev pyfltr2`）。
+  `uvx --from pyfltr2 pyfltr`単発で実行する構成では、その環境にaridが無く、カスタムコマンドの起動が失敗する
 - `arid-exclude`とカスタムコマンドの`targets`はテストコードを`tests`直下へ置く構成を前提とする。
   別のディレクトリ構成では両方の値を合わせて変更する
 - 実行を2回へ分けるため、実装コードとテストコードにまたがる重複は検出されなくなる
@@ -450,10 +450,10 @@ ruffでは`[tool.ruff.lint]`の`select`から`"D"`を外し、`[tool.ruff.lint.p
 
 有効化した直後に、既存のコメントをリポジトリのルートで次のコマンドにより一度だけベースラインへ登録し、
 作成された`.pyfltr-comment-baseline.json`をcommitする。
-pyfltrをdev依存へ追加している場合は、`uvx pyfltr`を`uv run pyfltr`に読み替える。
+pyfltrをdev依存へ追加している場合は、`uvx --from pyfltr2 pyfltr`を`uv run pyfltr`に読み替える。
 
 ```shell
-uvx pyfltr run --commands=comment-check --comment-check-args=--init-baseline
+uvx --from pyfltr2 pyfltr run --commands=comment-check --comment-check-args=--init-baseline
 ```
 
 登録した後は、新しく加えたコメントと、登録済みのコメントを書き換えたものが不合格になる。
@@ -476,7 +476,7 @@ repos:
     hooks:
       - id: pyfltr
         name: pyfltr
-        entry: uvx pyfltr fast
+        entry: uvx --from pyfltr2 pyfltr fast
         types_or: [python, markdown, toml, yaml]
         require_serial: true
         language: system
@@ -497,10 +497,10 @@ prekは指定したバージョンを自動取得するため、この形にな�
 
 ポイント。
 
-- `uvx pyfltr fast`: uvがキャッシュするため2回目以降は実用速度で動作する
+- `uvx --from pyfltr2 pyfltr fast`: uvがキャッシュするため2回目以降は実用速度で動作する
     - dev依存にpyfltrを加えている場合は`entry: uv run --frozen pyfltr fast`に置き換えてもよい
     - `uvx`が最新バージョンを解決するのは初回だけで、以降はキャッシュ済みのバージョンを再利用する。
-      常に最新バージョンを使う場合は`entry: uvx pyfltr@latest fast`と指定する
+      常に最新バージョンを使う場合は`entry: uvx --from pyfltr2@latest pyfltr fast`と指定する
     - キャッシュが更新されてバージョンが上がると、コードを変更していなくても追加されたルールによりコミットが失敗しうる。
       バージョンの変化に伴う失敗を避ける場合はdev依存へ固定し、上記の置き換えを採用する
     - `uvx`は`pyproject.toml`の`[tool.uv]`を読まないため、`exclude-newer`による公開直後のバージョンの回避はこの起動方法へ適用されない
@@ -552,7 +552,7 @@ pre-commit・prek統合の自動スキップなど双方向の挙動は[トラ�
 ## タスクランナー
 
 pyfltrを呼び出すタスクランナーの設定例。
-言語を問わず`uvx pyfltr`を利用できる。
+言語を問わず`uvx --from pyfltr2 pyfltr`を利用できる。
 pre-commit・prekはいずれもpyfltrの依存に含まれる。
 `uvx pre-commit`・`uvx prek`で利用可能になる。
 以降の例はprekを既定として示すが、`prek`関連コマンドを`pre-commit`へ置き換えても同様に動作する。
@@ -564,7 +564,7 @@ pre-commitへ置き換える場合は、この指定を削除する。
 
 `uvx`方式ではuvがキャッシュするため2回目以降は実用速度で動作する。
 最新バージョンを解決するのは初回だけで、以降はキャッシュ済みのバージョンを再利用する。
-常に最新バージョンを使う場合は`uvx pyfltr@latest ...`と指定する。
+常に最新バージョンを使う場合は`uvx --from pyfltr2@latest pyfltr ...`と指定する。
 
 ```makefile
 .PHONY: setup format test
@@ -575,24 +575,24 @@ setup:
 
 # フォーマット + 軽量lint（開発時の手動実行用。自動修正あり）
 format:
-	uvx pyfltr fast
+	uvx --from pyfltr2 pyfltr fast
 
 # 全チェック実行（これを通過すればコミット可能）
 test:
-	uvx pyfltr run
+	uvx --from pyfltr2 pyfltr run
 ```
 
 この例は`uv.lock`を持たず、pyfltr本体が同梱するPython系ツールを使う構成を想定する。
 プロジェクトの仮想環境を使わないため、検証前の同期は要らない。
 
-`uv.lock`を持ち、Python系ツールをdev依存で導入するプロジェクトでは、`uvx pyfltr`で本体を呼んでも、
+`uv.lock`を持ち、Python系ツールをdev依存で導入するプロジェクトでは、`uvx --from pyfltr2 pyfltr`で本体を呼んでも、
 Python系ツールは`python-runner`の既定値`uv`により`uv run`経由でそのプロジェクトの仮想環境から起動する。
 `uv run`の自動同期は、ロックファイルが選ばなくなったパッケージを仮想環境から除かない（uv 0.13.1で確認）。
 このため検証の前に`uv sync`で仮想環境をロックファイルへ厳密に同期する。
 `.python-version`で基準のPythonバージョンを指定するプロジェクトでは、その値を`--python`へ渡す。
 環境変数`UV_PYTHON`などで別のバージョンが指定された環境でも、同期は基準のバージョンで仮想環境を再作成する。
 
-`--python`の指定は同期だけに作用し、後続の`uvx pyfltr`と、pyfltrがPython系ツールを起動する`uv run`へは引き継がれない。
+`--python`の指定は同期だけに作用し、後続の`uvx --from pyfltr2 pyfltr`と、pyfltrがPython系ツールを起動する`uv run`へは引き継がれない。
 これらは`UV_PYTHON`を読んでバージョンを選び直すため、別のバージョンを継承したまま起動すると、同期済みの仮想環境をそのバージョンで再作成する。
 そのため`format`と`test`は`env --unset=UV_PYTHON`でバージョンの指定を外してpyfltrを起動する。
 外すと後続の`uv run`は`.python-version`の基準のバージョンを選び、同期済みの仮想環境をそのまま使う（uv 0.13.1で確認）。
@@ -610,11 +610,11 @@ setup: sync
 
 # フォーマット + 軽量lint（開発時の手動実行用。自動修正あり）
 format: sync
-	env --unset=UV_PYTHON uvx pyfltr fast
+	env --unset=UV_PYTHON uvx --from pyfltr2 pyfltr fast
 
 # 全チェック実行（これを通過すればコミット可能）
 test: sync
-	env --unset=UV_PYTHON uvx pyfltr run
+	env --unset=UV_PYTHON uvx --from pyfltr2 pyfltr run
 
 .PHONY: sync setup format test
 ```
@@ -705,19 +705,19 @@ run = [
 [tasks.format]
 description = "フォーマット + 軽量lint（開発時の手動実行用。自動修正あり）"
 run = [
-  "uvx pyfltr fast",
+  "uvx --from pyfltr2 pyfltr fast",
 ]
 
 [tasks.test]
 description = "全チェック（pyfltr runがprekまたはpre-commitを内部で呼び出す）"
 run = [
-  "uvx pyfltr run",
+  "uvx --from pyfltr2 pyfltr run",
 ]
 
 [tasks.ci]
 description = "CI向け全チェック (差分検知で失敗)"
 run = [
-  "uvx pyfltr ci",
+  "uvx --from pyfltr2 pyfltr ci",
 ]
 ```
 
@@ -872,15 +872,16 @@ pyfltrはfix段の起動コマンドへ`--no-cache`を加えるため、自動�
 ## 呼び出し方の使い分け {#calling-style}
 
 状況に応じて`pyfltr`の呼び出し方を以下のいずれかから選ぶ。
-コンテナ外では「キャッシュ済みのバージョンを使う」（`uvx pyfltr ...`）、「常に最新バージョンを使う」（`uvx pyfltr@latest ...`）、
-「dev依存にバージョンを固定する」（`uv run pyfltr ...`）のいずれかをプロジェクト判断で選択する。
+コンテナ外では次のいずれかをプロジェクト判断で選択する。
+「キャッシュ済みのバージョンを使う」（`uvx --from pyfltr2 pyfltr ...`）、「常に最新バージョンを使う」（`uvx --from pyfltr2@latest pyfltr ...`）、
+「dev依存にバージョンを固定する」（`uv run pyfltr ...`）の3つである。
 
 | 状況 | 呼び出し方 | 補足 |
 | --- | --- | --- |
 | 公式Dockerイメージ内（CI推奨構成） | `pyfltr ...` | イメージ同梱の本体を直接呼ぶ。uvキャッシュ経由の解決を経由しない |
-| コンテナ外・キャッシュ済みのバージョンを使う | `uvx pyfltr ...` | 初回のみ最新を解決し、以降はキャッシュを再利用する。ローカル開発で使用 |
-| コンテナ外・常に最新バージョンを使う | `uvx pyfltr@latest ...` | 毎回キャッシュをリフレッシュして最新を解決する。軽量CIで使用 |
-| コンテナ外・dev依存に固定する | `uv run pyfltr ...` | `uv add --dev "pyfltr[python]"`済みのプロジェクトで使う。`UV_FROZEN`との併用が有効 |
+| コンテナ外・キャッシュ済みのバージョンを使う | `uvx --from pyfltr2 pyfltr ...` | `uv tool install`で導入済みの版があればそれを使い、無ければ初回に解決した版のキャッシュを再利用する。ローカル開発で使用 |
+| コンテナ外・常に最新バージョンを使う | `uvx --from pyfltr2@latest pyfltr ...` | 毎回キャッシュをリフレッシュして最新を解決する。軽量CIで使用 |
+| コンテナ外・dev依存に固定する | `uv run pyfltr ...` | `uv add --dev "pyfltr2[python]"`済みのプロジェクトで使う。`UV_FROZEN`との併用が有効 |
 
 ## CI
 
@@ -961,7 +962,7 @@ GitHub Actionsでpyfltrを実行する構成の例。
 キャッシュディレクトリは`/cache`配下にまとめて配置済み（`uv`は`/cache/uv`、`pnpm`は`/cache/pnpm`、`mise`は`/cache/mise`）。
 
 Dockerイメージにpyfltr本体を同梱しているため、CI内では`pyfltr`を直接呼び出す。
-`uvx pyfltr`を使うとコンテナ起動ごとにuvキャッシュ経由のツール解決が実行され、コンテナ同梱のバージョンを使う利点が薄れるため。
+`uvx --from pyfltr2 pyfltr`を使うとコンテナ起動ごとにuvキャッシュ経由のツール解決が実行され、コンテナ同梱のバージョンを使う利点が薄れるため。
 
 ```yaml
 jobs:
@@ -1167,9 +1168,9 @@ jobs:
       # bin-runnerの既定（mise）で起動するツールを導入する
       - uses: jdx/mise-action@v5
       - if: ${{ matrix.python-version == '3.15' }}
-        run: uvx pyfltr ci --output-format=github-annotations
+        run: uvx --from pyfltr2 pyfltr ci --output-format=github-annotations
       - if: ${{ matrix.python-version != '3.15' }}
-        run: uvx pyfltr ci --commands=pytest --output-format=github-annotations
+        run: uvx --from pyfltr2 pyfltr ci --commands=pytest --output-format=github-annotations
       - run: uv cache prune --ci
 ```
 
@@ -1206,7 +1207,7 @@ PR（プルリクエスト）で変更したファイルだけを対象に実行
           fetch-depth: 0
 
       - name: Test with pyfltr (changed files only)
-        run: uvx pyfltr ci --changed-since=origin/main --output-format=github-annotations
+        run: uvx --from pyfltr2 pyfltr ci --changed-since=origin/main --output-format=github-annotations
 ```
 
 `--changed-since=origin/main`は`origin/main`からの差分ファイルに限定して実行する。
@@ -1236,7 +1237,7 @@ pyfltr:
     PYTHONDEVMODE: "1"
     UV_FROZEN: "1"
   script:
-    - uvx pyfltr ci --output-format=code-quality --output-file=code-quality-report.json --pytest-args=--junitxml=$CI_PROJECT_DIR/pytest-report.xml
+    - uvx --from pyfltr2 pyfltr ci --output-format=code-quality --output-file=code-quality-report.json --pytest-args=--junitxml=$CI_PROJECT_DIR/pytest-report.xml
   artifacts:
     when: always
     reports:

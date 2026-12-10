@@ -17,17 +17,22 @@ on:
         required: true
         type: string
 
+permissions: {}
+
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  # 検収済みのコミットにタグを付け、検査した配布物をartifactとして公開ジョブへ渡す。
+  # PyPIの公開に使うOIDCトークンの権限は持たせない。
+  build:
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: write
     outputs:
+      tag: ${{ steps.next.outputs.next }}
       version: ${{ steps.next.outputs.version }}
     steps:
       - name: Verify release dispatch
@@ -145,24 +150,6 @@ jobs:
           echo "next=v${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
           echo "version=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
 
-      # PyPI publish ・ タグ作成前に Dockerfile が構造的に build できることを検証する。
-      # PYFLTR_VERSION 未指定で実行するため PyPI 上の最新公開版 (= 今回リリース対象の
-      # 1 つ前のバージョン) で build を試行する。新リリース版固有の問題は検出できないが、
-      # ベースイメージ消失・APT パッケージ削除・Dockerfile 構文エラー等の構造起因事故を
-      # PyPI publish 前に止められる (publish 後の失敗は手動リカバリーが必要なため)。
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Pre-flight Docker build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: docker
-          file: docker/Dockerfile
-          platforms: linux/amd64
-          push: false
-          secrets: |
-            GITHUB_TOKEN=${{ github.token }}
-
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -192,6 +179,57 @@ jobs:
           PYFLTR_DISTRIBUTION_DIR: ${{ github.workspace }}/dist
         run: uv run --frozen pyfltr ci --commands=distribution-check --enable=distribution-check --no-cache --output-format=github-annotations
 
+      # PyPI公開・タグ作成の前に、検査した候補wheelでDockerイメージをビルドして起動を確かめる。
+      # PyPIへ未公開の版でも成立し、ベースイメージ消失・APTパッケージ削除・Dockerfile構文エラー等の
+      # 構造起因の事故と候補版固有の導入失敗を公開前に止める（公開後の失敗は手動の復旧が必要なため）。
+      - name: Stage candidate wheel for Docker pre-flight
+        id: candidate
+        run: |
+          set -euo pipefail
+          wheels=(dist/pyfltr2-*.whl)
+          if [ "${#wheels[@]}" -ne 1 ] || [ ! -f "${wheels[0]}" ]; then
+            echo "候補wheelを1件に特定できません。distの内容を確認してください。" >&2
+            exit 1
+          fi
+          mkdir -p docker/candidate
+          cp "${wheels[0]}" docker/candidate/
+          echo "wheel=candidate/$(basename "${wheels[0]}")" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Pre-flight Docker build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker
+          file: docker/Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: pyfltr-preflight:candidate
+          build-args: |
+            PYFLTR_WHEEL=${{ steps.candidate.outputs.wheel }}
+          secrets: |
+            GITHUB_TOKEN=${{ github.token }}
+
+      - name: Verify pre-flight Docker image
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          set -euo pipefail
+          actual="$(docker run --rm pyfltr-preflight:candidate --version)"
+          if [ "$actual" != "pyfltr ${VERSION}" ]; then
+            echo "事前検査イメージのpyfltrの版が候補と一致しません（実際: ${actual}、期待: pyfltr ${VERSION}）。" >&2
+            exit 1
+          fi
+          # uvツール環境（PATHに載せた配布名のディレクトリ）のPythonで、CLI・MCP・linterの公開入口を確かめる。
+          docker run --rm --env VERSION --volume "$PWD/scripts:/probe:ro" --entrypoint=bash pyfltr-preflight:candidate -c \
+            'set -euo pipefail
+            tool_bin=/home/pyfltr/.local/share/uv/tools/pyfltr2/bin
+            test "$(command -v pre-commit)" = "$tool_bin/pre-commit"
+            work="$(mktemp -d)" && cd "$work"
+            PYFLTR_CACHE_DIR="$work/cache" PYFLTR_GLOBAL_CONFIG="$work/global.toml" "$tool_bin/python" -I /probe/distribution_probe.py "$VERSION"'
+
       - name: Create tag and push
         env:
           TAG: ${{ steps.next.outputs.next }}
@@ -210,11 +248,71 @@ jobs:
             git push origin "refs/tags/$TAG"
           fi
 
+      - name: Upload verified distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: |
+            dist/pyfltr2-*.whl
+            dist/pyfltr2-*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Prune uv cache for CI
+        run: uv cache prune --ci
+
+  # 構築ジョブで検査した配布物に署名付き来歴証明とPEP 740証明を付けてから、Trusted PublishingでPyPIへ公開する。
+  # PyPIのTrusted Publisherには、このworkflow（release.yaml）とenvironment pypiを登録する。
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pyfltr2/
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download verified distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/pyfltr2-*.whl
+            dist/pyfltr2-*.tar.gz
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Generate PEP 740 attestations
+        uses: astral-sh/attest-action@39b6ce43875c196a579e31635b11aa2a2036384a # v0.0.7
+        with:
+          paths: dist/*
+
+      # 既にPyPIにある同一ファイルはアップロードを省略するため、失敗したジョブだけの再実行でも同じ配布物を公開できる。
       - name: Publish verified distributions to PyPI
-        env:
-          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
-        run: |
-          uv publish --check-url=https://pypi.org/simple/ dist/pyfltr-*.whl dist/pyfltr-*.tar.gz
+        run: uv publish --trusted-publishing=always --check-url=https://pypi.org/simple/
+
+  # PyPIへの公開後にGitHub Releaseを作成する。既存のReleaseに検証方法の案内が無ければ加える。
+  github-release:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
 
       - name: Generate release notes
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
@@ -225,7 +323,7 @@ jobs:
 
       - name: Append changelog link
         env:
-          TAG: ${{ steps.next.outputs.next }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
           prev_tag="$(git tag --merged "refs/tags/$TAG^" --sort=-version:refname |
@@ -236,10 +334,35 @@ jobs:
       - name: Publish GitHub Release with verification instructions
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.next.outputs.next }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          instructions="$(cat <<EOF
+          distribution_instructions="$(cat <<EOF
+          ## PyPI配布物の署名とソースコミットを検証する
+
+          PyPIの配布名は\`pyfltr2\`です（import名とコマンド名は\`pyfltr\`のままです）。
+          wheelとsdistには、GitHubの署名付き来歴証明が付いています。
+          \`gh auth login\`または\`GH_TOKEN\`でGitHub CLIを認証してから、
+          次のコマンドで署名したワークフローと公開タグのコミットを照合できます。
+
+          \`\`\`shell
+          pip download --no-deps --only-binary=:all: --dest dist "pyfltr2==$VERSION" &&
+          source_sha="\$(gh api repos/ak110/pyfltr/commits/$TAG --jq .sha)" &&
+          gh attestation verify dist/pyfltr2-$VERSION-py3-none-any.whl \\
+            --repo ak110/pyfltr \\
+            --signer-workflow ak110/pyfltr/.github/workflows/release.yaml \\
+            --source-digest "\$source_sha"
+          \`\`\`
+
+          sdist（PyPIの「Download files」から取得する\`pyfltr2-$VERSION.tar.gz\`）も同じオプションで検証できます。
+          証明が記録するソースコミットは、リリースタグが指すコミットと一致します。
+          コミットの取得や検証に失敗した場合、来歴は確認できていません。
+          PyPIのファイル詳細には、同じワークフローによるPEP 740の証明も表示されます。
+          [来歴証明の一覧](https://github.com/ak110/pyfltr/attestations)
+          EOF
+          )"
+          image_instructions="$(cat <<EOF
           ## コンテナイメージの署名とソースコミットを検証する
 
           GitHub Releaseの公開後にコンテナイメージを公開します。
@@ -263,26 +386,32 @@ jobs:
           EOF
           )"
 
+          # 案内は配布物ごとのブロックに分け、既存のReleaseには見出し行が無いブロックだけを加える。
+          # 見出し行で判定するため、既存の案内の説明文を人が編集していても二重に加えない。
           if body="$(gh release view "$TAG" --json body --jq .body)"; then
-            if [[ "$body" == *"$instructions"* ]]; then
+            updated_body="$body"
+            for instructions in "$distribution_instructions" "$image_instructions"; do
+              heading="$(head -n 1 <<< "$instructions")"
+              if ! grep -Fxq -- "$heading" <<< "${updated_body//$'\r'/}"; then
+                updated_body="$(printf '%s\n\n%s' "$updated_body" "$instructions")"
+              fi
+            done
+            if [[ "$updated_body" == "$body" ]]; then
               exit 0
             fi
-            printf '%s\n\n%s\n' "$body" "$instructions" > CHANGES.md
+            printf '%s\n' "$updated_body" > CHANGES.md
             gh release edit "$TAG" --notes-file=CHANGES.md
           else
-            printf '\n%s\n' "$instructions" >> CHANGES.md
+            printf '\n%s\n\n%s\n' "$distribution_instructions" "$image_instructions" >> CHANGES.md
             gh release create "$TAG" --title="$TAG" --verify-tag --notes-file=CHANGES.md
           fi
-
-      - name: Prune uv cache for CI
-        run: uv cache prune --ci
 
   # GitHub Container Registry へ pyfltr 同梱 Docker イメージを publish する。
   # 最新のリリースを公開する場合は版タグとlatestを更新し、旧版を補完する場合は版タグだけを更新する。
   # Docker build / push と PyPI 配信エッジ伝搬待ち・初回 build 失敗時の再試行ロジックは
   # ``docker-build.yaml`` 側に集約する。CI 修復用の単発再ビルドにも同 workflow を利用する。
   docker-publish:
-    needs: release
+    needs: [build, github-release]
     permissions:
       contents: read
       packages: write
@@ -290,4 +419,4 @@ jobs:
       attestations: write
     uses: ./.github/workflows/docker-build.yaml
     with:
-      version: ${{ needs.release.outputs.version }}
+      version: ${{ needs.build.outputs.version }}

@@ -39,7 +39,7 @@ def format_tool_resolution_failure(
             )
         return (
             f"ツールが見つかりません: Python系ツール `{raw_identifier}` が PATH 上にありません。"
-            f'`{command}-runner = "uv"`（cwdに uv.lock が必要、`uv add --dev "pyfltr[python]"` で依存追加）'
+            f'`{command}-runner = "uv"`（cwdに uv.lock が必要、`uv add --dev "pyfltr2[python]"` で依存追加）'
             f' または `{command}-runner = "uvx"` への切り替え、'
             f"もしくは `{command}-path` で実行ファイルを明示してください"
         )
@@ -116,7 +116,7 @@ def maybe_emit_uv_missing_tool_warning(result: CommandResult) -> None:
         hint = f'`uvx {result.command}`で直接実行するか、`{result.command}-runner = "direct"`へ切り替えてください。'
     else:
         hint = (
-            '`uv add --dev "pyfltr[python]"` でPython系ツール一式をdev依存に追加してください。'
+            '`uv add --dev "pyfltr2[python]"` でPython系ツール一式をdev依存に追加してください。'
             f" {result.command}を利用者プロジェクトで使わない場合は"
             f' `{result.command}-runner = "direct"` への切り替えで回避できます。'
         )

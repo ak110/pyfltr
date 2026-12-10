@@ -395,7 +395,7 @@ MCPクライアントがstdinを閉じた時点でサーバーが終了する。
   "mcpServers": {
     "pyfltr": {
       "command": "uvx",
-      "args": ["pyfltr", "mcp"]
+      "args": ["--from", "pyfltr2", "pyfltr", "mcp"]
     }
   }
 }
@@ -406,7 +406,7 @@ MCPクライアントがstdinを閉じた時点でサーバーが終了する。
 Claude Codeから登録する場合は`claude mcp add`コマンドを利用できる:
 
 ```shell
-claude mcp add pyfltr -- uvx pyfltr mcp
+claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp
 ```
 
 `pyfltr mcp`でMCPサーバーを起動すると、コーディングエージェントがCLIで可能な操作を
@@ -1050,7 +1050,7 @@ repos:
       - id: pyfltr-fast
         name: pyfltr fast
         language: system
-        entry: uvx pyfltr fast
+        entry: uvx --from pyfltr2 pyfltr fast
         require_serial: true
         types: [file]
 ```

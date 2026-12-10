@@ -1,5 +1,5 @@
 [project]
-name = "pyfltr"
+name = "pyfltr2"
 dynamic = ["version"]
 description = "多言語プロジェクトの品質チェックを一元管理し、コーディングエージェントから扱える形で提供する基盤。"
 authors = [{ name = "aki.", email = "aki@tqzh.tk" }]
@@ -67,7 +67,7 @@ Homepage = "https://github.com/ak110/pyfltr"
 
 [project.optional-dependencies]
 # pyfltr v3 系で Python 系ツールを extras としていた経緯から、
-# `pyfltr[python]` 指定が利用者環境に残っていてもエラーにならないよう
+# `[python]` 指定（旧配布名からの切り替え後の `pyfltr2[python]` を含む）が利用者環境に残っていてもエラーにならないよう
 # 空配列エイリアスとして保持する。本体依存に Python 系ツール一式は同梱済み。
 python = []
 
@@ -96,9 +96,13 @@ build-backend = "hatchling.build"
 [tool.hatch.version]
 source = "vcs"
 
+# 配布名（pyfltr2）とimport名（pyfltr）が異なるため、wheelへ収録するパッケージを明示する。
+[tool.hatch.build.targets.wheel]
+packages = ["pyfltr"]
+
 [tool.uv]
 exclude-newer = "1 day"
-exclude-newer-package = { pyfltr = false, pytilpack = false }
+exclude-newer-package = { pyfltr2 = false, pytilpack = false }
 
 [tool.bandit]
 # pyfltrは各種ツールを起動するCLI（subprocess経由のwrapper）であり、
@@ -114,7 +118,7 @@ exclude_dirs = ["tests"]
 
 [tool.pyfltr]
 preset = "latest"
-# preset = "latest" + Python 系本体依存により、`uvx pyfltr` 単発で
+# preset = "latest" + Python 系本体依存により、`uvx --from pyfltr2 pyfltr` 単発で
 # Python 系推奨構成 (ruff-format / ruff-check / mypy / pylint / pyright / arid / pytest / uv-sort)
 # が gate 通過で有効化される。`ty` のみ preset 非収録のため個別 true で追加する。
 python = true

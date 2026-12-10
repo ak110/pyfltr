@@ -7,7 +7,7 @@
 # uv 側は ``$XDG_CONFIG_HOME/uv/uv.toml`` の ``exclude-newer = "1 day"``、
 # pnpm 側は ``minimum-release-age=1440`` 分で公開直後の新バージョン導入を抑止する。
 # pyfltr 自身はリリース直後に本イメージをビルドするため、
-# ``exclude-newer-package = { pyfltr = false }`` で除外対象から外す。
+# ``exclude-newer-package = { pyfltr2 = false }`` で除外対象から外す。
 # uv / pnpm / mise の各キャッシュディレクトリは ``/cache/{uv,pnpm,mise}`` に集約する
 # (GitHub Actions の ``actions/cache`` などから既知パスで参照しやすくするため)。
 #
@@ -64,7 +64,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # ``exclude-newer = "1 day"`` を指定する (非 root ユーザーへの切り替え後に配置)。
 # 実行時はユーザーが ``UV_EXCLUDE_NEWER`` 環境変数で上書きできる。
 # PATH 先頭の ``/home/pyfltr/.local/bin`` は ``uv tool install`` が配置する CLI shim を解決する。
-# 続く ``/home/pyfltr/.local/share/uv/tools/pyfltr/bin`` は ``uv tool install pyfltr[python]``
+# 続く ``/home/pyfltr/.local/share/uv/tools/pyfltr2/bin`` は ``uv tool install pyfltr2``
 # が pyfltr 本体の venv に同梱する依存ツール (pre-commit / typos など) を直接 PATH 解決させるため。
 # 非 uv プロジェクトで ``pyfltr ci`` を起動した際、pyfltr が subprocess で呼び出すこれらの
 # ツールが PATH に無いと ``実行ファイルが見つかりません`` で失敗する。
@@ -84,7 +84,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MISE_DATA_DIR=/cache/mise/data \
     MISE_CACHE_DIR=/cache/mise/cache \
     MISE_GLOBAL_CONFIG_FILE=/cache/mise/config.toml \
-    PATH=/home/pyfltr/.local/bin:/home/pyfltr/.local/share/uv/tools/pyfltr/bin:/cache/mise/data/shims:/usr/local/pnpm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    PATH=/home/pyfltr/.local/bin:/home/pyfltr/.local/share/uv/tools/pyfltr2/bin:/cache/mise/data/shims:/usr/local/pnpm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # 必要な APT パッケージをまとめてインストールする。
 # ``--no-install-recommends`` で推奨パッケージを除外し、イメージサイズを抑える。
@@ -165,7 +165,7 @@ ENV XDG_CONFIG_HOME=/home/pyfltr/.config
 RUN mkdir -p "${XDG_CONFIG_HOME}/uv" \
     && printf '%s\n%s\n' \
         'exclude-newer = "1 day"' \
-        'exclude-newer-package = { pyfltr = false }' \
+        'exclude-newer-package = { pyfltr2 = false }' \
         > "${XDG_CONFIG_HOME}/uv/uv.toml"
 
 # pyfltr が呼び出す対応ツール群を pyfltr ユーザー権限で事前導入する。
@@ -188,7 +188,7 @@ RUN mkdir -p "${XDG_CONFIG_HOME}/uv" \
 #   ``PNPM_STORE_DIR`` を単なるシェル変数として参照している。
 # - pnpm グローバル経由 (js-runner=pnpx 既定): JS / TS 系ツール。pnpx は公開論理値であり、
 #   実行時は pnpm dlx 形式へ写像して同一ストアを参照するため初回起動コストが下がる。
-# - uv tool install: pyfltr[python] に含まれない Python 単独ツール。
+# - uv tool install: pyfltr2 に含まれない Python 単独ツール。
 #   semgrep は依存の ruamel-yaml-clib に Python 3.15 の wheel が無く、gcc の無い slim ではビルドできないため 3.14 で導入する。
 # GitHub Actions では GITHUB_TOKEN をシークレットで受け取り mise に渡す。
 # 未指定時（ローカルビルド等）も動くよう required=false とする。
@@ -230,15 +230,21 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN,required=false \
 FROM base AS final
 
 ARG PYFLTR_VERSION=""
+ARG PYFLTR_WHEEL=""
 
-# pyfltr 本体を ``uv tool install`` で導入する。
-# ``PYFLTR_VERSION`` が空の場合はリリース最新版、指定時は対象のバージョンを固定する。
+# pyfltr 本体（PyPI配布名 ``pyfltr2``）を ``uv tool install`` で導入する。
+# ``PYFLTR_WHEEL`` を指定した場合は、ビルドコンテキスト内の候補wheel（コンテキストからの相対パス）を導入する。
+# リリース前の事前検査がPyPIへ未公開の候補を検査するための経路である。
+# それ以外で ``PYFLTR_VERSION`` が空の場合はリリース最新版、指定時は対象のバージョンを固定する。
 # 非 root ユーザー ``pyfltr`` 配下に配置されるため、所有権の調整は不要。
 # comment-check は pyfltr 自身の Python で構文を解析するため、semgrep 用に入る 3.14 ではなく 3.15 を指定する。
-RUN if [ -n "${PYFLTR_VERSION}" ]; then \
-        uv tool install --python 3.15 "pyfltr==${PYFLTR_VERSION}" ; \
+RUN --mount=type=bind,source=.,target=/tmp/pyfltr-context \
+    if [ -n "${PYFLTR_WHEEL}" ]; then \
+        uv tool install --python 3.15 "/tmp/pyfltr-context/${PYFLTR_WHEEL}" ; \
+    elif [ -n "${PYFLTR_VERSION}" ]; then \
+        uv tool install --python 3.15 "pyfltr2==${PYFLTR_VERSION}" ; \
     else \
-        uv tool install --python 3.15 "pyfltr" ; \
+        uv tool install --python 3.15 "pyfltr2" ; \
     fi
 
 ENTRYPOINT ["pyfltr"]

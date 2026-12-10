@@ -139,7 +139,7 @@ def cache_policy_from_config(config: pyfltr.config.model.Config) -> CachePolicy:
 
 def _pyfltr_major_version() -> str:
     try:
-        version = importlib.metadata.version("pyfltr")
+        version = importlib.metadata.version("pyfltr2")
     except importlib.metadata.PackageNotFoundError:
         return "dev"
     return version.split(".", 1)[0]

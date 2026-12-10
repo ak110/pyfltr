@@ -6,7 +6,7 @@ help:
 	@cat Makefile
 
 clean-stale-dist-info:
-	@for d in .venv/lib/python*/site-packages/pyfltr-*.dist-info; do \
+	@for d in .venv/lib/python*/site-packages/pyfltr-*.dist-info .venv/lib/python*/site-packages/pyfltr2-*.dist-info; do \
 		[ -d "$$d" ] || continue; \
 		if [ ! -f "$$d/RECORD" ]; then \
 			echo "古いdist-infoを自動削除します（対応不要）: $$d"; \
