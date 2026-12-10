@@ -31,8 +31,12 @@ _UVX_PREFIX: tuple[str, ...] = ("uvx", "--from", "pyfltr2", "pyfltr")
 
 def _runs_in_uvx_environment() -> bool:
     # uvxは環境変数`UV`を設定し、uvのキャッシュの`archive-v0`配下の一時環境で起動する。 pyfltr: allow-comment
+    # `uv tool install`で導入済みなら、受領記録`uv-receipt.toml`を持つツール環境を再利用する。 pyfltr: allow-comment
     # 追加依存付きの`uv run`は`builds-v0`を使う。/procの無いWindowsでも判定できる。 pyfltr: allow-comment
-    return bool(os.environ.get("UV")) and pathlib.Path(sys.prefix).parent.name == "archive-v0"
+    if not os.environ.get("UV"):
+        return False
+    prefix = pathlib.Path(sys.prefix)
+    return prefix.parent.name == "archive-v0" or (prefix / "uv-receipt.toml").is_file()
 
 
 def detect_launcher_prefix() -> list[str]:

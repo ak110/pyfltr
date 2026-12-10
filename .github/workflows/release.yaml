@@ -339,6 +339,7 @@ jobs:
         run: |
           set -euo pipefail
           distribution_instructions="$(cat <<EOF
+          <!-- pyfltr-release-verification: pypi -->
           ## PyPI配布物の署名とソースコミットを検証する
 
           PyPIの配布名は\`pyfltr2\`です（import名とコマンド名は\`pyfltr\`のままです）。
@@ -363,6 +364,7 @@ jobs:
           EOF
           )"
           image_instructions="$(cat <<EOF
+          <!-- pyfltr-release-verification: image -->
           ## コンテナイメージの署名とソースコミットを検証する
 
           GitHub Releaseの公開後にコンテナイメージを公開します。
@@ -386,18 +388,15 @@ jobs:
           EOF
           )"
 
-          # 案内は配布物ごとのブロックに分け、既存のReleaseには有効な案内が無いブロックだけを加える。
-          # 有効な案内は、そのブロックの検証コマンドが指定する署名workflowの行で判定する。
-          # 説明文を人が編集した案内は二重に加えず、見出しだけで検証コマンドの無い本文には案内を補う。
+          # 案内は配布物ごとのブロックに分け、既存のReleaseにはこのworkflowが加えていないブロックだけを加える。
+          # 加えたかどうかは、各ブロックの先頭に置く識別コメント（Release上では表示されない）の行で判定する。
+          # 人が見出しや検証コマンドを書いた本文でも識別コメントが無ければ案内を補い、
+          # 加えた後に人が説明文を編集した案内は二重に加えない。
           if body="$(gh release view "$TAG" --json body --jq .body)"; then
             updated_body="$body"
             for instructions in "$distribution_instructions" "$image_instructions"; do
-              marker="$(grep -m 1 -F -- '--signer-workflow ' <<< "$instructions" | sed 's/^ *//; s/ *\\$//')"
-              if [[ -z "$marker" ]]; then
-                echo "検証案内から署名workflowの行を特定できません。案内の本文を確認してください。" >&2
-                exit 1
-              fi
-              if ! grep -Fq -- "$marker" <<< "$updated_body"; then
+              marker="$(head -n 1 <<< "$instructions")"
+              if ! grep -Fxq -- "$marker" <<< "${updated_body//$'\r'/}"; then
                 updated_body="$(printf '%s\n\n%s' "$updated_body" "$instructions")"
               fi
             done

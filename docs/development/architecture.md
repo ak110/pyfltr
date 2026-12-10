@@ -614,9 +614,14 @@ CLI JSONLはシェルしか使えない消費側向けの代替手段として�
 対象のツール1件を再実行するshellコマンド文字列で、`command`レコードに埋め込む。
 構成要素は次の3点。
 
-- 起動プレフィックス: 親プロセスから`uv run pyfltr`/`uvx`経由/`pyfltr`を判定する。
+- 起動プレフィックス: 次の順に判定する。
   `uvx`経由の場合は、配布名が実行ファイル名と異なるため`uvx --from pyfltr2 pyfltr`を返す。
-  Linuxでは`/proc/self/status`経由、macOS/Windowsではargv basenameへフォールバックする
+    - `python -m pyfltr`で起動した場合は、使用中のPythonを指定したモジュール起動を返す
+    - 親プロセスを読める場合（Linuxの`/proc/self/status`）は、親が`uv run`なら`uv run pyfltr`を、`uvx`（`uv tool uvx`・`uv tool run`を含む）なら`uvx`経由を返す
+    - 親プロセスを読めない場合（macOS・Windows）と親から判別できない場合は、uvが起動時に設定する環境変数`UV`があり、
+    実行環境がuvキャッシュの`archive-v0`配下の一時環境か、受領記録`uv-receipt.toml`を持つ`uv tool install`の環境なら`uvx`経由を返す。
+    それ以外はargv basename（取れなければ`pyfltr`）を返す
+    - `uvx`経由の前置きはpyfltrの配布名だけを指定し、起動時に`uvx`へ渡した版指定やオプションは保持しない
 - ベーステンプレート: 起動時のargvをコピーし、`--commands`値を対象のツールへ差し替え、位置引数を除去する
 - ターゲット: 対象のツールで失敗したファイルを絶対パス化して末尾に追加する。
   `--work-dir`適用前の元cwdを基準とすることで、再実行時のcwd二重解釈を避ける

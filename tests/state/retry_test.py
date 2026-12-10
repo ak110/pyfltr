@@ -237,22 +237,33 @@ def test_detect_launcher_prefix(monkeypatch: pytest.MonkeyPatch, parent_command:
 
 
 @pytest.mark.parametrize(
-    ("uv_env", "prefix", "expected"),
+    ("uv_env", "prefix", "receipt", "expected"),
     [
-        ("uv", pathlib.Path("cache", "uv", "archive-v0", "abc"), ["uvx", "--from", "pyfltr2", "pyfltr"]),
-        ("uv", pathlib.Path("cache", "uv", "builds-v0", ".tmpabc"), ["pyfltr"]),
-        (None, pathlib.Path("cache", "uv", "archive-v0", "abc"), ["pyfltr"]),
+        ("uv", pathlib.Path("cache", "uv", "archive-v0", "abc"), False, ["uvx", "--from", "pyfltr2", "pyfltr"]),
+        ("uv", pathlib.Path("tools", "pyfltr2"), True, ["uvx", "--from", "pyfltr2", "pyfltr"]),
+        ("uv", pathlib.Path("cache", "uv", "builds-v0", ".tmpabc"), False, ["pyfltr"]),
+        (None, pathlib.Path("cache", "uv", "archive-v0", "abc"), False, ["pyfltr"]),
+        (None, pathlib.Path("tools", "pyfltr2"), True, ["pyfltr"]),
     ],
 )
 def test_detect_launcher_prefix_without_proc(
-    monkeypatch: pytest.MonkeyPatch, uv_env: str | None, prefix: pathlib.Path, expected: list[str]
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+    uv_env: str | None,
+    prefix: pathlib.Path,
+    receipt: bool,
+    expected: list[str],
 ) -> None:
     def no_proc(path: str, *_args: str, **_kwargs: str) -> io.StringIO:
         raise FileNotFoundError(path)
 
+    env_dir = tmp_path / prefix
+    env_dir.mkdir(parents=True)
+    if receipt:
+        (env_dir / "uv-receipt.toml").write_text("[tool]\n", encoding="utf-8")
     monkeypatch.setattr(pyfltr.state.retry, "open", no_proc, raising=False)
     monkeypatch.setattr(sys, "argv", ["pyfltr"])
-    monkeypatch.setattr(sys, "prefix", str(prefix))
+    monkeypatch.setattr(sys, "prefix", str(env_dir))
     if uv_env is None:
         monkeypatch.delenv("UV", raising=False)
     else:
