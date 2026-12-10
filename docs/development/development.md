@@ -15,6 +15,10 @@ AGENTS.mdが指定する`writing-standards`・`review-standards`と該当するr
 
 ## 開発環境の構築手順
 
+`make setup`を実行するシェルで、あらかじめ`uv`と`mise`を呼び出せるようにする。
+未導入の場合は、[uvの公式導入手順](https://docs.astral.sh/uv/getting-started/installation/)と
+[miseの公式導入手順](https://mise.jdx.dev/installing-mise.html)で、利用するOSの手順を確認する。
+
 1. 本リポジトリをcloneする
 2. 初回セットアップを実行する
 
