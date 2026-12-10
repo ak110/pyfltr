@@ -388,17 +388,31 @@ jobs:
           EOF
           )"
 
-          # 案内は配布物ごとのブロックに分け、既存のReleaseにはこのworkflowが加えていないブロックだけを加える。
-          # 加えたかどうかは、各ブロックの先頭に置く識別コメント（Release上では表示されない）の行で判定する。
-          # 人が見出しや検証コマンドを書いた本文でも識別コメントが無ければ案内を補い、
-          # 加えた後に人が説明文を編集した案内は二重に加えない。
+          # 案内は配布物ごとのブロックに分け、既存のReleaseに案内が無いブロックだけを加える。
+          # 次のどちらかがあれば案内済みとみなす（説明文の編集や引用符の有無では二重に加えない）。
+          # - 各ブロックの先頭に置く識別コメント（Release上では表示されない）の行
+          # - 引用符と連続する空白を除いた本文に、そのブロックの検証対象と署名workflowの指定が両方あること
+          # 見出しや署名workflowへの言及だけの本文には案内を補う。
+          normalize() { tr -d "\"'\r" | tr -s ' \t' ' '; }
           if body="$(gh release view "$TAG" --json body --jq .body)"; then
             updated_body="$body"
-            for instructions in "$distribution_instructions" "$image_instructions"; do
-              marker="$(head -n 1 <<< "$instructions")"
-              if ! grep -Fxq -- "$marker" <<< "${updated_body//$'\r'/}"; then
-                updated_body="$(printf '%s\n\n%s' "$updated_body" "$instructions")"
+            for kind in distribution image; do
+              if [[ "$kind" == distribution ]]; then
+                instructions="$distribution_instructions"
+                target="gh attestation verify dist/pyfltr2-$VERSION-py3-none-any.whl"
+                signer="--signer-workflow ak110/pyfltr/.github/workflows/release.yaml"
+              else
+                instructions="$image_instructions"
+                target="gh attestation verify oci://ghcr.io/ak110/pyfltr:$TAG"
+                signer="--signer-workflow ak110/pyfltr/.github/workflows/docker-build.yaml"
               fi
+              marker="$(head -n 1 <<< "$instructions")"
+              normalized="$(normalize <<< "$updated_body")"
+              if grep -Fxq -- "$marker" <<< "${updated_body//$'\r'/}" ||
+                { grep -Fq -- "$target" <<< "$normalized" && grep -Fq -- "$signer" <<< "$normalized"; }; then
+                continue
+              fi
+              updated_body="$(printf '%s\n\n%s' "$updated_body" "$instructions")"
             done
             if [[ "$updated_body" == "$body" ]]; then
               exit 0
