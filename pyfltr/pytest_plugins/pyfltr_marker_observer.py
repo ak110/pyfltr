@@ -28,11 +28,21 @@ class _MarkerObserver:
     def pytest_collection_modifyitems(
         self, config: pytest.Config, items: list[pytest.Item]
     ) -> collections.abc.Generator[None, pluggy.Result[object], None]:
-        deselect = getattr(pytest_mark, "deselect_by_mark", None)
-        if deselect is None or config.getoption("markexpr", None) != self.expected:
+        mark_module = pytest_mark
+        deselect = getattr(mark_module, "deselect_by_mark", None)
+        if mark_module is None or not callable(deselect) or config.getoption("markexpr", None) != self.expected:
             yield
             self._report(excluded=False)
             return
+        yield from self._observe_mark_selection(mark_module, deselect, config, items)
+
+    def _observe_mark_selection(
+        self,
+        mark_module: types.ModuleType,
+        deselect: collections.abc.Callable[[list[pytest.Item], pytest.Config], object],
+        config: pytest.Config,
+        items: list[pytest.Item],
+    ) -> collections.abc.Generator[None, pluggy.Result[object], None]:
         excluded = False
 
         def observe(candidates: list[pytest.Item], active_config: pytest.Config) -> None:
@@ -44,7 +54,7 @@ class _MarkerObserver:
 
         # pytestの選別を置き換えず、マーカーで除外した瞬間だけを観測する。 pyfltr: allow-comment
         with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(pytest_mark, "deselect_by_mark", observe)
+            patch.setattr(mark_module, "deselect_by_mark", observe)
             outcome = yield
         self._report(excluded=outcome.excinfo is None and excluded and not items)
 
