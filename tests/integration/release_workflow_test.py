@@ -83,11 +83,25 @@ git() {
         assert tags.splitlines() == expected
 
 
-def _release_notes_script() -> str:
-    return next(
+def _run_release_notes(tmp_path: Path, existing: str | None) -> subprocess.CompletedProcess[str]:
+    command = next(
         step["run"]
         for step in _workflow_job("release", "github-release")["steps"]
         if step.get("name") == "Publish GitHub Release with verification instructions"
+    )
+    script = Path("scripts/publish_release_notes.sh")
+    (tmp_path / script.parent).mkdir(exist_ok=True)
+    shutil.copyfile(_ROOT / script, tmp_path / script)
+    bash_env = tmp_path / "mock-gh.bash"
+    bash_env.write_text(_MOCK_RELEASE, encoding="utf-8")
+    return _bash(
+        command,
+        tmp_path,
+        BASH_ENV=str(bash_env),
+        TAG=_TAG,
+        VERSION=_VERSION,
+        EXISTS="yes" if existing is not None else "no",
+        BODY=existing or "",
     )
 
 
@@ -119,11 +133,7 @@ def test_release_notes_fill_missing_verification(tmp_path: Path, existing: str |
     notes = tmp_path / "CHANGES.md"
     changelog = "# Changelog\n"
     notes.write_text(changelog, encoding="utf-8")
-    script = _MOCK_RELEASE + _release_notes_script()
-
-    result = _bash(
-        script, tmp_path, TAG=_TAG, VERSION=_VERSION, EXISTS="yes" if existing is not None else "no", BODY=existing or ""
-    )
+    result = _run_release_notes(tmp_path, existing)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == ("edit" if existing is not None else "create")
     body = notes.read_text(encoding="utf-8")
@@ -132,7 +142,7 @@ def test_release_notes_fill_missing_verification(tmp_path: Path, existing: str |
     for marker in ("pypi", "image"):
         assert body.splitlines().count(f"<!-- pyfltr-release-verification: {marker} -->") == 1
 
-    repeated = _bash(script, tmp_path, TAG=_TAG, VERSION=_VERSION, EXISTS="yes", BODY=body)
+    repeated = _run_release_notes(tmp_path, body)
     assert repeated.returncode == 0, repeated.stderr
     assert repeated.stdout == ""
     assert notes.read_text(encoding="utf-8") == body
@@ -154,7 +164,7 @@ def test_published_verification_checks_the_tag_commit(
         body = (_ROOT / "docs" / "guide" / "getting-started.md").read_text(encoding="utf-8")
     else:
         (tmp_path / "CHANGES.md").write_text("", encoding="utf-8")
-        source = _bash(_MOCK_RELEASE + _release_notes_script(), tmp_path, TAG=_TAG, VERSION=_VERSION, EXISTS="no")
+        source = _run_release_notes(tmp_path, None)
         assert source.returncode == 0, source.stderr
         body = (tmp_path / "CHANGES.md").read_text(encoding="utf-8")
 
