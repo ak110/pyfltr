@@ -27,7 +27,8 @@ CI環境やコミット前の検証に適する。
 
 ### サブコマンド: run
 
-ファイルを指定したpytest実行で、設定の`addopts`にある`-m`だけですべてのテストが除外されたと確認できた場合は、pytestをスキップとして記録する。
+`run`や`run-for-agent`の位置引数にテストファイルを直接指定し、pytestの設定の`addopts`にある`-m`だけですべてのテストが除外されたと確認できた場合は、pytestをスキップとして記録する。
+ディレクトリだけを指定した場合や、コマンドライン引数や環境変数でマーカー指定を上書きした場合には、この扱いを適用しない。
 この場合は除外の理由を表示し、他の失敗がなければ終了コードは0になるが、テストに合格したわけではない。
 除外されたテストを実行するには、`addopts`の`-m`を変更してやり直す。
 未収集や収集エラーはスキップに置き換えない。
@@ -204,7 +205,8 @@ CLIとMCPの実行履歴は、次の状態を表示する。
 修正段も実行したツールは、通常の検査とは別に修正段の所要時間を表示する。
 JSON・JSONLとMCPの `show_run` では `fix_stage` が修正段の記録に当たる。
 古い実行の記録や修正段を実行しなかったツールにはこの項目がない。
-通常の検査がスキップされた場合や結果をキャッシュから戻した場合は、今回の所要時間を計測していないと表示する。
+修正段を実行したツールで、通常の検査がスキップされたり結果をキャッシュから戻したりした場合、そのツールの通常の所要時間は未計測となる。
+textでは`elapsed=not measured`、JSON・JSONLとMCPの`show_run`では`elapsed`が`null`となる。
 
 ```shell
 pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-details] [--output-format text|json|jsonl]
@@ -1160,18 +1162,31 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
 
 `pyfltr ci` と `pyfltr fast` は追跡対象の
 `.claude/skills/*/SKILL.md` に記録された形式検証の対象が変わっていないかを確かめる。
-照合コマンドを使うには、frontmatterへ次の2キーを書く。
-コマンドは、片方だけある場合と、対象が1件もない場合に失敗する。
+`ci`と`fast`で検証記録を確かめるには、frontmatterに次の2キーを用意する。
+どちらか片方だけある場合や、パターンに一致する追跡ファイルが1件もない場合は失敗する。
+`verified-digest`の初回作成は、末尾にある`verification-sync --update`で行う。
 
 - `verifies`: リポジトリ相対パスまたはglobの配列。
   区切りは `/`、`**` は0個以上のディレクトリ階層に一致
 - `verified-digest`: 対象となる追跡ファイルについて、パスの昇順で計算したSHA-256の16進文字列
 
-Pythonから同じ判定を使うときは、`pyfltr.verification_sync`から`parse_frontmatter`と`matches_path`をインポートする。
-`parse_frontmatter(skill.read_bytes())`でメタデータと本文のバイト列を取得する。
-変更ファイルが対象に当たるかをPythonで調べるだけなら、`verified-digest`は不要。
-`metadata.get("verifies", [])`の各パターンと変更ファイルのリポジトリ相対パスを`matches_path(path, pattern)`で比較する。
-この比較では、ファイルがGitで追跡されているかや、検証記録が現在の内容と一致するかは分からない。
+Pythonで変更ファイルとスキルのパターンを比較する場合は、`pyfltr.verification_sync`の公開関数を使える。
+`parse_frontmatter`が返すのはメタデータと本文のバイト列である。
+`matches_path`は1つのパスとパターンを比較する。
+どちらの関数も`verifies`の値、Gitの追跡状態、現在の`verified-digest`を検証しない。
+
+```python
+from pyfltr.verification_sync import matches_path, parse_frontmatter
+
+metadata, _ = parse_frontmatter(skill.read_bytes())
+patterns = metadata.get("verifies", [])
+if not isinstance(patterns, list) or not all(isinstance(pattern, str) for pattern in patterns):
+    raise ValueError("verifiesにはパターンの配列を指定する")
+matched = [path for path in changed_paths if any(matches_path(path, pattern) for pattern in patterns)]
+```
+
+`skill`は`pathlib.Path`、`changed_paths`は`/`区切りのリポジトリ相対パスの一覧とする。
+この例は、検証記録が現在の内容と一致するかまでは調べない。
 
 要約値の入力は、各ファイルのパス（UTF-8）と内容の順につなぐ。
 パスと内容それぞれの前に、バイト長を符号なし8バイトのビッグエンディアンで入れる。
