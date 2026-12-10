@@ -253,7 +253,7 @@ jobs:
           key: pnpm-store-${{ runner.os }}-${{ hashFiles('pyproject.toml', 'uv.lock', 'pyfltr/config/model.py') }}
 
       - name: Setup mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
       - name: 実行アーカイブの保存先を設定
         # `runner`コンテキストはジョブ直下`env`から参照できないため、ステップの`run`内で
