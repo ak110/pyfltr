@@ -127,6 +127,17 @@ def _resolved_package_versions(
     return tuple(sorted(versions))
 
 
+def _local_textlint_rule_base(
+    config: pyfltr.config.model.Config, cwd: pathlib.Path, config_path: pathlib.Path
+) -> pathlib.Path | None:
+    args = pyfltr.command.invocation.resolve_user_args("textlint", config)
+    if not args:
+        return config_path.parent
+    if len(args) == 2 and args[0] == "--rules-base-directory" and (cwd / args[1]).resolve() == cwd / "node_modules":
+        return cwd
+    return None
+
+
 def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tuple[tuple[str, str], ...] | None:
     params = request.params
     cwd = request.cwd or request.ctx.base.start_cwd
@@ -142,7 +153,6 @@ def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tu
         or params.additional_args
         or request.env.get("NODE_OPTIONS")
         or request.env.get("NODE_PATH")
-        or pyfltr.command.invocation.resolve_user_args("textlint", request.ctx.config)
         or pyfltr.config.model.command_setting(request.ctx.config.values, "textlint", "lint-args", [])
         not in ([], ["--format", "compact"], ["--format", "json"])
         or pyfltr.config.model.command_setting(request.ctx.config.values, "textlint", "fix-args", []) not in ([], ["--fix"])
@@ -150,6 +160,9 @@ def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tu
         return None
     try:
         resolved_config = config_path.resolve()
+        rules_base = _local_textlint_rule_base(request.ctx.config, base, resolved_config)
+        if rules_base is None:
+            return None
         data = yaml.safe_load(resolved_config.read_text(encoding="utf-8"))
         if (
             not isinstance(data, dict)
@@ -168,7 +181,7 @@ def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tu
                 if not isinstance(name, str) or _NODE_PACKAGE_NAME.fullmatch(name) is None:
                     return None
                 packages.add(_textlint_package_name(name, prefix))
-        roots = {(base if name == "textlint" else resolved_config.parent, name) for name in packages}
+        roots = {(base if name == "textlint" else rules_base, name) for name in packages}
         return _resolved_package_versions(roots)
     except (OSError, RuntimeError, ValueError, yaml.YAMLError):
         return None

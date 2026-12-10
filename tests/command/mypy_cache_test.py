@@ -15,8 +15,10 @@ import pyfltr.command.core_
 import pyfltr.command.mypy_cache
 import pyfltr.command.process
 import pyfltr.config.config
+import pyfltr.run_options
 import pyfltr.user_cache
 import pyfltr.warnings_
+from tests.execution_request_helper import make_request
 
 
 def _git(cwd: pathlib.Path, *args: str) -> None:
@@ -349,3 +351,35 @@ class TestHold:
             thread.join()
         assert peak == 1
         assert not pyfltr.warnings_.collected_warnings()
+
+
+@pytest.mark.parametrize(
+    ("returncode", "timed_out", "output", "fingerprint"),
+    [
+        (0, False, "Success", "same"),
+        (1, False, "sample.py:1: error: Incompatible types", "same"),
+        (1, False, "sample.py:1: error: INTERNAL ERROR --", None),
+        (2, False, "sample.py:1: error: INTERNAL ERROR --", None),
+        (1, True, "", None),
+    ],
+)
+def test_only_finished_analyses_leave_a_seed_fingerprint(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    returncode: int,
+    timed_out: bool,
+    output: str,
+    fingerprint: str | None,
+) -> None:
+    worktree = _make_repository(tmp_path / "repo")
+    target = pyfltr.command.mypy_cache.default_cache_dir(worktree)
+    config = pyfltr.config.config.create_default_config()
+    request = make_request("mypy", config.commands["mypy"], config, {}, [], 0.0, pyfltr.run_options.RunOptions(), cwd=worktree)
+    monkeypatch.setattr(pyfltr.command.mypy_cache, "_dependency_fingerprint", lambda _: "same")
+    finished = pyfltr.command.process.CompletedProcessWithTimeoutInfo(
+        args=["mypy"], returncode=returncode, stdout=output, timeout_exceeded=timed_out
+    )
+    monkeypatch.setattr(pyfltr.command.process, "run_process", lambda _: finished)
+    with pyfltr.command.mypy_cache.hold(target):
+        assert pyfltr.command.mypy_cache.run_with_default_cache(request, target, worktree) is finished
+    assert json.loads((target / ".pyfltr-worktree.json").read_text(encoding="utf-8"))["fingerprint"] == fingerprint
