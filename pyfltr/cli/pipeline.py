@@ -10,7 +10,6 @@ import importlib.metadata
 import logging
 import os
 import pathlib
-import shlex
 import subprocess
 import sys
 import typing
@@ -32,6 +31,7 @@ import pyfltr.command.targets
 import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.config.selection
+import pyfltr.launch_command
 import pyfltr.output.auxiliary
 import pyfltr.output.formatters
 import pyfltr.output.heartbeat
@@ -383,7 +383,7 @@ def _log_runtime(start_cwd_path: pathlib.Path, run_id: str | None, launcher_pref
     text_logger.info(f"sys.version:    {sys.version}")
     text_logger.info(f"cwd:            {start_cwd_path}")
     if run_id is not None:
-        launcher_cmd = shlex.join(launcher_prefix)
+        launcher_cmd = pyfltr.launch_command.format_command(launcher_prefix)
         text_logger.info("run_id:         %s(`%s show-run %s` で詳細を確認可能)", run_id, launcher_cmd, run_id)
     text_logger.info("-" * 72)
 

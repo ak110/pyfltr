@@ -4,6 +4,8 @@ import json
 import logging
 import os
 import pathlib
+import re
+import shlex
 import subprocess
 import sys
 import typing
@@ -1254,6 +1256,60 @@ def test_run_pipeline_logs_run_id_when_archive_enabled(mocker, capsys, _archive_
     assert "uvx pyfltr show-run" in captured
     assert "で詳細を確認可能" in captured
     assert "show-run latest" not in captured
+
+
+@pytest.mark.parametrize(("output_format", "check_exit"), [("text", 0), ("jsonl", 1)])
+def test_module_invocation_show_run_guidance(tmp_path: pathlib.Path, output_format: str, check_exit: int) -> None:
+    (tmp_path / "sample.txt").touch()
+    (tmp_path / "check.py").write_text(f"raise SystemExit({check_exit})\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pyfltr.custom-commands.probe]\n"
+        'type = "linter"\n'
+        f"path = {json.dumps(sys.executable, ensure_ascii=False)}\n"
+        'args = ["check.py"]\n'
+        'targets = "*.txt"\n'
+        "pass-filenames = false\n",
+        encoding="utf-8",
+    )
+    run = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyfltr",
+            "run",
+            "sample.txt",
+            "--commands=probe",
+            "--no-cache",
+            "--no-quiet",
+            f"--output-format={output_format}",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        encoding="utf-8",
+        errors="backslashreplace",
+        check=False,
+        timeout=15,
+    )
+    assert run.returncode == check_exit, run.stderr
+    if output_format == "text":
+        match = re.search(r"`([^`]+ show-run ([A-Z0-9]+))`", run.stdout)
+    else:
+        summary = next(record for line in run.stdout.splitlines() if (record := json.loads(line))["kind"] == "summary")
+        match = next(
+            (match for hint in summary["guidance"] if (match := re.match(r"Use '(.* show-run ([A-Z0-9]+))' for full", hint))),
+            None,
+        )
+    assert match is not None, run.stdout
+    show_run = subprocess.run(
+        shlex.split(match[1]),
+        cwd=tmp_path,
+        capture_output=True,
+        encoding="utf-8",
+        errors="backslashreplace",
+        check=True,
+        timeout=15,
+    )
+    assert match[2] in show_run.stdout
 
 
 def test_run_pipeline_does_not_log_run_id_when_archive_disabled(mocker, capsys, _archive_cache):

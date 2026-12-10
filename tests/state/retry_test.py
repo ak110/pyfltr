@@ -1,6 +1,8 @@
+import importlib.machinery
 import io
 import pathlib
 import sys
+import types
 
 import pytest
 
@@ -228,6 +230,15 @@ def test_detect_launcher_prefix(monkeypatch: pytest.MonkeyPatch, parent_command:
     monkeypatch.setattr(pyfltr.state.retry, "open", read_proc, raising=False)
     monkeypatch.setattr(sys, "argv", ["pyfltr"])
     assert pyfltr.state.retry.detect_launcher_prefix() == expected
+
+
+@pytest.mark.parametrize("on_path", [True, False])
+def test_detect_module_launcher_prefix(monkeypatch: pytest.MonkeyPatch, on_path: bool) -> None:
+    main = types.ModuleType("__main__")
+    main.__spec__ = importlib.machinery.ModuleSpec("pyfltr.__main__", loader=None)
+    monkeypatch.setitem(sys.modules, "__main__", main)
+    monkeypatch.setattr(pyfltr.state.retry.shutil, "which", lambda _: sys.executable if on_path else None)
+    assert pyfltr.state.retry.detect_launcher_prefix() == ["python" if on_path else sys.executable, "-m", "pyfltr"]
 
 
 @pytest.mark.parametrize(

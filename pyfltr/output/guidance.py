@@ -1,4 +1,4 @@
-import shlex
+import pyfltr.launch_command
 
 
 def build_summary_guidance(
@@ -13,7 +13,7 @@ def build_summary_guidance(
 ) -> list[str]:
     if not failure_present and not applied_fixes_present:
         return []
-    launcher = shlex.join(launcher_prefix) if launcher_prefix else "pyfltr"
+    launcher = pyfltr.launch_command.format_command(launcher_prefix) if launcher_prefix else "pyfltr"
     subcommand_token = subcommand if subcommand else "run"
     items: list[str] = []
     if failure_present:
