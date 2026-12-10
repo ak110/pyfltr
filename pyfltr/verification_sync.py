@@ -59,7 +59,8 @@ def find_root(cwd: pathlib.Path) -> pathlib.Path | None:
     return pathlib.Path(result.stdout.decode("utf-8", "surrogateescape").rstrip("\r\n")) if result.returncode == 0 else None
 
 
-def _frontmatter(content: bytes) -> tuple[dict[str, object], bytes]:
+def parse_frontmatter(content: bytes) -> tuple[dict[str, object], bytes]:
+    """MarkdownのYAMLマッピングと本文を返す。frontmatterが無ければ空のマッピングを返す。 pyfltr: allow-comment"""
     normalized = content.replace(b"\r\n", b"\n")
     if not normalized.startswith(b"---\n"):
         return {}, normalized
@@ -74,7 +75,8 @@ def _frontmatter(content: bytes) -> tuple[dict[str, object], bytes]:
     return values, body
 
 
-def _matches(path: str, pattern: str) -> bool:
+def matches_path(path: str, pattern: str) -> bool:
+    """スラッシュ区切りのリポジトリ相対パスをverifiesのglobで照合する。 pyfltr: allow-comment"""
     parts = path.split("/")
     patterns = pattern.split("/")
     if "**" not in patterns:
@@ -86,7 +88,7 @@ def _matches(path: str, pattern: str) -> bool:
             if not all(fnmatch.fnmatchcase(p, g) for p, g in zip(parts[:index], patterns[:index], strict=True)):
                 return False
             tail = "/".join(patterns[index + 1 :])
-            return not tail or any(_matches("/".join(parts[start:]), tail) for start in range(index, len(parts)))
+            return not tail or any(matches_path("/".join(parts[start:]), tail) for start in range(index, len(parts)))
     return False
 
 
@@ -100,7 +102,7 @@ def _digest(repo: RepositoryFiles, patterns: object) -> tuple[str, list[str]]:
         )
     ):
         raise VerificationSyncError("verifies はリポジトリ相対パスまたはglobの空でない配列で指定してください")
-    paths = sorted(path for path in repo.entries if any(_matches(path, p) for p in patterns))
+    paths = sorted(path for path in repo.entries if any(matches_path(path, p) for p in patterns))
     if not paths:
         raise VerificationSyncError("verifies に一致する追跡ファイルがありません")
     digest = hashlib.sha256()
@@ -120,14 +122,14 @@ def check(cwd: pathlib.Path, *, staged: bool) -> list[str]:
     repo = RepositoryFiles(root, staged=staged)
     diagnostics = []
     for path in sorted(repo.entries):
-        if not _matches(path, ".claude/skills/*/SKILL.md"):
+        if not matches_path(path, ".claude/skills/*/SKILL.md"):
             continue
         if repo.entries[path][0] not in {b"100644", b"100755"}:
             continue
         try:
             content = repo.read(path)
             try:
-                metadata, _body = _frontmatter(content)
+                metadata, _body = parse_frontmatter(content)
             except (VerificationSyncError, yaml.YAMLError):
                 if b"verifies" not in content and b"verified-digest" not in content:
                     continue
@@ -156,10 +158,10 @@ def update(skill: pathlib.Path) -> None:
         raise VerificationSyncError("Gitの作業ツリーで実行してください")
     path = skill.absolute().relative_to(root).as_posix()
     repo = RepositoryFiles(root, staged=False)
-    if not _matches(path, ".claude/skills/*/SKILL.md") or path not in repo.entries:
+    if not matches_path(path, ".claude/skills/*/SKILL.md") or path not in repo.entries:
         raise VerificationSyncError("追跡対象の .claude/skills/*/SKILL.md を指定してください")
     content = repo.read(path)
-    metadata, _body = _frontmatter(content)
+    metadata, _body = parse_frontmatter(content)
     digest, _paths = _digest(repo, metadata.get("verifies"))
     header = content.replace(b"\r\n", b"\n").split(b"\n---\n", 1)[0]
     parsed = yaml.compose(header[4:])
@@ -187,7 +189,7 @@ def update(skill: pathlib.Path) -> None:
     else:
         lines.insert(1, replacement)
     updated = b"".join(lines)
-    updated_metadata, updated_body = _frontmatter(updated)
+    updated_metadata, updated_body = parse_frontmatter(updated)
     if updated_metadata != metadata | {"verified-digest": digest} or updated_body != _body:
         raise VerificationSyncError("verified-digest 以外の内容が変化するため更新できません")
     repo.worktree_path(path).write_bytes(updated)

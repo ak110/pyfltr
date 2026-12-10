@@ -90,3 +90,34 @@ def test_verification_sync_update_preserves_unrelated_yaml(
     with pytest.raises((pyfltr.verification_sync.VerificationSyncError, yaml.YAMLError)):
         pyfltr.verification_sync.update(skill)
     assert skill.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("path", "pattern", "expected"),
+    [
+        ("src/a1.txt", "src/**/a[12].t?t", True),
+        ("src/pkg/nested/a2.txt", "src/**/a[12].t?t", True),
+        ("src/pkg/a1.txt", "src/*.txt", False),
+        ("src/a3.txt", "src/**/a[12].t?t", False),
+        ("other/a1.txt", "src/**/a[12].t?t", False),
+    ],
+)
+def test_matches_path(path: str, pattern: str, expected: bool) -> None:
+    assert pyfltr.verification_sync.matches_path(path, pattern) is expected
+
+
+def test_parse_frontmatter_reads_verifies_and_accepts_missing_header() -> None:
+    assert pyfltr.verification_sync.parse_frontmatter(b"# Skill\r\n") == ({}, b"# Skill\n")
+    content = b"---\r\nverifies: ['src/**/*.txt']\r\n---\r\n# Skill\r\n"
+    assert pyfltr.verification_sync.parse_frontmatter(content) == ({"verifies": ["src/**/*.txt"]}, b"# Skill\n")
+
+
+@pytest.mark.parametrize("header", [b"---\nverifies: [src/**]\n", b"---\n- src/**\n---\n"])
+def test_parse_frontmatter_rejects_invalid_header(header: bytes) -> None:
+    with pytest.raises(pyfltr.verification_sync.VerificationSyncError):
+        pyfltr.verification_sync.parse_frontmatter(header)
+
+
+def test_parse_frontmatter_rejects_invalid_yaml() -> None:
+    with pytest.raises(yaml.YAMLError):
+        pyfltr.verification_sync.parse_frontmatter(b"---\nverifies: [\n---\n")
