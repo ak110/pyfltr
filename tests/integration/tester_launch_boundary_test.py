@@ -27,6 +27,12 @@ def _tester(script: pathlib.Path, started: pathlib.Path, returncode: int, target
     return {"type": "tester", "path": sys.executable, "args": [str(script), str(started), str(returncode)], "targets": targets}
 
 
+def _parse_aware_datetime(value: str) -> dt.datetime:
+    parsed = dt.datetime.fromisoformat(value)
+    assert parsed.tzinfo is not None, value
+    return parsed.astimezone(dt.UTC)
+
+
 @pytest.mark.asyncio
 async def test_public_run_records_launch_boundary_after_format_second(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -62,13 +68,13 @@ async def test_public_run_records_launch_boundary_after_format_second(
     overview = await pyfltr.cli.mcp_runs_tools.tool_show_run(run_id)
     mcp_by_command = {command.command: command for command in overview.commands}
 
-    format_end = dt.datetime.fromisoformat(by_command["fmt"]["finished_at"])
+    format_end = _parse_aware_datetime(by_command["fmt"]["finished_at"])
     for command, started_file in (("test-ok", started_ok), ("test-failed", started_failed)):
         boundary = by_command[command]["launch_boundary_at"]
         assert mcp_by_command[command].launch_boundary_at == boundary
-        boundary_time = dt.datetime.fromisoformat(boundary)
+        boundary_time = _parse_aware_datetime(boundary)
         assert boundary_time >= format_end.replace(microsecond=0) + dt.timedelta(seconds=1)
-        assert boundary_time <= dt.datetime.fromisoformat(started_file.read_text(encoding="utf-8"))
+        assert boundary_time <= _parse_aware_datetime(started_file.read_text(encoding="utf-8"))
     assert (by_command["test-ok"]["status"], by_command["test-failed"]["status"]) == ("succeeded", "failed")
     missing = by_command["test-missing-exe"]
     assert (missing["status"], missing["launch_boundary_at"]) == (
