@@ -13,6 +13,7 @@ from pyfltr.cli.mcp_models import (
     CommandSummaryModel,
     DiagnosticMessageModel,
     DiagnosticModel,
+    FixStageTimingModel,
     OutputRangeModel,
     RunOverviewModel,
     RunSummaryModel,
@@ -106,6 +107,9 @@ async def tool_show_run(run_id: RunIdArg) -> RunOverviewModel:
             started_at=entry.get("started_at"),
             finished_at=entry.get("finished_at"),
             launch_boundary_at=entry.get("launch_boundary_at"),
+            fix_stage=(
+                FixStageTimingModel.model_validate(fix_stage) if (fix_stage := entry.get("fix_stage")) is not None else None
+            ),
             slow_tests=[SlowTestModel.model_validate(test) for test in entry.get("slow_tests", [])],
         )
         for entry in command_summaries

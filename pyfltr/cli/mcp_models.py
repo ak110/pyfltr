@@ -48,6 +48,13 @@ class SlowTestModel(pydantic.BaseModel):
     seconds: float = pydantic.Field(description="対象のフェーズの所要秒数。")
 
 
+class FixStageTimingModel(pydantic.BaseModel):
+    elapsed: float = pydantic.Field(description="修正段の所要秒数。")
+    started_at: str | None = pydantic.Field(description="修正段の開始時刻（UTCのISO 8601）。")
+    finished_at: str | None = pydantic.Field(description="修正段の終了時刻（UTCのISO 8601）。")
+    status: str = pydantic.Field(description="修正段の成否。")
+
+
 class CommandSummaryModel(pydantic.BaseModel):
     """コマンドごとのサマリ。`run`と`show_run`ツールの戻り値内要素。"""
 
@@ -72,19 +79,22 @@ class CommandSummaryModel(pydantic.BaseModel):
         description="ツール本体の実行を終えた時刻（UTCのISO 8601）。設定条件は`started_at`と同じ。",
     )
     launch_boundary_at: str | None = pydantic.Field(default=None, description=_LAUNCH_BOUNDARY_DESCRIPTION)
+    fix_stage: FixStageTimingModel | None = pydantic.Field(default=None, description="修正段を実行した場合の記録。")
     slow_tests: list[SlowTestModel] = pydantic.Field(
         default_factory=list,
         description="テスターが報告した遅いテストの上位一覧（秒数降順）。",
     )
 
     @pydantic.model_serializer(mode="wrap")
-    def _omit_unrecorded_launch_boundary(
+    def _omit_unrecorded_timing(
         self,
         handler: pydantic.SerializerFunctionWrapHandler,
     ) -> dict[str, typing.Any]:
         serialized = typing.cast(dict[str, typing.Any], handler(self))
         if self.launch_boundary_at is None:
             serialized.pop("launch_boundary_at", None)
+        if self.fix_stage is None:
+            serialized.pop("fix_stage", None)
         return serialized
 
 

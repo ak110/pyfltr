@@ -3,6 +3,7 @@ import contextlib
 import dataclasses
 import importlib.metadata
 import inspect
+import json
 import pathlib
 import shutil
 import sys
@@ -22,6 +23,7 @@ import pyfltr.cli.mcp_runs_tools
 import pyfltr.cli.mcp_server
 import pyfltr.cli.pipeline
 import pyfltr.command.completion
+import pyfltr.command.core_
 import pyfltr.command.slow_tests
 import pyfltr.command.verification_evidence
 import pyfltr.grep_.history
@@ -571,3 +573,39 @@ async def test_tool_config_global_set_creates_file_and_warns(
     assert global_path.is_file()
     assert len(result.warnings) == 1
     assert "通常キー" in result.warnings[0]
+
+
+@pytest.mark.asyncio
+async def test_show_run_fix_timing_matches_archive_in_cli_and_mcp(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stored_timing = pyfltr.command.core_.StageTiming(1.125, "2026-12-10T01:00:00Z", "2026-12-10T01:00:01Z", "succeeded")
+    store = pyfltr.state.archive.ArchiveStore(cache_root=tmp_path)
+    run_id = store.start_run(commands=["ruff-check", "typos"])
+    fixed = _make_result("ruff-check", returncode=0)
+    fixed.elapsed = 2.5
+    fixed.fix_stage_timing = stored_timing
+    store.write_tool_result(run_id, fixed)
+    store.write_tool_result(run_id, _make_result("typos", returncode=0))
+    store.finalize_run(run_id, exit_code=0)
+
+    assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=text"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert any("ruff-check:" in line and "elapsed=2.500s fix_stage.elapsed=1.125s" in line for line in lines)
+    assert all("fix_stage" not in line for line in lines if "typos:" in line)
+    assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=json"]) == 0
+    cli = {entry["command"]: entry for entry in json.loads(capsys.readouterr().out)["commands"]}
+    assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=jsonl"]) == 0
+    jsonl = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert {entry["command"]: entry["fix_stage"] for entry in jsonl if "fix_stage" in entry} == {
+        "ruff-check": dataclasses.asdict(stored_timing)
+    }
+    async with mcp.Client(pyfltr.cli.mcp_server.build_server()) as client:
+        overview = await client.call_tool("show_run", {"run_id": run_id})
+        assert overview.structured_content is not None
+        mcp_entries = {entry["command"]: entry for entry in overview.structured_content["commands"]}
+    for entries in (cli, mcp_entries):
+        assert entries["ruff-check"]["elapsed"] == 2.5
+        assert entries["ruff-check"]["fix_stage"] == dataclasses.asdict(stored_timing)
+        assert "fix_stage" not in entries["typos"]
+    assert store.read_tool_meta(run_id, "ruff-check")["fix_stage"] == dataclasses.asdict(stored_timing)

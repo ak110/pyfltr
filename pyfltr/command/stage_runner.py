@@ -228,18 +228,25 @@ def run_stages(
             hooks.on_slot_wait(wait)
 
     def archive(result: pyfltr.command.core_.CommandResult) -> None:
-        if hooks.archive is not None and (not result.cached or result.execution_units is not None):
+        if hooks.archive is not None and (
+            not result.cached or result.execution_units is not None or result.fix_stage_timing is not None
+        ):
             hooks.archive(result)
 
     fix_failures: dict[str, pyfltr.command.core_.CommandResult] = {}
+    fix_timings: dict[str, pyfltr.command.core_.StageTiming] = {}
     completed_fix_checks: dict[str, list[pyfltr.command.execution_details.ExecutionUnit]] = {}
 
     def record(result: pyfltr.command.core_.CommandResult, stage: str) -> None:
         if hooks.replace_result is not None:
             result = hooks.replace_result(result, stage)
         fix_failure = fix_failures.pop(result.command, None)
+        timing = fix_timings.pop(result.command, None)
         if fix_failure is not None:
+            normal_timing = pyfltr.command.core_.StageTiming.from_result(result)
             result = merge_fix_failure(fix_failure, result)
+            result.normal_stage_timing = normal_timing
+        result.fix_stage_timing = timing
         if earlier := completed_fix_checks.pop(result.command, None):
             result.execution_units = [*earlier, *(result.execution_units or [])]
         collected.append(result)
@@ -263,6 +270,10 @@ def run_stages(
     def execute_stages(fixers: list[str], formatters: list[str], parallel: list[str], *, jobs: int) -> bool:
         for command in fixers:
             result = execute(command, True)
+            if ran_tool(result):
+                timing = pyfltr.command.core_.StageTiming.from_result(result)
+                fix_timings[command] = timing
+                result.fix_stage_timing = timing
             if result.failed:
                 fix_failures[command] = result
             else:
@@ -408,7 +419,9 @@ def _with_tester_launch_boundary(
 
 
 def ran_tool(result: pyfltr.command.core_.CommandResult) -> bool:
-    return result.returncode is not None and not result.resolution_failed and not result.cached
+    return (
+        (result.returncode is not None or bool(result.pytest_executions)) and not result.resolution_failed and not result.cached
+    )
 
 
 def describe_slot_owner(owner: pyfltr.command.execution_slot.SlotOwner | None) -> str:

@@ -314,36 +314,51 @@ def test_pass_filenames_true_includes_targets(mocker, tmp_path: pathlib.Path) ->
     assert result.status == "succeeded"
 
 
-def test_execute_command_cache_hit_skips_subprocess(mocker, tmp_path: pathlib.Path) -> None:
+def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Path) -> None:
     target = tmp_path / "foo.md"
-    target.write_text("# title\n")
-    cache_root = tmp_path / ".cache"
-    store = pyfltr.state.cache.CacheStore(cache_root=cache_root)
+    target.write_text("# title\n", encoding="utf-8")
+    (tmp_path / ".textlintrc.json").write_text('{"rules":{"example":true}}', encoding="utf-8")
+    modules = tmp_path / "node_modules"
+    executable = modules / ".bin" / ("textlint.cmd" if os.name == "nt" else "textlint")
+    executable.parent.mkdir(parents=True)
+    executable.touch()
 
-    mock_run = mocker.patch("pyfltr.command.process.run_subprocess")
+    def install(name: str, version: str) -> pathlib.Path:
+        metadata = modules / name / "package.json"
+        metadata.parent.mkdir(exist_ok=True)
+        metadata.write_text(json.dumps({"name": name, "version": version}), encoding="utf-8")
+        return metadata
 
+    install("textlint", "15.0.0")
+    manifest = install("textlint-rule-example", "1.0.0")
+    store = pyfltr.state.cache.CacheStore(cache_root=tmp_path / ".cache")
+    mock_run = mocker.patch(
+        "pyfltr.command.process.run_subprocess",
+        return_value=subprocess.CompletedProcess(["textlint"], returncode=0, stdout="ok"),
+    )
     config = pyfltr.config.config.create_default_config()
     config.values["textlint"] = True
-    config.values["textlint-path"] = "/bin/true"
+    config.values["textlint-runner"] = "direct"
+    config.values["textlint-path"] = str(executable)
 
-    mock_run.return_value = subprocess.CompletedProcess(["textlint"], returncode=0, stdout="ok")
-    result1 = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], cache_store=store, cache_run_id="01ABCDEFGH", start_cwd=tmp_path),
-    )
-    assert mock_run.call_count == 1
-    assert result1.cached is False
-    assert result1.cached_from is None
+    def execute(run_id: str) -> pyfltr.command.core_.CommandResult:
+        return pyfltr.command.dispatcher.execute_command(
+            "textlint",
+            _testconf.make_args(),
+            _testconf.make_execution_context(config, [target], cache_store=store, cache_run_id=run_id, start_cwd=tmp_path),
+        )
 
-    result2 = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], cache_store=store, cache_run_id="01XYZ", start_cwd=tmp_path),
-    )
+    assert not execute("first").cached
+    assert execute("same").cached_from == "first"
     assert mock_run.call_count == 1
-    assert result2.cached is True
-    assert result2.cached_from == "01ABCDEFGH"
+    install("textlint-rule-example", "2.0.0")
+    assert not execute("changed").cached
+    assert execute("same-new").cached_from == "changed"
+    assert mock_run.call_count == 2
+    manifest.unlink()
+    assert not execute("unknown").cached
+    assert not execute("still-unknown").cached
+    assert mock_run.call_count == 4
 
 
 def test_execute_command_non_cacheable_skips_cache(mocker, tmp_path: pathlib.Path) -> None:

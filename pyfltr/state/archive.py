@@ -154,13 +154,14 @@ class ArchiveStore:
             for record in aggregated:
                 f.write(json.dumps(record, ensure_ascii=False))
                 f.write("\n")
+        timing = result.normal_stage_timing or pyfltr.command.core_.StageTiming.from_result(result)
         meta: dict[str, typing.Any] = {
             "command": result.command,
             "type": result.command_type,
             "status": result.status,
             "returncode": result.returncode,
             "files": result.files,
-            "elapsed": round(result.elapsed, 3),
+            "elapsed": timing.elapsed,
             "diagnostics": len(result.errors),
         }
         if hint_urls:
@@ -171,10 +172,12 @@ class ArchiveStore:
             meta["slow_tests"] = [test.to_dict() for test in result.slow_tests]
         if result.pytest_executions:
             meta["pytest_executions"] = [dataclasses.asdict(execution) for execution in result.pytest_executions]
-        if result.started_at is not None:
-            meta["started_at"] = result.started_at
-        if result.finished_at is not None:
-            meta["finished_at"] = result.finished_at
+        if timing.started_at is not None:
+            meta["started_at"] = timing.started_at
+        if timing.finished_at is not None:
+            meta["finished_at"] = timing.finished_at
+        if result.fix_stage_timing is not None:
+            meta["fix_stage"] = dataclasses.asdict(result.fix_stage_timing)
         if result.launch_boundary_at is not None:
             meta["launch_boundary_at"] = result.launch_boundary_at
         (tool_dir / _TOOL_META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -8,8 +8,10 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import typing
@@ -28,6 +30,11 @@ _CONFIG_NAMES = ("mypy.ini", ".mypy.ini")
 _SHARED_CONFIG_NAMES = ("pyproject.toml", "setup.cfg")
 _REPOSITORY_ROOT_MARKERS = (".git", ".hg")
 _POLL_INTERVAL = 0.2
+_METADATA = ".pyfltr-worktree.json"
+_DISTRIBUTIONS = (
+    "import importlib.metadata as m, json; "
+    "print(json.dumps(sorted((d.metadata['Name'], d.version) for d in m.distributions())))"
+)
 _GIT_ENV_OVERRIDES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
 
 _local_locks_guard = threading.Lock()
@@ -46,30 +53,38 @@ def apply(
     arguments = params.commandline[prefix_len:]
     value = _explicit_cache_dir(arguments, env, cwd=cwd)
     commandline = params.commandline
+    worktree = None
     if value is None:
-        value = str(default_cache_dir(cwd))
+        default, worktree = _default_cache(cwd)
+        value = str(default)
         commandline = [*commandline[:prefix_len], f"--cache-dir={value}", *commandline[prefix_len:]]
     target = None if value == os.devnull else (cwd / value).resolve()
-    return dataclasses.replace(params, commandline=commandline, cache_lock_target=target)
+    return dataclasses.replace(params, commandline=commandline, cache_lock_target=target, cache_seed_worktree=worktree)
 
 
 def default_cache_dir(cwd: pathlib.Path) -> pathlib.Path:
-    """明示の無いmypyへ渡す保存先。同じGitリポジトリの全worktreeでサブプロジェクトごとに共有する。 pyfltr: allow-comment"""
-    key = _repository_key(cwd)
-    if key is None:
-        key = os.path.normcase(str(cwd.resolve()))
-    return pyfltr.user_cache.default_cache_root() / "mypy" / _digest(key)
+    """明示の無いmypyに渡す保存先。Git内ではworktreeごとに分かれる。 pyfltr: allow-comment"""
+    return _default_cache(cwd)[0]
+
+
+def _default_cache(cwd: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path | None]:
+    base = pyfltr.user_cache.default_cache_root() / "mypy"
+    repository = _repository_key(cwd)
+    if repository is None:
+        return base / _digest(os.path.normcase(str(cwd.resolve()))), None
+    key, worktree = repository
+    return base / _digest(key) / _digest(os.path.normcase(str(worktree))), worktree
 
 
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
 
 
-def _repository_key(cwd: pathlib.Path) -> str | None:
+def _repository_key(cwd: pathlib.Path) -> tuple[str, pathlib.Path] | None:
     env = {name: value for name, value in os.environ.items() if name not in _GIT_ENV_OVERRIDES}
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--git-common-dir", "--show-prefix"],
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "--show-prefix"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -83,11 +98,148 @@ def _repository_key(cwd: pathlib.Path) -> str | None:
     if result.returncode != 0 or not isinstance(result.stdout, str):
         return None
     lines = result.stdout.splitlines()
-    if not lines or not lines[0].strip():
+    if len(lines) < 2 or not lines[0] or not lines[1]:
         return None
-    common_dir = (cwd / lines[0].strip()).resolve()
-    prefix = lines[1].strip() if len(lines) > 1 else ""
-    return f"{os.path.normcase(str(common_dir))}\n{prefix}"
+    common_dir = pathlib.Path(lines[0]).resolve()
+    worktree = pathlib.Path(lines[1]).resolve()
+    prefix = lines[2] if len(lines) > 2 else ""
+    return f"{os.path.normcase(str(common_dir))}\n{prefix}", worktree
+
+
+@dataclasses.dataclass(frozen=True)
+class CacheMetadata:
+    worktree: str
+    fingerprint: str | None
+
+
+def run_with_default_cache(
+    request: pyfltr.command.core_.ExecutionRequest,
+    target: pathlib.Path,
+    worktree: pathlib.Path,
+) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
+    fingerprint = _dependency_fingerprint(request)
+    path = target / _METADATA
+    try:
+        _seed_and_clean(target, fingerprint)
+    except OSError as error:
+        _warn_seed_failure(target, error)
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)
+        _write_metadata(path, CacheMetadata(str(worktree), None))
+    except OSError as error:
+        _warn_seed_failure(target, error)
+
+    result = pyfltr.command.process.run_process(request)
+    if fingerprint is not None and not result.timeout_exceeded and result.returncode == 0:
+        try:
+            _write_metadata(path, CacheMetadata(str(worktree), fingerprint))
+        except OSError as error:
+            _warn_seed_failure(target, error)
+    return result
+
+
+def _dependency_fingerprint(request: pyfltr.command.core_.ExecutionRequest) -> str | None:
+    prefix = request.params.commandline_prefix
+    args = request.params.commandline[len(prefix) :]
+    cwd = request.cwd or request.ctx.base.start_cwd
+    config_file = _scan_arguments(args)[1]
+    found = _find_config(cwd, request.env) if config_file is None else _read_config(cwd / config_file)
+    settings = (found[1] or {}) if found is not None else {}
+    if (
+        any(arg == "--no-site-packages" or arg.partition("=")[0] == "--python-executable" for arg in args)
+        or bool(settings.get("no_site_packages"))
+        or settings.get("python_executable") is not None
+    ):
+        return None
+    if prefix == ["uv", "run", "--frozen", "mypy"]:
+        probe = [*prefix[:-1], "python"]
+    elif (
+        len(prefix) == 1
+        and pathlib.Path(prefix[0]).is_absolute()
+        and (pathlib.Path(prefix[0]).parent == pathlib.Path(sys.executable).parent and pathlib.Path(prefix[0]).stem == "mypy")
+    ):
+        probe = [sys.executable]
+    else:
+        return None
+    try:
+        observed = subprocess.run(
+            [*probe, "-c", _DISTRIBUTIONS],
+            capture_output=True,
+            encoding="utf-8",
+            timeout=15,
+            check=False,
+            cwd=cwd,
+            env=request.env,
+        )
+        if observed.returncode == 0 and observed.stdout.strip():
+            return _digest(observed.stdout.strip())
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def _read_metadata(candidate: pathlib.Path) -> CacheMetadata | None:
+    try:
+        values: typing.Any = json.loads((candidate / _METADATA).read_text(encoding="utf-8"))
+        worktree = values["worktree"]
+        fingerprint = values["fingerprint"]
+        if (
+            isinstance(worktree, str)
+            and pathlib.Path(worktree).is_absolute()
+            and _digest(os.path.normcase(worktree)) == candidate.name
+            and (fingerprint is None or isinstance(fingerprint, str))
+        ):
+            return CacheMetadata(worktree, fingerprint)
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
+
+
+def _write_metadata(path: pathlib.Path, meta: CacheMetadata) -> None:
+    payload = json.dumps(dataclasses.asdict(meta), ensure_ascii=False)
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        temp = pathlib.Path(directory) / _METADATA
+        temp.write_text(payload, encoding="utf-8")
+        temp.replace(path)
+
+
+def _seed_and_clean(target: pathlib.Path, fingerprint: str | None) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    entries: list[tuple[int, pathlib.Path]] = []
+    for candidate in target.parent.iterdir():
+        if candidate == target or candidate.is_symlink() or not candidate.is_dir():
+            continue
+        try:
+            timestamp = (candidate / _METADATA).stat().st_mtime_ns
+        except FileNotFoundError:
+            continue
+        entries.append((timestamp, candidate))
+    for _, candidate in sorted(entries, reverse=True):
+        with _try_hold(candidate) as acquired:
+            if not acquired or candidate.is_symlink():
+                continue
+            meta = _read_metadata(candidate)
+            if meta is None:
+                continue
+            try:
+                pathlib.Path(meta.worktree).stat()
+            except FileNotFoundError:
+                shutil.rmtree(candidate)
+                continue
+            if not target.exists() and fingerprint is not None and meta.fingerprint == fingerprint:
+                with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+                    copied = pathlib.Path(tmp) / "cache"
+                    shutil.copytree(candidate, copied, symlinks=True)
+                    copied.rename(target)
+
+
+def _warn_seed_failure(target: pathlib.Path, error: OSError) -> None:
+    pyfltr.warnings_.emit_warning(
+        source="mypy-cache-seed",
+        message=f"mypyのキャッシュ（{target}）を準備できませんでした: {error}。複写せずにmypyを実行します。",
+        hint="繰り返し発生する場合は、キャッシュ保存先の空き容量と書き込み権限を確認してください。",
+    )
 
 
 def _explicit_cache_dir(arguments: list[str], env: collections.abc.Mapping[str, str], *, cwd: pathlib.Path) -> str | None:
@@ -196,6 +348,38 @@ def _expand_variables(value: str, variables: collections.abc.Mapping[str, str]) 
     return re.sub(pattern, replace, value)
 
 
+def _lock_key(target: pathlib.Path) -> str:
+    return _digest(os.path.normcase(str(target)))
+
+
+def _file_lock(key: str) -> pyfltr.file_lock.FileLock:
+    return pyfltr.file_lock.FileLock(pyfltr.user_cache.default_cache_root() / "locks" / f"mypy-cache-{key}.lock")
+
+
+def _thread_lock(key: str) -> threading.Lock:
+    with _local_locks_guard:
+        return _local_locks.setdefault(key, threading.Lock())
+
+
+@contextlib.contextmanager
+def _try_hold(target: pathlib.Path) -> collections.abc.Generator[bool, None, None]:
+    key = _lock_key(target)
+    local = _thread_lock(key)
+    if not local.acquire(blocking=False):
+        yield False
+        return
+    try:
+        lock = _file_lock(key)
+        acquired = lock.try_acquire()
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                lock.release()
+    finally:
+        local.release()
+
+
 @contextlib.contextmanager
 def hold(
     target: pathlib.Path,
@@ -213,9 +397,8 @@ def hold(
     def aborted() -> bool:
         return pyfltr.command.process.termination_count() != terminations or (should_abort is not None and should_abort())
 
-    key = _digest(os.path.normcase(str(target)))
-    with _local_locks_guard:
-        local = _local_locks.setdefault(key, threading.Lock())
+    key = _lock_key(target)
+    local = _thread_lock(key)
     while not local.acquire(timeout=_POLL_INTERVAL):
         if aborted():
             raise pyfltr.command.process.InterruptedExecution
@@ -236,9 +419,8 @@ def _hold_file_lock(
     cwd: pathlib.Path | None,
     should_abort: collections.abc.Callable[[], bool],
 ) -> collections.abc.Generator[None, None, None]:
-    lock_dir = pyfltr.user_cache.default_cache_root() / "locks"
-    lock = pyfltr.file_lock.FileLock(lock_dir / f"mypy-cache-{key}.lock")
-    owner_path = lock_dir / f"mypy-cache-{key}.owner.json"
+    lock = _file_lock(key)
+    owner_path = lock.path.with_suffix(".owner.json")
     notified = False
     while not lock.try_acquire():
         if should_abort():

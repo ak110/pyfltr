@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
 import pathlib
+import re
 import typing
+
+import yaml
 
 import pyfltr.command.core_
 import pyfltr.config.model
@@ -16,6 +20,7 @@ class CacheStore(typing.Protocol):
         command: str,
         commandline: list[str],
         fix_stage: bool,
+        rule_versions: tuple[tuple[str, str], ...] = (),
         structured_output: bool,
         target_files: list[pathlib.Path],
         config_files: list[pathlib.Path],
@@ -61,3 +66,76 @@ def resolve_config_files(
     injected_names = set(info.config_inject_candidates)
     implicit_files = [root / name for name in info.config_files if name not in injected_names]
     return [injected_config_path, *implicit_files]
+
+
+_NODE_PACKAGE_NAME = re.compile(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_][a-z0-9_.-]*")
+
+
+def _textlint_package_name(name: str, prefix: str) -> str:
+    scope, slash, local = name.rpartition("/")
+    package = local if local.startswith(prefix) else prefix + local
+    return scope + slash + package
+
+
+def _project_package_version(base: pathlib.Path, name: str) -> str | None:
+    for directory in (base, *base.parents):
+        package_dir = directory / "node_modules" / name
+        if not package_dir.exists():
+            continue
+        manifest = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
+        if isinstance(manifest, dict) and manifest.get("name") == name:
+            version = manifest.get("version")
+            if isinstance(version, str) and version:
+                return version
+        return None
+    return None
+
+
+def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tuple[tuple[str, str], ...] | None:
+    params = request.params
+    cwd = request.cwd or request.ctx.base.start_cwd
+    base = cwd.resolve()
+    local_bin = base / "node_modules" / ".bin"
+    config_path = params.injected_config_path
+    if (
+        len(params.commandline_prefix) != 1
+        or pathlib.Path(params.commandline_prefix[0]).parent != local_bin
+        or pathlib.Path(params.commandline_prefix[0]).name not in {"textlint", "textlint.cmd"}
+        or config_path is None
+        or config_path.suffix in {".js", ".cjs"}
+        or params.additional_args
+        or request.env.get("NODE_OPTIONS")
+        or request.env.get("NODE_PATH")
+        or pyfltr.config.model.command_setting(request.ctx.config.values, "textlint", "args", [])
+    ):
+        return None
+    try:
+        resolved_config = config_path.resolve()
+        data = yaml.safe_load(resolved_config.read_text(encoding="utf-8"))
+        if (
+            not isinstance(data, dict)
+            or data.keys() - {"rules", "filters", "plugins"}
+            or not isinstance(data.get("rules"), dict)
+        ):
+            return None
+        packages = {"textlint"}
+        for key, prefix in (("rules", "textlint-rule-"), ("filters", "textlint-filter-rule-"), ("plugins", "textlint-plugin-")):
+            entries = data.get(key, {})
+            if not isinstance(entries, dict):
+                return None
+            for name, options in entries.items():
+                if options is False:
+                    continue
+                if not isinstance(name, str) or _NODE_PACKAGE_NAME.fullmatch(name) is None:
+                    return None
+                packages.add(_textlint_package_name(name, prefix))
+        versions = []
+        for name in sorted(packages):
+            package_root = base if name == "textlint" else resolved_config.parent
+            version = _project_package_version(package_root, name)
+            if version is None:
+                return None
+            versions.append((name, version))
+        return tuple(versions)
+    except (OSError, ValueError, yaml.YAMLError):
+        return None

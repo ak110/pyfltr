@@ -140,7 +140,7 @@ def _pytest_addopts(path: pathlib.Path) -> list[str] | None:
     raise ValueError("pytest addopts")
 
 
-def pytest_config_options(cwd: pathlib.Path, files: list[pathlib.Path]) -> PytestOptions:
+def _project_addopts(cwd: pathlib.Path, files: list[pathlib.Path]) -> list[str] | None:
     # 空の専用設定も有効であり、他の設定を隠しうる。探索順やどの設定が優先されるかは推測しない。 pyfltr: allow-comment
     try:
         locations = {cwd, *(file.parent for file in files)}
@@ -152,17 +152,39 @@ def pytest_config_options(cwd: pathlib.Path, files: list[pathlib.Path]) -> Pytes
                 path = directory / filename
                 try:
                     if not stat.S_ISREG(path.stat().st_mode):
-                        return PytestOptions(False)
+                        return None
                     options = _pytest_addopts(path)
                 except FileNotFoundError:
                     continue
                 if options is not None and options not in possible:
                     possible.append(options)
         if len(possible) > 1:
-            return PytestOptions(False)
-        return pytest_options(possible[0] if possible else [], cwd=cwd, files=files)
+            return None
+        return possible[0] if possible else []
     except (OSError, RuntimeError, ValueError, AttributeError, configparser.Error, tomlkit.exceptions.TOMLKitError):
-        return PytestOptions(False)
+        return None
+
+
+def pytest_config_options(cwd: pathlib.Path, files: list[pathlib.Path]) -> PytestOptions:
+    options = _project_addopts(cwd, files)
+    return PytestOptions(False) if options is None else pytest_options(options, cwd=cwd, files=files)
+
+
+def default_marker_filter(cwd: pathlib.Path, files: list[pathlib.Path]) -> str | None:
+    addopts = _project_addopts(cwd, files)
+    if addopts is None:
+        return None
+    markers = []
+    remaining = []
+    tokens = iter(addopts)
+    for token in tokens:
+        if token == "-m":
+            markers.append(next(tokens, ""))
+        else:
+            remaining.append(token)
+    if len(markers) != 1 or not markers[0] or not pytest_options(remaining, cwd=cwd, files=files).known:
+        return None
+    return markers[0]
 
 
 def merge_pytest_options(*sources: PytestOptions) -> PytestOptions:

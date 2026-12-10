@@ -191,6 +191,18 @@ class ExecutionContext:
         return self.base.cache_run_id
 
 
+@dataclasses.dataclass(frozen=True)
+class StageTiming:
+    elapsed: float
+    started_at: str | None
+    finished_at: str | None
+    status: str
+
+    @classmethod
+    def from_result(cls, result: "CommandResult") -> "StageTiming":
+        return cls(round(result.elapsed, 3), result.started_at, result.finished_at, result.status)
+
+
 @dataclasses.dataclass
 class CommandResult:
     command: str
@@ -339,6 +351,8 @@ class CommandResult:
 
     execution_units: "list[pyfltr.command.execution_details.ExecutionUnit] | None" = None
     execution_interrupted: bool = False
+    fix_stage_timing: StageTiming | None = None
+    normal_stage_timing: StageTiming | None = None
 
     @classmethod
     def from_run(
@@ -634,6 +648,8 @@ class ExecutionParams:
     """一時ファイルパスから元ファイルパスへ戻すための辞書。"""
     injected_config_path: pathlib.Path | None = None
     """コマンドラインへ自動注入した設定ファイルの絶対パス。"""
+    observe_default_pytest_marker: bool = False
+    cache_seed_worktree: pathlib.Path | None = None
     cache_lock_target: pathlib.Path | None = None
     """実行中に同じ値の他の実行と排他するキャッシュ保存先の絶対パス。排他しないツールでは`None`。 pyfltr: allow-comment"""
 

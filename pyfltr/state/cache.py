@@ -43,6 +43,7 @@ class CacheStore:
         command: str,
         commandline: list[str],
         fix_stage: bool,
+        rule_versions: tuple[tuple[str, str], ...] = (),
         structured_output: bool,
         target_files: list[pathlib.Path],
         config_files: list[pathlib.Path],
@@ -60,6 +61,10 @@ class CacheStore:
         hasher.update(f"structured={int(structured_output)}\n".encode())
         if subproject_cwd is not None:
             hasher.update(f"subproject={os.path.realpath(str(subproject_cwd))}\n".encode())
+        if rule_versions:
+            hasher.update(b"rule-versions:\n")
+            hasher.update(json.dumps(rule_versions, ensure_ascii=True).encode("ascii"))
+            hasher.update(b"\n")
         hasher.update(b"commandline:\n")
         for token in commandline:
             hasher.update(token.encode("utf-8"))

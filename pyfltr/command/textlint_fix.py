@@ -4,6 +4,7 @@ import pathlib
 import shlex
 import time
 
+import pyfltr.command.cache_policy
 import pyfltr.command.core_
 import pyfltr.command.process
 import pyfltr.config.config
@@ -24,11 +25,19 @@ logger = __import__("logging").getLogger(__name__)
 
 
 def _fix_cache_keys(
-    request: pyfltr.command.core_.ExecutionRequest, argv: list[str], targets: list[pathlib.Path]
+    request: pyfltr.command.core_.ExecutionRequest,
+    argv: list[str],
+    targets: list[pathlib.Path],
+    rule_versions: tuple[tuple[str, str], ...] | None,
 ) -> dict[pathlib.Path, str]:
     store = request.ctx.cache_store
     prefix_len = len(request.params.commandline_prefix)
-    if store is None or "--fix" not in argv[prefix_len:] or not set(argv[prefix_len:]) <= {"--fix", "--cache", "--no-cache"}:
+    if (
+        store is None
+        or rule_versions is None
+        or "--fix" not in argv[prefix_len:]
+        or not set(argv[prefix_len:]) <= {"--fix", "--cache", "--no-cache"}
+    ):
         return {}
     cwd = request.cwd or request.ctx.base.start_cwd
     configs = [cwd / name for name in request.params.command_info.config_files]
@@ -40,6 +49,7 @@ def _fix_cache_keys(
         command=request.command,
         commandline=argv,
         fix_stage=True,
+        rule_versions=rule_versions,
         structured_output=True,
         target_files=[],
         config_files=configs,
@@ -89,7 +99,9 @@ def _read_fix_report(output: str, cwd: pathlib.Path) -> tuple[set[pathlib.Path],
     return clean, "\n".join(diagnostics)
 
 
-def lint_confirmation_keys(request: pyfltr.command.core_.ExecutionRequest) -> dict[pathlib.Path, str]:
+def lint_confirmation_keys(
+    request: pyfltr.command.core_.ExecutionRequest, rule_versions: tuple[tuple[str, str], ...]
+) -> dict[pathlib.Path, str]:
     config = request.ctx.config
     lint_argv = build_invocation_argv(
         request.command, config, request.params.commandline_prefix, request.params.additional_args, fix_stage=False
@@ -103,7 +115,8 @@ def lint_confirmation_keys(request: pyfltr.command.core_.ExecutionRequest) -> di
     fix_argv = build_invocation_argv(
         request.command, config, request.params.commandline_prefix, request.params.additional_args, fix_stage=True
     )
-    return {target: key + "-lint" for target, key in _fix_cache_keys(request, fix_argv, request.params.targets).items()}
+    keys = _fix_cache_keys(request, fix_argv, request.params.targets, rule_versions)
+    return {target: key + "-lint" for target, key in keys.items()}
 
 
 def record_lint_confirmations(
@@ -124,7 +137,10 @@ def record_lint_confirmations(
         for item in results
         if isinstance(item, dict) and isinstance(item.get("filePath"), str) and item.get("messages") == []
     }
-    for target, key in lint_confirmation_keys(request).items():
+    versions = pyfltr.command.cache_policy.textlint_rule_versions(request)
+    if versions is None:
+        return
+    for target, key in lint_confirmation_keys(request, versions).items():
         if key == keys.get(target) and (request.ctx.base.start_cwd / target).resolve() in clean:
             _store_clean_marker(request, key)
 
@@ -160,9 +176,10 @@ def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
         fix_stage=True,
     )
     targets = request.params.targets
-    keys = _fix_cache_keys(request, step1_argv, targets)
+    rule_versions = pyfltr.command.cache_policy.textlint_rule_versions(request) if request.ctx.cache_store is not None else None
+    keys = _fix_cache_keys(request, step1_argv, targets, rule_versions)
     store = request.ctx.cache_store
-    lint_keys = lint_confirmation_keys(request) if keys else {}
+    lint_keys = lint_confirmation_keys(request, rule_versions) if keys and rule_versions is not None else {}
     pending = [
         (target, token)
         for target, token in zip(targets, target_strs, strict=True)
@@ -261,8 +278,9 @@ def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
     result.target_files = list(targets if len(procs) > 1 else fix_targets)
     if not step_failed and step1_changed:
         result.fixed_files = changed_files(digests_before, digests_after_step1)
-    if store is not None and clean and not step1_proc.timeout_exceeded and step1_proc.returncode in (0, 1):
-        current_keys = _fix_cache_keys(request, step1_argv, fix_targets)
+    if keys and store is not None and clean and not step1_proc.timeout_exceeded and step1_proc.returncode in (0, 1):
+        versions = pyfltr.command.cache_policy.textlint_rule_versions(request)
+        current_keys = _fix_cache_keys(request, step1_argv, fix_targets, versions)
         for target in fix_targets:
             if (
                 (request.ctx.base.start_cwd / target).resolve() in clean

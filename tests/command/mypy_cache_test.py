@@ -1,5 +1,6 @@
 import collections.abc
 import contextlib
+import json
 import os
 import pathlib
 import subprocess
@@ -61,12 +62,13 @@ def _injected(params: pyfltr.command.core_.ExecutionParams) -> list[str]:
 
 
 class TestDefaultCacheDir:
-    def test_shared_between_worktrees_of_same_repository(self, tmp_path: pathlib.Path) -> None:
+    def test_separates_worktrees_of_same_repository(self, tmp_path: pathlib.Path) -> None:
         main = _make_repository(tmp_path / "repo")
         _git(main, "worktree", "add", "-q", str(tmp_path / "wt"))
         first = pyfltr.command.mypy_cache.default_cache_dir(main)
         second = pyfltr.command.mypy_cache.default_cache_dir(tmp_path / "wt")
-        assert first == second
+        assert first != second
+        assert first.parent == second.parent
         assert first.is_relative_to(pyfltr.user_cache.default_cache_root())
 
     def test_differs_between_subprojects_and_repositories(self, tmp_path: pathlib.Path) -> None:
@@ -191,15 +193,21 @@ _HOLDER_SCRIPT = textwrap.dedent(
 
     with pyfltr.command.mypy_cache.hold(pathlib.Path(sys.argv[1])):
         print("held", os.getpid(), flush=True)
-        time.sleep(float(sys.argv[2]))
+        if sys.argv[2] == "pipe":
+            sys.stdin.readline()
+        else:
+            time.sleep(float(sys.argv[2]))
     """
 )
 
 
 @contextlib.contextmanager
-def _holder(target: pathlib.Path, seconds: float) -> collections.abc.Generator[tuple[subprocess.Popen[str], int], None, None]:
+def _holder(
+    target: pathlib.Path, seconds: float | None
+) -> collections.abc.Generator[tuple[subprocess.Popen[str], int], None, None]:
     with subprocess.Popen(
-        [sys.executable, "-c", _HOLDER_SCRIPT, str(target), str(seconds)],
+        [sys.executable, "-c", _HOLDER_SCRIPT, str(target), "pipe" if seconds is None else str(seconds)],
+        stdin=subprocess.PIPE if seconds is None else None,
         stdout=subprocess.PIPE,
         text=True,
     ) as proc:
@@ -212,6 +220,56 @@ def _holder(target: pathlib.Path, seconds: float) -> collections.abc.Generator[t
             yield proc, int(pid)
         finally:
             proc.kill()
+
+
+def _seed_source(worktree: pathlib.Path) -> pathlib.Path:
+    source = pyfltr.command.mypy_cache.default_cache_dir(worktree)
+    source.mkdir(parents=True)
+    (source / "mypy-data").write_text("warm", encoding="utf-8")
+    (source / ".pyfltr-worktree.json").write_text(
+        json.dumps({"worktree": str(worktree.resolve()), "fingerprint": "same"}), encoding="utf-8"
+    )
+    return source.resolve()
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_first_run_copies_only_matching_environment(tmp_path: pathlib.Path, same: bool) -> None:
+    worktree = _make_repository(tmp_path / "repo")
+    other = tmp_path / "new"
+    _git(worktree, "worktree", "add", "-q", str(other))
+    _seed_source(worktree)
+    target = pyfltr.command.mypy_cache.default_cache_dir(other).resolve()
+    with pyfltr.command.mypy_cache.hold(target):
+        # pylint: disable=protected-access  # 実プロセスを起動せず、複写の判定だけを固定する。
+        pyfltr.command.mypy_cache._seed_and_clean(target, "same" if same else "different")
+    assert (target / "mypy-data").is_file() is same
+
+
+def test_seed_and_cleanup_do_not_touch_cache_held_by_another_process(tmp_path: pathlib.Path) -> None:
+    main = _make_repository(tmp_path / "repo")
+    origin = tmp_path / "origin"
+    destination = tmp_path / "destination"
+    _git(main, "worktree", "add", "-q", str(origin))
+    _git(main, "worktree", "add", "-q", str(destination))
+    source = _seed_source(origin)
+    target = pyfltr.command.mypy_cache.default_cache_dir(destination).resolve()
+
+    # pylint: disable=protected-access  # 競合中に複写・削除しない処理を実プロセスの排他で調べる。
+    with _holder(source, None) as (holder, _pid):
+        with pyfltr.command.mypy_cache.hold(target):
+            pyfltr.command.mypy_cache._seed_and_clean(target, "same")
+            assert not target.exists()
+            _git(main, "worktree", "remove", str(origin))
+            pyfltr.command.mypy_cache._seed_and_clean(target, "same")
+            assert source.is_dir()
+        assert holder.stdin is not None
+        holder.stdin.close()
+        assert holder.wait(timeout=10) == 0
+
+    with pyfltr.command.mypy_cache.hold(target):
+        pyfltr.command.mypy_cache._seed_and_clean(target, "same")
+    assert not source.exists()
+    assert not target.exists()
 
 
 class TestHold:

@@ -395,6 +395,7 @@ def test_textlint_fix_mode_disables_cache_only_in_fix_step(mocker, tmp_path: pat
 
 
 def test_textlint_fix_cache_only_skips_unchanged_clean_files(mocker, tmp_path: pathlib.Path) -> None:
+    mocker.patch("pyfltr.command.cache_policy.textlint_rule_versions", return_value=(("textlint-rule-test", "1.0.0"),))
     config = pyfltr.config.config.create_default_config()
     config.values["textlint"] = True
     store = pyfltr.state.cache.CacheStore(tmp_path / "cache")

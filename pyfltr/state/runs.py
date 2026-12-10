@@ -60,7 +60,7 @@ def collect_tool_summaries(
             "diagnostics": tool_meta.get("diagnostics"),
             "elapsed": tool_meta.get("elapsed"),
         }
-        for key in ("started_at", "finished_at", "launch_boundary_at"):
+        for key in ("started_at", "finished_at", "launch_boundary_at", "fix_stage"):
             if tool_meta.get(key) is not None:
                 summary[key] = tool_meta[key]
         slow_tests = tool_meta.get("slow_tests")
@@ -97,7 +97,13 @@ def _elapsed_between(started_at: typing.Any, finished_at: typing.Any) -> float |
     if not isinstance(started_at, str) or not isinstance(finished_at, str):
         return None
     try:
-        delta = dt.datetime.fromisoformat(finished_at) - dt.datetime.fromisoformat(started_at)
+        start = dt.datetime.fromisoformat(started_at)
+        finish = dt.datetime.fromisoformat(finished_at)
+        if (start.tzinfo is None) != (finish.tzinfo is None):
+            return None
+        start_utc = start.replace(tzinfo=dt.UTC) if start.tzinfo is None else start.astimezone(dt.UTC)
+        finish_utc = finish.replace(tzinfo=dt.UTC) if finish.tzinfo is None else finish.astimezone(dt.UTC)
+        delta = finish_utc - start_utc
     except ValueError:
         return None
     return round(delta.total_seconds(), 3)

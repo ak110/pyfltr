@@ -1,7 +1,9 @@
 import dataclasses
+import os
 import pathlib
 import random
 import shlex
+import tempfile
 import time
 import typing
 
@@ -483,16 +485,20 @@ def _prepare_cache_context(
     config_base_cwd: pathlib.Path,
     injected_config_path: pathlib.Path | None,
     subproject_cwd: pathlib.Path | None = None,
+    rule_versions: tuple[tuple[str, str], ...] | None = None,
 ) -> CacheContext | None:
     if cache_store is None or not command_info.cacheable or fix_args is not None:
         return None
     if not pyfltr.command.cache_policy.is_cacheable(command, config, additional_args):
+        return None
+    if command == "textlint" and rule_versions is None:
         return None
     structured_spec = pyfltr.command.structured_output.get_structured_output_spec(command, config)
     key = cache_store.compute_key(
         command=command,
         commandline=commandline,
         fix_stage=False,
+        rule_versions=rule_versions or (),
         structured_output=structured_spec is not None,
         target_files=targets,
         config_files=pyfltr.command.cache_policy.resolve_config_files(
@@ -508,6 +514,11 @@ def _prepare_cache_context(
 
 
 def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.core_.CommandResult:
+    rule_versions = (
+        pyfltr.command.cache_policy.textlint_rule_versions(request)
+        if request.command == "textlint" and request.ctx.cache_store is not None
+        else None
+    )
     cache_context = _prepare_cache_context(
         request.command,
         request.params.command_info,
@@ -521,9 +532,10 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
         config_base_cwd=request.cwd if request.cwd is not None else request.ctx.base.start_cwd,
         injected_config_path=request.params.injected_config_path,
         subproject_cwd=request.ctx.subproject_cwd,
+        rule_versions=rule_versions,
     )
     lint_confirmation_keys = (
-        pyfltr.command.textlint_fix.lint_confirmation_keys(request) if request.command == "textlint" else {}
+        pyfltr.command.textlint_fix.lint_confirmation_keys(request, rule_versions) if rule_versions is not None else {}
     )
     if cache_context is not None:
         cached_result = cache_context.lookup()
@@ -535,8 +547,9 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
             return cached_result
 
     pytest_execution = None
+    marker_excluded = False
     if request.command == "pytest":
-        proc, pytest_execution = _run_observed_pytest(request)
+        proc, pytest_execution, marker_excluded = _run_observed_pytest(request)
     elif request.command == "lychee":
         proc = pyfltr.command.process.record_execution(request, _run_lychee)
     elif request.params.cache_lock_target is not None:
@@ -575,13 +588,26 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
 
     if pytest_execution is not None:
         result.pytest_executions.append(pytest_execution)
+    if marker_excluded:
+        message = "指定したテストはすべてpytestのaddoptsのマーカー指定で除外されたため、スキップしました。"
+        result.returncode = None
+        result.output = f"{message}\n{output}"
+        pyfltr.warnings_.emit_warning(
+            source="pytest-marker-selection",
+            message=message,
+            hint="実行する場合はpytest設定のaddoptsにある-mの指定を見直してください。",
+        )
 
     if request.command == "lychee" and proc.returncode == 2 and not proc.timeout_exceeded:
         classification = pyfltr.command.lychee.classify_failures(output)
         if classification is not None and classification[0]:
             result.severity = "warning"
 
-    if cache_context is not None and returncode == 0:
+    if (
+        cache_context is not None
+        and returncode == 0
+        and (rule_versions is None or rule_versions == pyfltr.command.cache_policy.textlint_rule_versions(request))
+    ):
         cache_context.store(result, run_id=request.ctx.cache_run_id)
 
     return result
@@ -592,6 +618,7 @@ def _run_observed_pytest(
 ) -> tuple[
     pyfltr.command.process.CompletedProcessWithTimeoutInfo,
     pyfltr.command.verification_evidence.PytestExecution | None,
+    bool,
 ]:
     root = request.ctx.base.start_cwd
     cwd = request.cwd or root
@@ -608,10 +635,14 @@ def _run_observed_pytest(
     )
     options = pyfltr.command.verification_evidence.PytestOptions(known=False)
     prefix = params.commandline_prefix
+    marker = None
     if (
         file_scope
         and params.command_info.builtin
-        and prefix == ["uv", "run", "--frozen", "pytest"]
+        and (
+            prefix == ["uv", "run", "--frozen", "pytest"]
+            or (len(prefix) == 1 and pathlib.Path(prefix[0]).stem == "pytest" and params.effective_runner == "direct")
+        )
         and not request.env.get("PYTEST_PLUGINS")
     ):
         options = pyfltr.command.verification_evidence.pytest_options(params.commandline[len(prefix) : -count], cwd=cwd)
@@ -620,7 +651,18 @@ def _run_observed_pytest(
         )
         files = [cwd / file for file in file_args]
         config_options = pyfltr.command.verification_evidence.pytest_config_options(cwd, files)
-        options = pyfltr.command.verification_evidence.merge_pytest_options(config_options, env_options, options)
+        if (
+            params.observe_default_pytest_marker
+            and options.known
+            and env_options.known
+            and not config_options.known
+            and all(file.is_file() for file in files)
+        ):
+            marker = pyfltr.command.verification_evidence.default_marker_filter(cwd, files)
+        if prefix == ["uv", "run", "--frozen", "pytest"]:
+            options = pyfltr.command.verification_evidence.merge_pytest_options(config_options, env_options, options)
+        else:
+            options = pyfltr.command.verification_evidence.PytestOptions(known=False)
 
     started_at: str | None = None
     finished_at: str | None = None
@@ -639,20 +681,52 @@ def _run_observed_pytest(
             request.ctx.on_subprocess_end()
 
     ctx = dataclasses.replace(request.ctx, on_subprocess_start=on_start, on_subprocess_end=on_end)
-    proc = pyfltr.command.process.run_recorded_process(dataclasses.replace(request, ctx=ctx))
+    proc, marker_excluded = _observe_pytest_marker_filter(dataclasses.replace(request, ctx=ctx), marker)
     if started_at is None or finished_at is None:
-        return proc, None
+        return proc, None, marker_excluded
 
-    return proc, pyfltr.command.verification_evidence.PytestExecution(
-        cwd=str(cwd),
-        files=[pyfltr.paths.to_start_relative(path, start_cwd=root) for path in params.targets] if file_scope else [],
-        file_scope_confirmed=file_scope and options.known and proc.returncode == 0 and not proc.timeout_exceeded,
-        options=options,
-        started_at=started_at,
-        finished_at=finished_at,
-        returncode=proc.returncode,
-        timed_out=proc.timeout_exceeded,
+    return (
+        proc,
+        pyfltr.command.verification_evidence.PytestExecution(
+            cwd=str(cwd),
+            files=[pyfltr.paths.to_start_relative(path, start_cwd=root) for path in params.targets] if file_scope else [],
+            file_scope_confirmed=file_scope and options.known and proc.returncode == 0 and not proc.timeout_exceeded,
+            options=options,
+            started_at=started_at,
+            finished_at=finished_at,
+            returncode=proc.returncode,
+            timed_out=proc.timeout_exceeded,
+        ),
+        marker_excluded,
     )
+
+
+def _observe_pytest_marker_filter(
+    request: pyfltr.command.core_.ExecutionRequest, marker: str | None
+) -> tuple[pyfltr.command.process.CompletedProcessWithTimeoutInfo, bool]:
+    if marker is None:
+        return pyfltr.command.process.run_recorded_process(request), False
+    try:
+        directory = tempfile.TemporaryDirectory()
+    except OSError:
+        return pyfltr.command.process.run_recorded_process(request), False
+    plugin_dir = str(pathlib.Path(__file__).resolve().parent.parent / "pytest_plugins")
+    env = {
+        **request.env,
+        "_PYFLTR_PYTEST_MARK_REPORT": directory.name,
+        "_PYFLTR_PYTEST_DEFAULT_MARK": marker,
+        "PYTEST_PLUGINS": "pyfltr_marker_observer",
+        "PYTHONPATH": os.pathsep.join(filter(None, (request.env.get("PYTHONPATH"), plugin_dir))),
+    }
+    with directory:
+        proc = pyfltr.command.process.run_recorded_process(dataclasses.replace(request, env=env))
+        if proc.returncode != 5 or proc.timeout_exceeded:
+            return proc, False
+        try:
+            reports = {path.name.split("-", 1)[0] for path in pathlib.Path(directory.name).iterdir()}
+        except OSError:
+            return proc, False
+        return proc, reports == {"marked"}
 
 
 def _run_with_cache_lock(
@@ -661,6 +735,8 @@ def _run_with_cache_lock(
     target = request.params.cache_lock_target
     assert target is not None
     with pyfltr.command.mypy_cache.hold(target, cwd=request.cwd, should_abort=request.ctx.is_interrupted):
+        if request.params.cache_seed_worktree is not None:
+            return pyfltr.command.mypy_cache.run_with_default_cache(request, target, request.params.cache_seed_worktree)
         return pyfltr.command.process.run_process(request)
 
 
@@ -928,8 +1004,15 @@ def _dispatch_command(
         config, command, via_mise=params.via_mise, effective_runner=params.effective_runner
     )
 
-    if command == "pytest" and config.values.get("pytest-impact-selection") is True:
-        env["TESTSCOPE"] = "off"
+    if command == "pytest":
+        root = ctx.base.start_cwd
+        explicit = {pyfltr.paths.to_match_key(path, start_cwd=root) for path in args.targets}
+        if args.subcommand in {"run", "run-for-agent"} and explicit.intersection(
+            pyfltr.paths.to_match_key(path, start_cwd=root) for path in targets
+        ):
+            params = dataclasses.replace(params, observe_default_pytest_marker=True)
+        if config.values.get("pytest-impact-selection") is True:
+            env["TESTSCOPE"] = "off"
     if command == "mypy":
         params = pyfltr.command.mypy_cache.apply(params, env, cwd=ctx.effective_cwd)
 
