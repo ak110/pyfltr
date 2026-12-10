@@ -316,3 +316,24 @@ def test_text_pipeline_selects_ui_on_terminal(
     expect_ui = explicit_ui or agent_indicator is None
     assert ui.called is expect_ui
     assert cli.called is not expect_ui
+
+
+def test_text_pipeline_uses_cli_without_stdin(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
+    args = _make_args(tmp_path, commands=["textlint"])
+    args.output_format = "text"
+    args.no_ui = False
+    monkeypatch.setattr("sys.stdin", None)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    config = pyfltr.config.config.create_default_config()
+    config.values["textlint"] = True
+    config.values["respect-gitignore"] = False
+    ui = unittest.mock.Mock()
+    cli = unittest.mock.Mock(return_value=[])
+    monkeypatch.setattr(pyfltr.output.ui, "run_commands_with_ui", ui)
+    monkeypatch.setattr(pyfltr.cli.pipeline, "run_commands_with_cli", cli)
+
+    result = pyfltr.cli.pipeline.run_pipeline(args, ["textlint"], config, start_cwd=tmp_path)
+
+    assert result.exit_code == 0
+    ui.assert_not_called()
+    cli.assert_called_once()

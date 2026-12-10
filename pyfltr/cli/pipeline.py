@@ -54,7 +54,12 @@ lock = pyfltr.output.logging_.text_output_lock
 
 
 def can_use_ui() -> bool:
-    return sys.stdin.isatty() and sys.stdout.isatty() and pyfltr.cli.output_format.detect_agent_indicator() is None
+    return (
+        sys.stdin is not None
+        and sys.stdin.isatty()
+        and sys.stdout.isatty()
+        and pyfltr.cli.output_format.detect_agent_indicator() is None
+    )
 
 
 class PipelineOutcome(typing.NamedTuple):
