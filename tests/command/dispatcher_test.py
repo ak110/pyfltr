@@ -943,6 +943,22 @@ def test_mypy_receives_default_cache_dir_and_internal_error_is_not_retried(mocke
     assert all(unit.retry_count == 0 for unit in result.execution_units or [])
 
 
+def test_mypy_unwritable_lock_reports_a_failed_command(mocker, tmp_path: pathlib.Path) -> None:
+    target = tmp_path / "foo.py"
+    target.write_text("x = 1\n", encoding="utf-8")
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess")
+    mocker.patch("pyfltr.file_lock.FileLock.try_acquire", side_effect=PermissionError("test"))
+    config = pyfltr.config.config.create_default_config()
+    config.values["mypy"] = True
+    ctx = _testconf.make_execution_context(config, [target], start_cwd=tmp_path)
+
+    result = pyfltr.command.dispatcher.execute_command("mypy", _testconf.make_args(), ctx)
+
+    mock_run.assert_not_called()
+    assert result.status == "failed"
+    assert "ロックを取得できません" in result.output
+
+
 def test_mypy_interrupted_while_waiting_for_cache_lock_does_not_start(mocker, tmp_path: pathlib.Path) -> None:
     target = tmp_path / "foo.py"
     target.write_text("x = 1\n")

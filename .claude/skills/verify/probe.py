@@ -14,9 +14,10 @@ import typing
 import tomlkit
 
 import pyfltr
+import pyfltr.command.mypy_cache
 
 
-def cli(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], *args: str) -> None:
+def cli(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], *args: str) -> str:
     """CLIの出力と終了コードを保存する。"""
     result = subprocess.run(
         [sys.executable, "-m", "pyfltr", *args],
@@ -32,9 +33,17 @@ def cli(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], *arg
         encoding="utf-8",
     )
     result.check_returncode()
+    return result.stdout
 
 
-def mcp(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], tool: str) -> None:
+def mcp(
+    project: pathlib.Path,
+    evidence: pathlib.Path,
+    env: dict[str, str],
+    tool: str,
+    *,
+    run_target: tuple[str, str] = ("sample.txt", "probe"),
+) -> dict[str, typing.Any]:
     """stdioの初期化と1件のツール呼出しを記録する。"""
     messages: queue.Queue[str | None] = queue.Queue()
     rpc_log = evidence / "rpc.jsonl"
@@ -122,7 +131,7 @@ def mcp(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], tool
                 raise failure("initialize", "tools能力がない")
             send("notifications/initialized", {})
             args: dict[str, object] = (
-                {"paths": ["sample.txt"], "commands": ["probe"], "work_dir": str(project), "no_cache": True}
+                {"paths": [run_target[0]], "commands": [run_target[1]], "work_dir": str(project), "no_cache": True}
                 if tool == "run"
                 else {"paths": [str(project / "sample.txt")], "pattern": "before", "replacement": "after", "show_changes": True}
             )
@@ -149,6 +158,7 @@ def mcp(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], tool
             log("exit", process.returncode)
         if process.returncode or reader.is_alive():
             raise failure("終了", f"終了コード={process.returncode}、受信スレッド稼働中={reader.is_alive()}")
+        return content
 
 
 def exercise(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], operation: str) -> None:
@@ -199,10 +209,57 @@ def exercise(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str],
         raise RuntimeError(f"{observed.name}: {actual!r} != {expected!r}")
 
 
+def exercise_mypy(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], *, via_mcp: bool) -> None:
+    (project / "sample.py").write_text("value: int = 1\n", encoding="utf-8")
+    (project / "mypy.ini").write_text("[mypy]\n", encoding="utf-8")
+    (project / "pyproject.toml").write_text(
+        '[tool.pyfltr]\nmypy = true\nmypy-runner = "direct"\nmypy-extend-args = ["--config-file=mypy.ini"]\n',
+        encoding="utf-8",
+    )
+    env["PATH"] = f"{pathlib.Path(sys.executable).parent}{os.pathsep}{env.get('PATH', '')}"
+    cache = pathlib.Path(env["MYPY_CACHE_DIR"])
+    lock = pyfltr.command.mypy_cache.cache_lock_path(cache)
+    try:
+        if via_mcp:
+            commands = mcp(project, evidence, env, "run", run_target=("sample.py", "mypy")).get("commands", [])
+        else:
+            stdout = cli(
+                project,
+                evidence,
+                env,
+                "run",
+                "sample.py",
+                "--commands=mypy",
+                "--no-cache",
+                "--no-quiet",
+                "--output-format=jsonl",
+            )
+            commands = [record for line in stdout.splitlines() if (record := json.loads(line)).get("kind") == "command"]
+    finally:
+        (evidence / "mypy-lock.json").write_text(
+            json.dumps(
+                {"path": str(lock), "created": lock.is_file(), "inside_project": lock.resolve().is_relative_to(project)}
+            ),
+            encoding="utf-8",
+        )
+    if not any(command.get("command") == "mypy" and command.get("status") == "succeeded" for command in commands):
+        raise RuntimeError("mypyの成功を確認できない。CLIまたはMCPの実行結果を確認する。")
+    files = sorted(
+        path.relative_to(cache).as_posix()
+        for path in cache.rglob("*")
+        if path.is_file() and not path.is_relative_to(lock.parent)
+    )
+    (evidence / "mypy-cache.json").write_text(json.dumps(files), encoding="utf-8")
+    if not files or not lock.is_file() or not lock.resolve().is_relative_to(project):
+        raise RuntimeError("実行後に一時プロジェクトのmypyキャッシュが見つからない。CLIまたはMCPの実行結果を確認する。")
+
+
 def main() -> None:
     """新規の証拠ディレクトリを確保し、一時プロジェクトを後始末する。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=["run", "ci", "fast", "grep", "replace", "mcp-run", "mcp-replace"])
+    parser.add_argument(
+        "operation", choices=["run", "ci", "fast", "grep", "replace", "mcp-run", "mcp-replace", "mypy", "mcp-mypy"]
+    )
     parser.add_argument("evidence", type=pathlib.Path)
     args = parser.parse_args()
     evidence = args.evidence.resolve()
@@ -215,16 +272,20 @@ def main() -> None:
         project = pathlib.Path(directory)
         env = {
             **os.environ,
+            "MYPY_CACHE_DIR": str(project / "mypy-cache"),
             "PYFLTR_CACHE_DIR": str(project / "cache"),
             "PYFLTR_GLOBAL_CONFIG": str(project / "global.toml"),
             "PYTHONPATH": str(repo),
             "PYTHONIOENCODING": "utf-8",
         }
         (project / "global.toml").touch()
-        state = {key: env[key] for key in ("PYFLTR_CACHE_DIR", "PYFLTR_GLOBAL_CONFIG", "PYTHONPATH")}
+        state = {key: env[key] for key in ("MYPY_CACHE_DIR", "PYFLTR_CACHE_DIR", "PYFLTR_GLOBAL_CONFIG", "PYTHONPATH")}
         (evidence / "state.json").write_text(json.dumps({"module": str(module), **state}), encoding="utf-8")
         cli(project, evidence, env, "--version")
-        exercise(project, evidence, env, args.operation)
+        if args.operation in {"mypy", "mcp-mypy"}:
+            exercise_mypy(project, evidence, env, via_mcp=args.operation == "mcp-mypy")
+        else:
+            exercise(project, evidence, env, args.operation)
     if project.exists():
         raise RuntimeError(f"Cleanup failed: {project}")
     (evidence / "cleanup.txt").write_text(f"removed: {project}\n", encoding="utf-8")

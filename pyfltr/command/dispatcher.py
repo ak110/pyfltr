@@ -1,3 +1,4 @@
+import contextlib
 import dataclasses
 import os
 import pathlib
@@ -734,7 +735,20 @@ def _run_with_cache_lock(
 ) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
     target = request.params.cache_lock_target
     assert target is not None
-    with pyfltr.command.mypy_cache.hold(target, cwd=request.cwd, should_abort=request.ctx.is_interrupted):
+    with contextlib.ExitStack() as stack:
+        try:
+            stack.enter_context(
+                pyfltr.command.mypy_cache.hold(target, cwd=request.cwd, should_abort=request.ctx.is_interrupted)
+            )
+        except OSError as error:
+            return pyfltr.command.process.CompletedProcessWithTimeoutInfo(
+                args=request.params.commandline,
+                returncode=2,
+                stdout=(
+                    f"mypyのキャッシュ保存先 `{target}` のロックを取得できません: {error}\n"
+                    "`cache_dir`または`MYPY_CACHE_DIR`に書き込める保存先を指定してください。"
+                ),
+            )
         if request.params.cache_seed_worktree is not None:
             return pyfltr.command.mypy_cache.run_with_default_cache(request, target, request.params.cache_seed_worktree)
         return pyfltr.command.process.run_process(request)

@@ -31,6 +31,7 @@ _SHARED_CONFIG_NAMES = ("pyproject.toml", "setup.cfg")
 _REPOSITORY_ROOT_MARKERS = (".git", ".hg")
 _POLL_INTERVAL = 0.2
 _METADATA = ".pyfltr-worktree.json"
+_LOCK_DIR = ".pyfltr-lock"
 _DISTRIBUTIONS = (
     "import importlib.metadata as m, json; "
     "print(json.dumps(sorted((d.metadata['Name'], d.version) for d in m.distributions())))"
@@ -231,13 +232,24 @@ def _seed_and_clean(target: pathlib.Path, fingerprint: str | None) -> None:
             try:
                 pathlib.Path(meta.worktree).stat()
             except FileNotFoundError:
-                shutil.rmtree(candidate)
+                for child in candidate.iterdir():
+                    if child.name == _LOCK_DIR:
+                        continue
+                    if child.is_dir() and not child.is_symlink():
+                        shutil.rmtree(child)
+                    else:
+                        child.unlink()
                 continue
-            if not target.exists() and fingerprint is not None and meta.fingerprint == fingerprint:
+            if (
+                fingerprint is not None
+                and meta.fingerprint == fingerprint
+                and not any(child.name != _LOCK_DIR for child in target.iterdir())
+            ):
                 with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
                     copied = pathlib.Path(tmp) / "cache"
-                    shutil.copytree(candidate, copied, symlinks=True)
-                    copied.rename(target)
+                    shutil.copytree(candidate, copied, symlinks=True, ignore=shutil.ignore_patterns(_LOCK_DIR))
+                    for child in copied.iterdir():
+                        child.rename(target / child.name)
 
 
 def _warn_seed_failure(target: pathlib.Path, error: OSError) -> None:
@@ -358,8 +370,8 @@ def _lock_key(target: pathlib.Path) -> str:
     return _digest(os.path.normcase(str(target)))
 
 
-def _file_lock(key: str) -> pyfltr.file_lock.FileLock:
-    return pyfltr.file_lock.FileLock(pyfltr.user_cache.default_cache_root() / "locks" / f"mypy-cache-{key}.lock")
+def cache_lock_path(target: pathlib.Path) -> pathlib.Path:
+    return target / _LOCK_DIR / "mypy.lock"
 
 
 def _thread_lock(key: str) -> threading.Lock:
@@ -375,7 +387,7 @@ def _try_hold(target: pathlib.Path) -> collections.abc.Generator[bool, None, Non
         yield False
         return
     try:
-        lock = _file_lock(key)
+        lock = pyfltr.file_lock.FileLock(cache_lock_path(target))
         acquired = lock.try_acquire()
         try:
             yield acquired
@@ -409,7 +421,7 @@ def hold(
         if aborted():
             raise pyfltr.command.process.InterruptedExecution
     try:
-        with _hold_file_lock(target, key, cwd=cwd, should_abort=aborted):
+        with _hold_file_lock(target, cwd=cwd, should_abort=aborted):
             if aborted():
                 raise pyfltr.command.process.InterruptedExecution
             yield
@@ -420,21 +432,22 @@ def hold(
 @contextlib.contextmanager
 def _hold_file_lock(
     target: pathlib.Path,
-    key: str,
     *,
     cwd: pathlib.Path | None,
     should_abort: collections.abc.Callable[[], bool],
 ) -> collections.abc.Generator[None, None, None]:
-    lock = _file_lock(key)
+    lock = pyfltr.file_lock.FileLock(cache_lock_path(target))
+    acquired = lock.try_acquire()
     owner_path = lock.path.with_suffix(".owner.json")
     notified = False
-    while not lock.try_acquire():
+    while not acquired:
         if should_abort():
             raise pyfltr.command.process.InterruptedExecution
         if not notified:
             notified = True
             _notify_wait(target, owner_path)
         time.sleep(_POLL_INTERVAL)
+        acquired = lock.try_acquire()
     try:
         with contextlib.suppress(OSError):
             owner_path.write_text(

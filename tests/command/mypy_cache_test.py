@@ -205,12 +205,18 @@ _HOLDER_SCRIPT = textwrap.dedent(
 
 @contextlib.contextmanager
 def _holder(
-    target: pathlib.Path, seconds: float | None
+    target: pathlib.Path, seconds: float | None, *, pyfltr_cache: pathlib.Path | None = None
 ) -> collections.abc.Generator[tuple[subprocess.Popen[str], int], None, None]:
+    env = dict(os.environ)
+    if pyfltr_cache is not None:
+        env["PYFLTR_CACHE_DIR"] = str(pyfltr_cache)
+        env["XDG_STATE_HOME"] = str(pyfltr_cache / "state")
+        env["WIN_PD_OVERRIDE_LOCAL_APPDATA"] = str(pyfltr_cache / "state")
     with subprocess.Popen(
         [sys.executable, "-c", _HOLDER_SCRIPT, str(target), "pipe" if seconds is None else str(seconds)],
         stdin=subprocess.PIPE if seconds is None else None,
         stdout=subprocess.PIPE,
+        env=env,
         text=True,
     ) as proc:
         assert proc.stdout is not None
@@ -260,7 +266,7 @@ def test_seed_and_cleanup_do_not_touch_cache_held_by_another_process(tmp_path: p
     with _holder(source, None) as (holder, _pid):
         with pyfltr.command.mypy_cache.hold(target):
             pyfltr.command.mypy_cache._seed_and_clean(target, "same")
-            assert not target.exists()
+            assert not (target / "mypy-data").exists()
             _git(main, "worktree", "remove", str(origin))
             pyfltr.command.mypy_cache._seed_and_clean(target, "same")
             assert source.is_dir()
@@ -270,14 +276,32 @@ def test_seed_and_cleanup_do_not_touch_cache_held_by_another_process(tmp_path: p
 
     with pyfltr.command.mypy_cache.hold(target):
         pyfltr.command.mypy_cache._seed_and_clean(target, "same")
-    assert not source.exists()
-    assert not target.exists()
+    assert set(source.iterdir()) == {pyfltr.command.mypy_cache.cache_lock_path(source).parent}
+    assert set(target.iterdir()) == {pyfltr.command.mypy_cache.cache_lock_path(target).parent}
 
 
 class TestHold:
-    def test_waits_for_other_process_and_warns(self, tmp_path: pathlib.Path) -> None:
+    @pytest.mark.skipif(sys.platform == "win32", reason="親ディレクトリの書込権限をPOSIXのモードで制限する")
+    def test_existing_cache_with_read_only_parent(self, tmp_path: pathlib.Path) -> None:
+        parent = tmp_path / "parent"
+        cache = parent / "cache"
+        cache.mkdir(parents=True)
+        parent.chmod(0o555)
+        try:
+            if os.access(parent, os.W_OK):
+                pytest.skip("実行ユーザーが書込モードを無視できる")
+            with pyfltr.command.mypy_cache.hold(cache):
+                (cache / "mypy-data").touch()
+            assert (cache / "mypy-data").is_file()
+            assert pyfltr.command.mypy_cache.cache_lock_path(cache).is_file()
+        finally:
+            parent.chmod(0o755)
+
+    def test_waits_for_other_process_and_warns(self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
         target = tmp_path / "cache"
-        with _holder(target, 1.5) as (holder, holder_pid):
+        monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "caller-state"))
+        monkeypatch.setenv("WIN_PD_OVERRIDE_LOCAL_APPDATA", str(tmp_path / "caller-state"))
+        with _holder(target, 1.5, pyfltr_cache=tmp_path / "other-pyfltr-cache") as (holder, holder_pid):
             started = time.monotonic()
             with pyfltr.command.mypy_cache.hold(target):
                 waited = time.monotonic() - started
@@ -287,9 +311,13 @@ class TestHold:
         assert len(warnings) == 1
         assert str(target) in warnings[0]["message"]
         assert f"pid={holder_pid}" in warnings[0]["message"]
+        assert pyfltr.command.mypy_cache.cache_lock_path(target).is_file()
+        assert set(tmp_path.iterdir()) == {target}
+        assert not (tmp_path / "caller-state").exists()
+        assert not (tmp_path / "other-pyfltr-cache" / "state").exists()
 
     def test_different_targets_do_not_wait(self, tmp_path: pathlib.Path) -> None:
-        with _holder(tmp_path / "first", 30):
+        with _holder(tmp_path / "first", 30, pyfltr_cache=tmp_path / "other-pyfltr-cache"):
             started = time.monotonic()
             with pyfltr.command.mypy_cache.hold(tmp_path / "second"):
                 pass
