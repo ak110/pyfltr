@@ -206,7 +206,8 @@ CLIとMCPの実行履歴は、次の状態を表示する。
 JSON・JSONLとMCPの `show_run` では `fix_stage` が修正段の記録に当たる。
 古い実行の記録や修正段を実行しなかったツールにはこの項目がない。
 修正段を実行したツールで、通常の検査がスキップされたり結果をキャッシュから戻したりした場合、そのツールの通常の所要時間は未計測となる。
-textでは`elapsed=not measured`、JSON・JSONLとMCPの`show_run`では`elapsed`が`null`となる。
+textでは概要に`elapsed=not measured`、`--commands`の詳細に`elapsed: not measured`と表示する。
+JSON・JSONLとMCPの`show_run`では`elapsed`が`null`となる。
 
 ```shell
 pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-details] [--output-format text|json|jsonl]
@@ -223,7 +224,11 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-det
 - `timing`は短い検証が長く終わらない理由を、他の検証の終了を待った時間とツール本体の処理時間に分けて調べるための要約である。
   `run_elapsed`はrun全体の経過秒数、`slot_waits`は[検証の実行枠](../development/architecture.md#execution-slot)を取得するまで待った区間
   （最初の取得の`initial`と、他の検証へ譲った後の取り直しの`reacquire`）、`slot_wait_total`は待機の合計秒数を表す。
-  ツール本体の区間はツール別サマリの`started_at`・`finished_at`・`elapsed`が持つ。
+  ツール別サマリの`elapsed`は保存された結果の処理秒数を示す。
+  `started_at`と`finished_at`は時刻を記録した場合だけ表示する。
+  修正段でツールを起動した結果でも、通常段をスキップしたり、通常結果をキャッシュから戻したりした場合は、通常段の時刻がなく、`elapsed`は未計測となる。
+  修正段が全ファイルを省き、通常結果もキャッシュから戻した場合は、修正段の中間結果が残る。
+  この結果の時刻と`elapsed`は省略の処理を示し、どちらの段でもツールを起動していないため`fix_stage`はない。
   同じrunの整形が終わった秒を過ぎてからテスターを起動した開始境界は、テスターのサマリの`launch_boundary_at`が持つ。
   更新時刻が秒単位のファイルでも、更新時刻（秒+0.999999999）がこの値より前なら、成功した試験がそのファイルの内容を対象にしたと判定できる。
   プロセスを起動していない結果と、その値を記録しない実行の履歴には項目が無い
@@ -241,8 +246,10 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-det
 
 存在しないrunの指定と、通常の診断・生出力で存在しないツールを指定した場合は終了コード1となる。
 
-同じツールが`fix`ステージと通常ステージの両方で実行された場合、通常診断ではツール名を保存キーとし、
-通常ステージ側の結果で上書きする。
+同じツールの修正段と通常段の結果は、ツール名を保存キーとする。
+通常段の結果を保存する場合は、修正段の中間結果を上書きする。
+textlintの修正段が全対象を省き、通常段もキャッシュから復元した場合は、履歴に修正段の中間結果だけが残る。
+この場合、履歴の状態と時刻は通常段の実行を示さない。
 
 以前の記録を含め、通常の照会に起動時の引数列、ツールのコマンド列、再試行コマンドは表示しない。
 新しい記録には、照合に必要な項目だけを保存する。
@@ -371,6 +378,12 @@ MCPクライアントがstdinを閉じた時点でサーバーが終了する。
 | `replace_history` | `pyfltr replace --list-history` / `--show-history <ID>` | replace履歴を一覧または単体で返す |
 | `command_info` | `pyfltr command-info <command>` | ツール起動方式の解決結果を返す。`check=True`は副作用を伴う |
 | `config` | `pyfltr config <action>` | 設定ファイルを操作する（get / set / delete / list） |
+
+修正段の所要時間を調べるには、MCPでは `show_run` を使う。
+`show_run_diagnostics` は診断とその結果のメタ情報を返す。
+修正段でツールを起動し、通常段が未計測なら、通常段の所要時間は `null` になる。
+両段ともツールを起動せず、修正段の中間結果だけが残った場合は、その中間処理の秒数を返す。
+これは通常段の実測値ではない。
 
 各ツールの引数の意味と選択肢は、MCPクライアントが取得するツール定義（引数スキーマ）に含まれる。
 読み取りだけを行うツールには`readOnlyHint`、ファイルを書き換えうる`run`・`replace`・`replace_undo`・`config`には`destructiveHint`の注釈を付けており、クライアントはこれを承認の判断に使える。
@@ -1089,8 +1102,12 @@ pyfltrの既定の起動引数では`--files`で対象ファイルを渡す。
 ## ファイルhashキャッシュ {#file-hash-cache}
 
 textlintは設定やファイルの内容に加え、導入済みの規則やプリセットと、それらが使う規則の版が同じ場合にだけ結果を再利用する。
-再利用できるのは、プロジェクトに導入したtextlintを直接起動し、使う版を確かめられた場合に限る。
-その場でパッケージを取得する既定のrunnerでは毎回実行する。
+再利用できるのは、プロジェクトの `node_modules/.bin` にあるtextlintを直接起動し、設定と使う版を確かめられた場合に限る。
+設定ファイルで `textlint-args` と `textlint-extend-args` をこの順につなげた結果が、
+`--rules-base-directory` と実行先の `node_modules` の合計2要素だけなら、通常段の結果を再利用できる。
+たとえば `textlint-args` が空なら、`textlint-extend-args = ["--rules-base-directory", "node_modules"]` と指定する。
+同じ指定をCLIの `--textlint-args` で追加した場合は再利用しない。
+外部の導入先、その場でパッケージを取得する既定のrunner、JavaScriptの設定など、使う版を確かめられない構成では再利用しない。
 
 同じ入力に対するツール再実行をスキップし、待ち時間と再計算を削減する。
 対象はファイル間依存を持たず、設定ファイルを起点cwdのみで解決するキャッシュ対応ツールに限る。
@@ -1099,8 +1116,9 @@ textlintは設定やファイルの内容に加え、導入済みの規則やプ
 ヒット時はツール実行をスキップして前回結果を復元する。
 既定は有効であり、`--no-cache`または`cache = false`設定で実行単位に無効化できる。
 textlintの修正段では、前回の修正段と通常段の両方で違反が0件と確認でき、内容・設定ファイル・実効コマンドラインが同じファイルを省く。
-追加引数でルールを指定している場合やJavaScriptの設定ファイルがある場合など、判定できないときは修正段を省かない。
-この省略にはpyfltrのキャッシュを使い、textlint自身のキャッシュは修正段では使わない。
+`--rules-base-directory` を設定ファイルで明示した場合、通常結果を再利用できても、修正段の省略と通常段の確認記録は使わない。
+設定や版を確かめられない場合は、通常段と修正段のどちらでもpyfltrのキャッシュを読み書きしない。
+修正段の省略にはpyfltrのキャッシュを使い、textlint自身のキャッシュは使わない。
 保存期間は`cache-max-age-hours`（既定12時間）で制御する。
 設計判断の詳細は[アーキテクチャ概要](../development/architecture.md)を参照。
 
@@ -1185,8 +1203,9 @@ if not isinstance(patterns, list) or not all(isinstance(pattern, str) for patter
 matched = [path for path in changed_paths if any(matches_path(path, pattern) for pattern in patterns)]
 ```
 
-`skill`は`pathlib.Path`、`changed_paths`は`/`区切りのリポジトリ相対パスの一覧とする。
-この例は、検証記録が現在の内容と一致するかまでは調べない。
+`skill`には`pathlib.Path`を、`changed_paths`には`/`区切りのリポジトリ相対パスの一覧を渡す。
+この例は妥当なパターンの配列を前提とする。
+空配列や無効なパターンの拒否、検証記録の有効性の確認は行わない。
 
 要約値の入力は、各ファイルのパス（UTF-8）と内容の順につなぐ。
 パスと内容それぞれの前に、バイト長を符号なし8バイトのビッグエンディアンで入れる。
@@ -1200,5 +1219,5 @@ pyfltr verification-sync --update .claude/skills/example/SKILL.md
 ```
 
 更新コマンドは作業ツリーの内容で計算し、検証自体は実行しない。
-スキルと対象を一緒にステージする。
+初回はスキルと対象ファイルを先に`git add`し、更新コマンドを実行した後でスキルを再びステージする。
 検証した変更の一部だけをステージしたときは、記録との不一致で失敗する。
