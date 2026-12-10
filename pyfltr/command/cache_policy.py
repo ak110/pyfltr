@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import json
 import pathlib
-import re
+import subprocess
 import typing
-
-import yaml
 
 import pyfltr.command.core_
 import pyfltr.command.invocation
@@ -69,82 +67,146 @@ def resolve_config_files(
     return [injected_config_path, *implicit_files]
 
 
-_NODE_PACKAGE_NAME = re.compile(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_][a-z0-9_.-]*")
+_NODE_PACKAGE_PROBE = r"""
+import {createRequire, isBuiltin} from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+import {fileURLToPath, pathToFileURL} from "node:url";
+const {base, configPath, explicitBase} = JSON.parse(fs.readFileSync(0, "utf8"));
+const origin = path.join(base, "__pyfltr__.cjs");
+const modules = path.join(base, "node_modules");
+const coreEntry = createRequire(origin).resolve("textlint");
+const loader = createRequire(coreEntry).resolve("@textlint/config-loader");
+const loaderRequire = createRequire(loader);
+const {rcFile} = loaderRequire("rc-config-loader");
+const {TextLintModuleResolver} = loaderRequire("./textlint-module-resolver.js");
+const {isPresetRuleKey} = loaderRequire("./config-util.js");
+const resolver = new TextLintModuleResolver({rulesBaseDirectory: explicitBase ? modules : undefined});
+if ([".js", ".cjs"].some(ext => fs.existsSync(configPath + ext))) throw Error(configPath);
+const result = rcFile("textlint", {
+    cwd: base, configFileName: configPath, defaultExtension: [".json", ".yaml", ".yml"]
+});
+const isMapping = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const data = result?.config;
+if (result?.filePath !== configPath || !isMapping(data) || !isMapping(data.rules) ||
+    Object.keys(data).some(key => !["rules", "filters", "plugins"].includes(key))) {
+    throw Error(configPath);
+}
+const known = new Set();
+const versions = [["node", process.versions.node]];
+const absent = new Set(["MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_EXPORTED"]);
+function resolveDependencyEntries(origin, name) {
+    const entries = new Set();
+    try {
+        entries.add(createRequire(origin).resolve(name));
+    } catch (error) {
+        if (!absent.has(error.code)) throw error;
+    }
+    try {
+        const url = import.meta.resolve(name, pathToFileURL(origin).href);
+        const entry = fileURLToPath(url);
+        if (!fs.existsSync(entry)) throw Error(entry);
+        entries.add(entry);
+    } catch (error) {
+        if (!absent.has(error.code)) throw error;
+    }
+    return entries;
+}
+const pending = [[origin, "textlint", false, coreEntry]];
+for (const [key, resolve] of [
+    ["rules", name => isPresetRuleKey(name) ? resolver.resolvePresetPackageName(name) : resolver.resolveRulePackageName(name)],
+    ["filters", name => resolver.resolveFilterRulePackageName(name)],
+    ["plugins", name => resolver.resolvePluginPackageName(name)]
+]) {
+    if (!Object.hasOwn(data, key)) continue;
+    const entries = data[key];
+    if (!isMapping(entries)) throw Error(key);
+    for (const [name, options] of Object.entries(entries)) {
+        if (key === "rules" && !options) continue;
+        if (!/^(?:@[a-z0-9_.-]+\/)?[a-z0-9_][a-z0-9_.-]*$/.test(name)) throw Error(name);
+        const {filePath, moduleName} = resolve(name);
+        if (!path.isAbsolute(filePath)) throw Error(name);
+        pending.push([loader, moduleName, false, filePath]);
+    }
+}
 
-
-def _textlint_package_name(name: str, prefix: str) -> str:
-    scope, slash, local = name.rpartition("/")
-    package = local if local.startswith(prefix) else prefix + local
-    return scope + slash + package
-
-
-def _project_package(base: pathlib.Path, name: str) -> tuple[pathlib.Path, str, dict[str, bool]] | None:
-    for directory in (base, *base.parents):
-        if directory.name == "node_modules":
-            continue
-        package_dir = directory / "node_modules" / name
-        try:
-            package_dir.stat()
-        except FileNotFoundError:
-            continue
-        manifest = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
-        if not isinstance(manifest, dict) or manifest.get("name") != name:
-            raise ValueError(name)
-        version = manifest.get("version")
-        if not isinstance(version, str) or not version:
-            raise ValueError(name)
-        dependencies: dict[str, bool] = {}
-        if name == "textlint":
-            return package_dir.resolve(), version, dependencies
-        peer_metadata = manifest.get("peerDependenciesMeta", {})
-        if not isinstance(peer_metadata, dict):
-            raise ValueError(name)
-        for key in ("dependencies", "peerDependencies", "optionalDependencies"):
-            entries = manifest.get(key, {})
-            if not isinstance(entries, dict):
-                raise ValueError(name)
-            for dep in entries:
-                if _NODE_PACKAGE_NAME.fullmatch(dep) is None:
-                    raise ValueError(name)
-                options = peer_metadata.get(dep, {})
-                if not isinstance(options, dict):
-                    raise ValueError(name)
-                dependencies[dep] = key == "optionalDependencies" or (
-                    key == "peerDependencies" and options.get("optional") is True
-                )
-        return package_dir.resolve(), version, dependencies
-    return None
+while (pending.length) {
+    const [origin, name, optional, resolvedEntry] = pending.pop();
+    if (isBuiltin(name)) continue;
+    if (resolvedEntry === null) {
+        const entries = resolveDependencyEntries(origin, name);
+        if (!entries.size && !optional) throw Error(name);
+        for (const entry of entries) pending.push([origin, name, optional, entry]);
+        continue;
+    }
+    const entry = resolvedEntry;
+    let base = path.dirname(entry);
+    let manifest;
+    while (true) {
+        const file = path.join(base, "package.json");
+        if (fs.existsSync(file)) {
+            const data = JSON.parse(fs.readFileSync(file, "utf8"));
+            if (data.name === name) {
+                manifest = data;
+                break;
+            }
+        }
+        if (path.dirname(base) === base) throw Error(name);
+        base = path.dirname(base);
+    }
+    if (typeof manifest.version !== "string" || !manifest.version) throw Error(name);
+    versions.push([origin + ":" + name, manifest.version + ":" + entry]);
+    if (name === "textlint") {
+        if (!explicitBase) {
+            const relative = path.relative(modules, base);
+            if (relative.startsWith("..") || path.isAbsolute(relative)) throw Error(name);
+        }
+        continue;
+    }
+    if (known.has(entry)) continue;
+    known.add(entry);
+    for (const key of ["dependencies", "peerDependencies", "optionalDependencies"]) {
+        for (const dep of Object.keys(manifest[key] || {})) {
+            const isOptional = key === "optionalDependencies" ||
+                (key === "peerDependencies" && manifest.peerDependenciesMeta?.[dep]?.optional === true);
+            pending.push([entry, dep, isOptional, null]);
+        }
+    }
+}
+process.stdout.write(JSON.stringify(versions));
+"""
 
 
 def _resolved_package_versions(
-    roots: set[tuple[pathlib.Path, str]],
+    config_path: pathlib.Path, base: pathlib.Path, request: pyfltr.command.core_.ExecutionRequest, *, explicit_base: bool
 ) -> tuple[tuple[str, str], ...] | None:
-    pending = [(base, name, False) for base, name in roots]
-    seen: set[tuple[pathlib.Path, str]] = set()
-    versions: set[tuple[str, str]] = set()
-    while pending:
-        base, name, optional = pending.pop()
-        discovered = _project_package(base, name)
-        if discovered is None:
-            if optional:
-                continue
-            return None
-        package, version, dependencies = discovered
-        versions.add((f"{base.as_posix()}:{name}", version))
-        if (package, name) not in seen:
-            seen.add((package, name))
-            pending.extend((package, dep, optional_dep) for dep, optional_dep in dependencies.items())
-    return tuple(sorted(versions))
+    payload = {"base": str(base), "configPath": str(config_path), "explicitBase": explicit_base}
+    try:
+        proc = subprocess.run(
+            ["node", "--experimental-import-meta-resolve", "--input-type=module", "-e", _NODE_PACKAGE_PROBE],
+            input=json.dumps(payload),
+            capture_output=True,
+            encoding="utf-8",
+            errors="strict",
+            cwd=request.cwd,
+            env=request.env,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode == 0:
+            versions = json.loads(proc.stdout)
+            return tuple(sorted((name, version) for name, version in versions))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return None
 
 
-def _local_textlint_rule_base(
-    config: pyfltr.config.model.Config, cwd: pathlib.Path, config_path: pathlib.Path
-) -> pathlib.Path | None:
+def _local_textlint_rule_base(config: pyfltr.config.model.Config, cwd: pathlib.Path) -> bool | None:
     args = pyfltr.command.invocation.resolve_user_args("textlint", config)
     if not args:
-        return config_path.parent
+        return False
     if len(args) == 2 and args[0] == "--rules-base-directory" and (cwd / args[1]).resolve() == cwd / "node_modules":
-        return cwd
+        return True
     return None
 
 
@@ -159,7 +221,7 @@ def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tu
         or pathlib.Path(params.commandline_prefix[0]).parent != local_bin
         or pathlib.Path(params.commandline_prefix[0]).name not in {"textlint", "textlint.cmd"}
         or config_path is None
-        or config_path.suffix in {".js", ".cjs"}
+        or (config_path.name != ".textlintrc" and config_path.suffix not in {".json", ".yaml", ".yml"})
         or params.additional_args
         or request.env.get("NODE_OPTIONS")
         or request.env.get("NODE_PATH")
@@ -169,29 +231,9 @@ def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tu
     ):
         return None
     try:
-        resolved_config = config_path.resolve()
-        rules_base = _local_textlint_rule_base(request.ctx.config, base, resolved_config)
-        if rules_base is None:
+        explicit_base = _local_textlint_rule_base(request.ctx.config, base)
+        if explicit_base is None:
             return None
-        data = yaml.safe_load(resolved_config.read_text(encoding="utf-8"))
-        if (
-            not isinstance(data, dict)
-            or data.keys() - {"rules", "filters", "plugins"}
-            or not isinstance(data.get("rules"), dict)
-        ):
-            return None
-        packages = {"textlint"}
-        for key, prefix in (("rules", "textlint-rule-"), ("filters", "textlint-filter-rule-"), ("plugins", "textlint-plugin-")):
-            entries = data.get(key, {})
-            if not isinstance(entries, dict):
-                return None
-            for name, options in entries.items():
-                if options is False:
-                    continue
-                if not isinstance(name, str) or _NODE_PACKAGE_NAME.fullmatch(name) is None:
-                    return None
-                packages.add(_textlint_package_name(name, prefix))
-        roots = {(base if name == "textlint" else rules_base, name) for name in packages}
-        return _resolved_package_versions(roots)
-    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
+        return _resolved_package_versions(config_path.absolute(), base, request, explicit_base=explicit_base)
+    except (OSError, RuntimeError, ValueError):
         return None

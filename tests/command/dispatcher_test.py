@@ -2,6 +2,7 @@ import dataclasses
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import threading
 import typing
@@ -314,27 +315,84 @@ def test_pass_filenames_true_includes_targets(mocker, tmp_path: pathlib.Path) ->
     assert result.status == "succeeded"
 
 
-def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize("layout", ["named", "explicit", "yaml", "conditional"])
+def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Path, *, layout: str) -> None:
+    if shutil.which("node") is None:
+        pytest.skip("Node.js is not installed")
     target = tmp_path / "foo.md"
     target.write_text("# title\n", encoding="utf-8")
-    (tmp_path / ".textlintrc.json").write_text('{"rules":{"example":true}}', encoding="utf-8")
+    explicit_base = layout == "explicit"
+    config_name = ".textlintrc.yaml" if layout == "yaml" else ".textlintrc.json"
+    config_content = "rules:\n  example: off\n" if layout == "yaml" else '{"rules":{"example":true}}'
+    (tmp_path / config_name).write_text(config_content, encoding="utf-8")
     modules = tmp_path / "node_modules"
     executable = modules / ".bin" / ("textlint.cmd" if os.name == "nt" else "textlint")
     executable.parent.mkdir(parents=True)
     executable.touch()
 
-    def install(name: str, version: str, *, dependencies: dict[str, str] | None = None) -> pathlib.Path:
+    def install(name: str, version: str, **fields: object) -> pathlib.Path:
         metadata = modules / name / "package.json"
-        metadata.parent.mkdir(exist_ok=True)
-        metadata.write_text(
-            json.dumps({"name": name, "version": version, "dependencies": dependencies or {}}), encoding="utf-8"
-        )
+        metadata.parent.mkdir(parents=True, exist_ok=True)
+        (metadata.parent / "index.js").touch()
+        package = name.rsplit("/node_modules/", 1)[-1]
+        metadata.write_text(json.dumps({"name": package, "version": version, **fields}), encoding="utf-8")
         return metadata
 
     install("textlint", "15.0.0")
-    install("textlint-rule-example", "1.0.0", dependencies={"rule-provider": "*"})
+    loader = install("@textlint/config-loader", "1.0.0").parent
+    (loader / "config-util.js").write_text("exports.isPresetRuleKey = () => false;", encoding="utf-8")
+    (loader / "textlint-module-resolver.js").write_text(
+        """
+const path = require("node:path");
+exports.TextLintModuleResolver = class {
+    constructor({rulesBaseDirectory}) { this.base = rulesBaseDirectory; }
+    resolveRulePackageName(name) {
+        const moduleName = "textlint-rule-" + name;
+        return {moduleName, filePath: require.resolve(this.base ? path.join(this.base, moduleName) : moduleName)};
+    }
+};
+""",
+        encoding="utf-8",
+    )
+    rc = install("rc-config-loader", "1.0.0").parent
+    (rc / "index.js").write_text(
+        r"""
+const fs = require("node:fs");
+exports.rcFile = (_name, {configFileName}) => {
+    const content = fs.readFileSync(configFileName, "utf8");
+    const config = content === "rules:\n  example: off\n" ? {rules: {example: "off"}} : JSON.parse(content);
+    return {filePath: configFileName, config};
+};
+""",
+        encoding="utf-8",
+    )
+    rule_fields: dict[str, object] = {"dependencies": {"rule-provider": "*"}}
+    if explicit_base:
+        rule_fields.update({"main": "lib/index.js", "exports": "./index.js"})
+    rule = install("textlint-rule-example", "1.0.0", **rule_fields)
     install("rule-provider", "1.0.0", dependencies={"textlint-rule-child": "*"})
     dependency = install("textlint-rule-child", "1.0.0")
+    child = "textlint-rule-child"
+    if layout == "conditional":
+        provider = install(
+            "rule-provider",
+            "1.0.0",
+            exports={"require": "./index.js", "import": "./esm/index.js"},
+            dependencies={child: "*"},
+        ).parent
+        (provider / "esm").mkdir()
+        (provider / "esm" / "index.js").touch()
+        child = "rule-provider/esm/node_modules/textlint-rule-child"
+        dependency = install(child, "1.0.0")
+    if explicit_base:
+        main = rule.parent / "lib" / "index.js"
+        main.parent.mkdir()
+        main.touch()
+        install("textlint-rule-example/node_modules/rule-provider", "0.5.0")
+        install("textlint-rule-example/lib/node_modules/rule-provider", "1.0.0", dependencies={"textlint-rule-child": "*"})
+    shadow = modules / "rule-provider" / "node_modules" / "textlint-rule-child"
+    shadow.mkdir(parents=True)
+    (shadow / "package.json").write_text('{"name":"textlint-rule-child","version":"0.0.1"}', encoding="utf-8")
     store = pyfltr.state.cache.CacheStore(cache_root=tmp_path / ".cache")
     mock_run = mocker.patch(
         "pyfltr.command.process.run_subprocess",
@@ -344,6 +402,8 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
     config.values["textlint"] = True
     config.values["textlint-runner"] = "direct"
     config.values["textlint-path"] = str(executable)
+    base_args = ["--rules-base-directory", str(modules)] if explicit_base else []
+    config.values["textlint-extend-args"] = base_args
 
     def execute(run_id: str) -> pyfltr.command.core_.CommandResult:
         return pyfltr.command.dispatcher.execute_command(
@@ -355,11 +415,11 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
     assert not execute("first").cached
     assert execute("same").cached_from == "first"
     assert mock_run.call_count == 1
-    install("textlint-rule-example", "2.0.0", dependencies={"rule-provider": "*"})
+    install("textlint-rule-example", "2.0.0", **rule_fields)
     assert not execute("changed").cached
     assert execute("same-new").cached_from == "changed"
     assert mock_run.call_count == 2
-    install("textlint-rule-child", "2.0.0")
+    install(child, "2.0.0")
     assert not execute("changed-child").cached
     assert execute("same-child").cached_from == "changed-child"
     assert mock_run.call_count == 3
@@ -367,7 +427,7 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
     assert not execute("unverified-base").cached
     assert not execute("unverified-base-again").cached
     assert mock_run.call_count == 5
-    config.values["textlint-extend-args"] = []
+    config.values["textlint-extend-args"] = base_args
     dependency.unlink()
     assert not execute("unknown").cached
     assert not execute("still-unknown").cached
