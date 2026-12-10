@@ -1,5 +1,6 @@
 import bisect
 import dataclasses
+import functools
 import re
 
 import markdown_it
@@ -18,19 +19,30 @@ class Issue:
     message: str
 
 
+def _record_code(state: markdown_it.rules_inline.StateInline, silent: bool) -> bool:
+    start, count = state.pos, len(state.tokens)
+    accepted = markdown_it.rules_inline.backtick(state, silent)
+    if not silent and len(state.tokens) > count and state.tokens[-1].type == "code_inline" and state.src == state.env["source"]:
+        state.env["masked"][start : state.pos] = re.sub(r"[^\r\n]", " ", state.src[start : state.pos])
+    return accepted
+
+
+@functools.lru_cache(maxsize=1)
+def _mask_parser() -> markdown_it.MarkdownIt:
+    parser = markdown_it.MarkdownIt("commonmark")
+    parser.inline.ruler.at("backticks", _record_code)
+    return parser
+
+
+@functools.lru_cache(maxsize=1)
+def _block_parser() -> markdown_it.MarkdownIt:
+    return markdown_it.MarkdownIt("commonmark").enable("table")
+
+
 def _mask(text: str) -> str:
     masked = list(text)
-
-    def record_code(state: markdown_it.rules_inline.StateInline, silent: bool) -> bool:
-        start, count = state.pos, len(state.tokens)
-        accepted = markdown_it.rules_inline.backtick(state, silent)
-        if not silent and len(state.tokens) > count and state.tokens[-1].type == "code_inline" and state.src == text:
-            masked[start : state.pos] = re.sub(r"[^\r\n]", " ", text[start : state.pos])
-        return accepted
-
-    parser = markdown_it.MarkdownIt("commonmark")
-    parser.inline.ruler.at("backticks", record_code)
-    parser.inline.parse(text, parser, {}, [])
+    parser = _mask_parser()
+    parser.inline.parse(text, parser, {"source": text, "masked": masked}, [])
     text = "".join(masked)
     for pattern in (_COMMENT, re.compile(r"<[^>\n]+>")):
         text = pattern.sub(lambda m: re.sub(r"[^\r\n]", " ", m[0]), text)
@@ -171,7 +183,7 @@ def inspect(text: str) -> tuple[list[Issue], dict[int, str]]:
     offsets = [0]
     for line in lines:
         offsets.append(offsets[-1] + len(line))
-    parser = markdown_it.MarkdownIt("commonmark").enable("table")
+    parser = _block_parser()
     tokens = parser.parse(source)
     has_template = _has_template(text)
     issues: list[Issue] = []
