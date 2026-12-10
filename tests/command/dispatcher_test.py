@@ -332,7 +332,8 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
         return metadata
 
     install("textlint", "15.0.0")
-    install("textlint-rule-example", "1.0.0", dependencies={"textlint-rule-child": "*"})
+    install("textlint-rule-example", "1.0.0", dependencies={"rule-provider": "*"})
+    install("rule-provider", "1.0.0", dependencies={"textlint-rule-child": "*"})
     dependency = install("textlint-rule-child", "1.0.0")
     store = pyfltr.state.cache.CacheStore(cache_root=tmp_path / ".cache")
     mock_run = mocker.patch(
@@ -354,7 +355,7 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
     assert not execute("first").cached
     assert execute("same").cached_from == "first"
     assert mock_run.call_count == 1
-    install("textlint-rule-example", "2.0.0", dependencies={"textlint-rule-child": "*"})
+    install("textlint-rule-example", "2.0.0", dependencies={"rule-provider": "*"})
     assert not execute("changed").cached
     assert execute("same-new").cached_from == "changed"
     assert mock_run.call_count == 2

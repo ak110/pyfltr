@@ -78,32 +78,40 @@ def _textlint_package_name(name: str, prefix: str) -> str:
     return scope + slash + package
 
 
-_TEXTLINT_PACKAGE_PREFIXES = ("textlint-rule-", "textlint-plugin-", "textlint-filter-rule-")
-
-
-def _project_package(base: pathlib.Path, name: str) -> tuple[pathlib.Path, str, set[str]] | None:
+def _project_package(base: pathlib.Path, name: str) -> tuple[pathlib.Path, str, dict[str, bool]] | None:
     for directory in (base, *base.parents):
         if directory.name == "node_modules":
             continue
         package_dir = directory / "node_modules" / name
-        if not package_dir.exists():
+        try:
+            package_dir.stat()
+        except FileNotFoundError:
             continue
         manifest = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
         if not isinstance(manifest, dict) or manifest.get("name") != name:
-            return None
+            raise ValueError(name)
         version = manifest.get("version")
         if not isinstance(version, str) or not version:
-            return None
-        dependencies = set()
-        for key in ("dependencies", "optionalDependencies", "peerDependencies"):
+            raise ValueError(name)
+        dependencies: dict[str, bool] = {}
+        if name == "textlint":
+            return package_dir.resolve(), version, dependencies
+        peer_metadata = manifest.get("peerDependenciesMeta", {})
+        if not isinstance(peer_metadata, dict):
+            raise ValueError(name)
+        for key in ("dependencies", "peerDependencies", "optionalDependencies"):
             entries = manifest.get(key, {})
             if not isinstance(entries, dict):
-                return None
-            dependencies.update(
-                dep
-                for dep in entries
-                if _NODE_PACKAGE_NAME.fullmatch(dep) and dep.rsplit("/", 1)[-1].startswith(_TEXTLINT_PACKAGE_PREFIXES)
-            )
+                raise ValueError(name)
+            for dep in entries:
+                if _NODE_PACKAGE_NAME.fullmatch(dep) is None:
+                    raise ValueError(name)
+                options = peer_metadata.get(dep, {})
+                if not isinstance(options, dict):
+                    raise ValueError(name)
+                dependencies[dep] = key == "optionalDependencies" or (
+                    key == "peerDependencies" and options.get("optional") is True
+                )
         return package_dir.resolve(), version, dependencies
     return None
 
@@ -111,19 +119,21 @@ def _project_package(base: pathlib.Path, name: str) -> tuple[pathlib.Path, str, 
 def _resolved_package_versions(
     roots: set[tuple[pathlib.Path, str]],
 ) -> tuple[tuple[str, str], ...] | None:
-    pending = list(roots)
+    pending = [(base, name, False) for base, name in roots]
     seen: set[tuple[pathlib.Path, str]] = set()
     versions: set[tuple[str, str]] = set()
     while pending:
-        base, name = pending.pop()
+        base, name, optional = pending.pop()
         discovered = _project_package(base, name)
         if discovered is None:
+            if optional:
+                continue
             return None
         package, version, dependencies = discovered
         versions.add((f"{base.as_posix()}:{name}", version))
         if (package, name) not in seen:
             seen.add((package, name))
-            pending.extend((package, dep) for dep in dependencies)
+            pending.extend((package, dep, optional_dep) for dep, optional_dep in dependencies.items())
     return tuple(sorted(versions))
 
 
