@@ -439,7 +439,7 @@ class CommandResult:
 
         - `succeeded`: 通常成功（`returncode == 0`）
         - `formatted`: formatterがファイルを書き換えた成功（再実行不要）
-        - `skipped`: 対象ファイル0件等で起動しなかった
+        - `skipped`: 対象ファイル0件等で未起動、またはpytestが起動後にマーカーで全テストを除外した。 pyfltr: allow-comment
         - `failed`: 通常の失敗。`severity` が既定値 `"error"` のとき採用する
         - `warning`: per-tool `{command}-severity = "warning"` 設定またはツール固有の一時障害分類による失敗格下げ。
           パイプライン全体exit codeに影響しない。`commands_summary.needs_action.warning` へ集計し、

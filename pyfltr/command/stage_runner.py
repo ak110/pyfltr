@@ -270,7 +270,7 @@ def run_stages(
     def execute_stages(fixers: list[str], formatters: list[str], parallel: list[str], *, jobs: int) -> bool:
         for command in fixers:
             result = execute(command, True)
-            if ran_tool(result):
+            if ran_tool(result) and result.commandline:
                 timing = pyfltr.command.core_.StageTiming.from_result(result)
                 fix_timings[command] = timing
                 result.fix_stage_timing = timing
@@ -279,6 +279,8 @@ def run_stages(
             else:
                 if result.execution_units:
                     completed_fix_checks[command] = result.execution_units
+                if result.fix_stage_timing is not None:
+                    result.normal_stage_timing = pyfltr.command.core_.StageTiming(0, None, None, "skipped")
                 archive(result)
             if hooks.is_interrupted():
                 if hooks.on_interrupted is not None:

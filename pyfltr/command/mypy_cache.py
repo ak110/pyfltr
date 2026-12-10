@@ -131,7 +131,12 @@ def run_with_default_cache(
         _warn_seed_failure(target, error)
 
     result = pyfltr.command.process.run_process(request)
-    if fingerprint is not None and not result.timeout_exceeded and result.returncode == 0:
+    if (
+        fingerprint is not None
+        and not result.timeout_exceeded
+        and result.returncode in (0, 1)
+        and "error: INTERNAL ERROR" not in result.stdout
+    ):
         try:
             _write_metadata(path, CacheMetadata(str(worktree), fingerprint))
         except OSError as error:

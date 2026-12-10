@@ -8,6 +8,7 @@ import typing
 import yaml
 
 import pyfltr.command.core_
+import pyfltr.command.invocation
 import pyfltr.config.model
 
 _EXTERNAL_REF_ARGS: frozenset[str] = frozenset({"--config", "--ignore-path"})
@@ -141,7 +142,10 @@ def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tu
         or params.additional_args
         or request.env.get("NODE_OPTIONS")
         or request.env.get("NODE_PATH")
-        or pyfltr.config.model.command_setting(request.ctx.config.values, "textlint", "args", [])
+        or pyfltr.command.invocation.resolve_user_args("textlint", request.ctx.config)
+        or pyfltr.config.model.command_setting(request.ctx.config.values, "textlint", "lint-args", [])
+        not in ([], ["--format", "compact"], ["--format", "json"])
+        or pyfltr.config.model.command_setting(request.ctx.config.values, "textlint", "fix-args", []) not in ([], ["--fix"])
     ):
         return None
     try:

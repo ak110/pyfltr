@@ -161,7 +161,9 @@ class ArchiveStore:
             "status": result.status,
             "returncode": result.returncode,
             "files": result.files,
-            "elapsed": timing.elapsed,
+            "elapsed": (
+                None if result.fix_stage_timing is not None and (result.cached or timing.started_at is None) else timing.elapsed
+            ),
             "diagnostics": len(result.errors),
         }
         if hint_urls:

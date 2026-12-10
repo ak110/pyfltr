@@ -362,10 +362,15 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
     assert not execute("changed-child").cached
     assert execute("same-child").cached_from == "changed-child"
     assert mock_run.call_count == 3
+    config.values["textlint-extend-args"] = ["--rules-base-directory", str(tmp_path / "external")]
+    assert not execute("unverified-base").cached
+    assert not execute("unverified-base-again").cached
+    assert mock_run.call_count == 5
+    config.values["textlint-extend-args"] = []
     dependency.unlink()
     assert not execute("unknown").cached
     assert not execute("still-unknown").cached
-    assert mock_run.call_count == 5
+    assert mock_run.call_count == 7
 
 
 def test_execute_command_non_cacheable_skips_cache(mocker, tmp_path: pathlib.Path) -> None:

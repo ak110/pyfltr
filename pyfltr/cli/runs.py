@@ -256,9 +256,11 @@ def _print_run_overview_text(
     for entry in tool_summaries:
         fix_stage = entry.get("fix_stage")
         fix_timing = f" fix_stage.elapsed={_format_seconds(fix_stage['elapsed'])}" if isinstance(fix_stage, dict) else ""
+        elapsed = entry.get("elapsed")
+        normal_timing = "not measured" if fix_timing and elapsed is None else _format_seconds(elapsed)
         print(
             f"  {entry['command']}: status={entry.get('status')} diagnostics={entry.get('diagnostics')}"
-            f" elapsed={_format_seconds(entry.get('elapsed'))}{fix_timing}"
+            f" elapsed={normal_timing}{fix_timing}"
         )
 
 
@@ -326,6 +328,8 @@ def _print_tool_detail_text(
         if key in tool_meta and tool_meta[key] is not None:
             print(f"{key}: {tool_meta[key]}")
     if "fix_stage" in tool_meta:
+        if tool_meta.get("elapsed") is None:
+            print("elapsed: not measured")
         print(f"fix_stage: {json.dumps(tool_meta['fix_stage'], ensure_ascii=False)}")
     if "pytest_executions" in tool_meta:
         print(f"pytest_executions: {json.dumps(tool_meta['pytest_executions'], ensure_ascii=False)}")

@@ -337,6 +337,7 @@ async def test_show_run_diagnostics_publishes_projected_contract() -> None:
     assert "commandline" not in command_meta_schema["properties"]
     assert "hint_urls" not in command_meta_schema["properties"]
     assert "hints" not in command_meta_schema["properties"]
+    assert command_meta_schema["properties"]["elapsed"]["anyOf"] == [{"type": "number"}, {"type": "null"}]
 
 
 def test_build_server_reports_name_and_version() -> None:
@@ -576,14 +577,20 @@ async def test_tool_config_global_set_creates_file_and_warns(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("normal_state", ["executed", "cached", "skipped"])
 async def test_show_run_fix_timing_matches_archive_in_cli_and_mcp(
-    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], normal_state: str
 ) -> None:
     stored_timing = pyfltr.command.core_.StageTiming(1.125, "2026-12-10T01:00:00Z", "2026-12-10T01:00:01Z", "succeeded")
     store = pyfltr.state.archive.ArchiveStore(cache_root=tmp_path)
     run_id = store.start_run(commands=["ruff-check", "typos"])
-    fixed = _make_result("ruff-check", returncode=0)
+    fixed = _make_result("ruff-check", returncode=None if normal_state == "skipped" else 0)
+    fixed.cached = normal_state == "cached"
     fixed.elapsed = 2.5
+    elapsed = 2.5 if normal_state == "executed" else None
+    if normal_state == "executed":
+        fixed.started_at = "2026-12-10T01:00:03Z"
+        fixed.finished_at = "2026-12-10T01:00:06Z"
     fixed.fix_stage_timing = stored_timing
     store.write_tool_result(run_id, fixed)
     store.write_tool_result(run_id, _make_result("typos", returncode=0))
@@ -591,12 +598,14 @@ async def test_show_run_fix_timing_matches_archive_in_cli_and_mcp(
 
     assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=text"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert any("ruff-check:" in line and "elapsed=2.500s fix_stage.elapsed=1.125s" in line for line in lines)
+    displayed = "2.500s" if elapsed is not None else "not measured"
+    assert any("ruff-check:" in line and f"elapsed={displayed} fix_stage.elapsed=1.125s" in line for line in lines)
     assert all("fix_stage" not in line for line in lines if "typos:" in line)
     assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=json"]) == 0
     cli = {entry["command"]: entry for entry in json.loads(capsys.readouterr().out)["commands"]}
     assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=jsonl"]) == 0
     jsonl = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert {entry["command"]: entry["elapsed"] for entry in jsonl if "fix_stage" in entry} == {"ruff-check": elapsed}
     assert {entry["command"]: entry["fix_stage"] for entry in jsonl if "fix_stage" in entry} == {
         "ruff-check": dataclasses.asdict(stored_timing)
     }
@@ -604,8 +613,17 @@ async def test_show_run_fix_timing_matches_archive_in_cli_and_mcp(
         overview = await client.call_tool("show_run", {"run_id": run_id})
         assert overview.structured_content is not None
         mcp_entries = {entry["command"]: entry for entry in overview.structured_content["commands"]}
+        for page in ({}, {"offset": 0, "limit": 1}):
+            diagnostics = await client.call_tool("show_run_diagnostics", {"run_id": run_id, "commands": ["ruff-check"], **page})
+            assert not diagnostics.is_error
+            assert diagnostics.structured_content is not None
+            (diagnostics_entry,) = diagnostics.structured_content["result"]
+            assert diagnostics_entry["command_meta"]["elapsed"] == elapsed
+            assert ("started_at" in diagnostics_entry["command_meta"]) == (normal_state == "executed")
+            assert ("finished_at" in diagnostics_entry["command_meta"]) == (normal_state == "executed")
+            assert ("total_diagnostics" in diagnostics_entry) == bool(page)
     for entries in (cli, mcp_entries):
-        assert entries["ruff-check"]["elapsed"] == 2.5
+        assert entries["ruff-check"]["elapsed"] == elapsed
         assert entries["ruff-check"]["fix_stage"] == dataclasses.asdict(stored_timing)
         assert "fix_stage" not in entries["typos"]
     assert store.read_tool_meta(run_id, "ruff-check")["fix_stage"] == dataclasses.asdict(stored_timing)

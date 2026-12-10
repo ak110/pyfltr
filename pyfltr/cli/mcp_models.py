@@ -216,16 +216,14 @@ class CommandMetaModel(pydantic.BaseModel):
         description="ツールの終了コード。対象ファイル0件等で起動しなかった場合はNone。",
     )
     files: int = pydantic.Field(description="対象ファイル数。")
-    elapsed: float = pydantic.Field(description="対象のコマンドの実行に要した秒数。")
+    elapsed: float | None = pydantic.Field(description="保存した結果の処理秒数。通常段を計測していない記録ではNone。")
     started_at: str | None = pydantic.Field(
         default=None,
-        description=(
-            "ツール本体の実行を始めた時刻（UTCのISO 8601）。実行していない結果（スキップ・キャッシュ復元）と古いrunではNone。"
-        ),
+        description="保存した処理の開始時刻（UTCのISO 8601）。時刻が記録されていない場合は省略する。",
     )
     finished_at: str | None = pydantic.Field(
         default=None,
-        description="ツール本体の実行を終えた時刻（UTCのISO 8601）。設定条件は`started_at`と同じ。",
+        description="保存した処理の終了時刻（UTCのISO 8601）。時刻が記録されていない場合は省略する。",
     )
     launch_boundary_at: str | None = pydantic.Field(default=None, description=_LAUNCH_BOUNDARY_DESCRIPTION)
     diagnostics: int = pydantic.Field(description="diagnosticの件数。")
