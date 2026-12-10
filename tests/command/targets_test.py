@@ -310,6 +310,60 @@ def test_expand_all_files_gitignore_disabled(tmp_path: pathlib.Path) -> None:
         os.chdir(original_cwd)
 
 
+def test_ignored_generated_files_do_not_reach_git_file_filter(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    subprocess.run(["git", "init"], cwd=tmp_path, capture_output=True, check=True)
+    (tmp_path / ".gitignore").write_text("/generated/\n/tracked/\n*.tmp\n!keep.tmp\n", encoding="utf-8")
+    generated = tmp_path / "generated" / "nested"
+    generated.mkdir(parents=True)
+    for i in range(32):
+        (generated / f"out-{i}.py").touch()
+    (tmp_path / "tracked").mkdir()
+    (tmp_path / "tracked" / "kept.py").touch()
+    (tmp_path / "tracked" / "untracked.py").touch()
+    subprocess.run(["git", "add", "--force", "tracked/kept.py"], cwd=tmp_path, capture_output=True, check=True)
+    (tmp_path / "ordinary").mkdir()
+    (tmp_path / "ordinary" / "keep.tmp").touch()
+    (tmp_path / "ordinary" / "gone.tmp").touch()
+    (tmp_path / "main.py").touch()
+    real_run = subprocess.run
+    inputs: list[str] = []
+
+    def run(args: list[str], **kwargs: typing.Any) -> typing.Any:
+        if args[:2] == ["git", "check-ignore"] and isinstance(value := kwargs.get("input"), str):
+            inputs.extend(pathlib.Path(path).as_posix() for path in value.split("\0") if path)
+        return real_run(args, check=kwargs.pop("check", False), **kwargs)
+
+    monkeypatch.setattr(pyfltr.command.targets.subprocess, "run", run)
+    config = pyfltr.config.config.create_default_config()
+    result = pyfltr.command.targets.expand_all_files([], config, start_cwd=tmp_path)
+
+    assert [path.as_posix() for path in result] == [".gitignore", "main.py", "ordinary/keep.tmp", "tracked/kept.py"]
+    assert not any(path.startswith("generated/") for path in inputs)
+
+    direct = pathlib.Path("generated/nested/out-0.py")
+    assert not pyfltr.command.targets.expand_all_files([direct], config, start_cwd=tmp_path)
+    assert pyfltr.warnings_.filtered_direct_files(reason="excluded") == [direct.as_posix()]
+    config.values["respect-gitignore"] = False
+    assert direct in pyfltr.command.targets.expand_all_files([], config, start_cwd=tmp_path)
+
+
+def test_ignored_tree_preserves_link_to_external_file(tmp_path: pathlib.Path) -> None:
+    repo = tmp_path / "repo"
+    generated = repo / "generated"
+    generated.mkdir(parents=True)
+    subprocess.run(["git", "init"], cwd=repo, capture_output=True, check=True)
+    (repo / ".gitignore").write_text("/generated/\n", encoding="utf-8")
+    (generated / "discard.py").touch()
+    outside = tmp_path / "outside.py"
+    outside.touch()
+    (generated / "link.py").symlink_to(outside)
+
+    config = pyfltr.config.config.create_default_config()
+    result = pyfltr.command.targets.expand_all_files([], config, start_cwd=repo)
+
+    assert [path.as_posix() for path in result] == [".gitignore", "generated/link.py"]
+
+
 def test_expand_all_files_excludes_generated_lock_files(tmp_path: pathlib.Path) -> None:
     lock_dir = tmp_path / ".mise" / "locks" / "npm-pnpm" / "12.17.0"
     lock_dir.mkdir(parents=True)

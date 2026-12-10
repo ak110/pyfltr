@@ -80,6 +80,7 @@ def expand_all_files(
     expanded: list[pathlib.Path] = []
     respect_gitignore = bool(config["respect-gitignore"])
     exclude_matchers: dict[tuple[str, pathlib.Path], typing.Callable[[pathlib.Path], str | None]] = {}
+    pending_files: list[tuple[pathlib.Path, pathlib.Path, list[str]]] = []
 
     def _excluded_for_run(path: pathlib.Path, base_dir: pathlib.Path) -> tuple[str, str] | None:
         for key in ("exclude", "extend-exclude"):
@@ -101,7 +102,9 @@ def expand_all_files(
             abs_path = (cwd_base / path) if not path.is_absolute() else path
         return any(_is_subpath(abs_path, sub) for sub in excluded_real)
 
-    def _expand_target(target: pathlib.Path, *, is_direct: bool, base_dir: pathlib.Path) -> None:
+    def _expand_target(
+        target: pathlib.Path, *, is_direct: bool, base_dir: pathlib.Path, prune: bool, known_file: bool = False
+    ) -> None:
         try:
             filesystem_target = target if target.is_absolute() else cwd_base / target
             if _is_in_excluded_subdir(target):
@@ -120,11 +123,26 @@ def expand_all_files(
                     )
                     pyfltr.warnings_.add_filtered_direct_file(normalized_target, reason="excluded")
                 return
-            if filesystem_target.is_dir():
-                if respect_gitignore and filesystem_target.is_symlink() and _is_ignored_single_path(target, cwd=cwd_base):
-                    return
-                for child in filesystem_target.iterdir():
-                    _expand_target(target / child.name, is_direct=False, base_dir=base_dir)
+            if not known_file and filesystem_target.is_dir():
+                if respect_gitignore and filesystem_target.is_symlink():
+                    if _is_ignored_single_path(target, cwd=cwd_base):
+                        return
+                    prune = False
+                if prune and filesystem_target.is_junction():
+                    prune = False
+                if prune and target.parts:
+                    names = []
+                    with os.scandir(filesystem_target) as entries:
+                        for entry in entries:
+                            if _ordinary_directory_entry_file(entry):
+                                names.append(entry.name)
+                            else:
+                                _expand_target(target / entry.name, is_direct=False, base_dir=base_dir, prune=True)
+                    if names:
+                        pending_files.append((target, base_dir, names))
+                else:
+                    for child in filesystem_target.iterdir():
+                        _expand_target(target / child.name, is_direct=False, base_dir=base_dir, prune=prune)
             else:
                 expanded.append(target)
                 if is_direct:
@@ -138,12 +156,16 @@ def expand_all_files(
                 hint="パスの存在と読み取り権限を確認してください。",
             )
 
-    for target in targets:
-        base_dir = exclude_base_dir(target, targets=targets, start_cwd=cwd_base)
+    def _relative_target(target: pathlib.Path) -> pathlib.Path:
         if target.is_absolute():
             with contextlib.suppress(ValueError):
                 target = target.relative_to(cwd_base)
-        target = _collapse_relative_dots(target, cwd_base=cwd_base)
+        return _collapse_relative_dots(target, cwd_base=cwd_base)
+
+    normalized_targets = [_relative_target(target) for target in targets]
+    prune_roots = _prunable_roots(normalized_targets, cwd=cwd_base) if respect_gitignore else set()
+    for original, target in zip(targets, normalized_targets, strict=True):
+        base_dir = exclude_base_dir(original, targets=targets, start_cwd=cwd_base)
         check_path = target if target.is_absolute() else (cwd_base / target)
         if not check_path.exists():
             normalized_target = pyfltr.paths.normalize_separators(target)
@@ -155,7 +177,13 @@ def expand_all_files(
             pyfltr.warnings_.add_filtered_direct_file(normalized_target, reason="missing")
             continue
         is_direct = not check_path.is_dir()
-        _expand_target(target, is_direct=is_direct, base_dir=base_dir)
+        _expand_target(target, is_direct=is_direct, base_dir=base_dir, prune=target in prune_roots)
+
+    prunable_dirs = _prunable_git_dirs({directory for directory, _, _ in pending_files}, cwd=cwd_base)
+    for directory, base_dir, names in pending_files:
+        if directory.as_posix() not in prunable_dirs:
+            for name in names:
+                _expand_target(directory / name, is_direct=False, base_dir=base_dir, prune=False, known_file=True)
 
     if respect_gitignore:
         before_gitignore = set(expanded)
@@ -174,6 +202,48 @@ def expand_all_files(
                 pyfltr.warnings_.add_filtered_direct_file(normalized_target, reason="excluded")
 
     return _dedup_and_sort(expanded, cwd_base=cwd_base)
+
+
+def _prunable_roots(targets: list[pathlib.Path], *, cwd: pathlib.Path) -> set[pathlib.Path]:
+    cwd_real = cwd.resolve()
+    roots: set[pathlib.Path] = set()
+    for target in targets:
+        if target.is_absolute() or ".." in target.parts:
+            continue
+        path = cwd / target
+        with contextlib.suppress(OSError):
+            if path.is_dir() and path.resolve() == cwd_real / target:
+                roots.add(target)
+    return roots
+
+
+def _ordinary_directory_entry_file(entry: os.DirEntry[str]) -> bool:
+    # 判定不能な子と枝外を指し得るリンクには、従来の展開と診断を使う。 pyfltr: allow-comment
+    try:
+        return not (entry.is_dir(follow_symlinks=False) or entry.is_symlink() or os.path.isjunction(entry.path))
+    except OSError:
+        return False
+
+
+def _prunable_git_dirs(directories: set[pathlib.Path], *, cwd: pathlib.Path) -> set[str]:
+    if not directories:
+        return set()
+    # indexを使うcheck-ignoreは、追跡済みの子を持つディレクトリを無視しない。 pyfltr: allow-comment
+    paths = {os.fsencode(path.as_posix() + "/") for path in directories}
+    try:
+        confirmed = subprocess.run(
+            ["git", "check-ignore", "--stdin", "-z"],
+            input=b"\0".join(sorted(paths)) + b"\0",
+            capture_output=True,
+            timeout=5,
+            check=False,
+            cwd=cwd,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    if confirmed.returncode != 0:
+        return set()
+    return {os.fsdecode(path[:-1]) for path in set(confirmed.stdout.split(b"\0")).intersection(paths)}
 
 
 def _collapse_relative_dots(target: pathlib.Path, *, cwd_base: pathlib.Path) -> pathlib.Path:
