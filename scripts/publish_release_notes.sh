@@ -52,12 +52,12 @@ gh attestation verify oci://ghcr.io/ak110/pyfltr:$TAG \\
 EOF
 )"
 
-# 案内は配布物ごとのブロックに分け、既存のReleaseに案内が無いブロックだけを加える。
-# 次のどちらかがあれば案内済みとみなす（説明文の編集や引用符の有無では二重に加えない）。
-# - 各ブロックの先頭に置く識別コメント（Release上では表示されない）の行
-# - 行末の`\`による継続を結合した1つのコマンドに、`gh attestation verify`、そのブロックの検証対象、
-#   `--signer-workflow`とその値（期待する署名workflowと完全一致）が揃っていること
-# 見出し、署名workflowへの言及、別のworkflowを指定したコマンドだけの本文には案内を補う。
+# 案内は配布物ごとのブロックに分け、既存のReleaseに案内が無いブロックだけを加える。 pyfltr: allow-comment
+# 次のどちらかがあれば案内済みとみなす（説明文の編集や引用符の有無では二重に加えない）。 pyfltr: allow-comment
+# - 各ブロックの先頭に置く識別コメント（Release上では表示されない）の行 pyfltr: allow-comment
+# - 行末の`\`による継続を結合した1つのコマンドに、`gh attestation verify`、そのブロックの検証対象、 pyfltr: allow-comment
+#   `--signer-workflow`とその値（期待する署名workflowと完全一致）が揃っていること pyfltr: allow-comment
+# 見出し、署名workflowへの言及、別のworkflowを指定したコマンドだけの本文には案内を補う。 pyfltr: allow-comment
 has_verify_command() {
     awk -v target="$1" -v signer="$2" '
     {
