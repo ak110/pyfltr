@@ -391,25 +391,48 @@ jobs:
           # 案内は配布物ごとのブロックに分け、既存のReleaseに案内が無いブロックだけを加える。
           # 次のどちらかがあれば案内済みとみなす（説明文の編集や引用符の有無では二重に加えない）。
           # - 各ブロックの先頭に置く識別コメント（Release上では表示されない）の行
-          # - 引用符と連続する空白を除いた本文に、そのブロックの検証対象と署名workflowの指定が両方あること
-          # 見出しや署名workflowへの言及だけの本文には案内を補う。
-          normalize() { tr -d "\"'\r" | tr -s ' \t' ' '; }
+          # - 行末の`\`による継続を結合した1つのコマンドに、`gh attestation verify`、そのブロックの検証対象、
+          #   `--signer-workflow`とその値（期待する署名workflowと完全一致）が揃っていること
+          # 見出し、署名workflowへの言及、別のworkflowを指定したコマンドだけの本文には案内を補う。
+          has_verify_command() {
+            awk -v target="$1" -v signer="$2" '
+              {
+                line = $0
+                sub(/\r$/, "", line)
+                if (line ~ /\\$/) {
+                  buf = buf substr(line, 1, length(line) - 1) " "
+                  next
+                }
+                buf = buf line
+                gsub(/["\047]/, "", buf)
+                n = split(buf, t, /[ \t]+/)
+                has_verify = 0; has_target = 0; has_signer = 0
+                for (i = 1; i <= n; i++) {
+                  if (t[i] == "verify" && i > 2 && t[i - 1] == "attestation" && t[i - 2] == "gh") has_verify = 1
+                  if (t[i] == target) has_target = 1
+                  if ((t[i] == "--signer-workflow" && t[i + 1] == signer) || t[i] == "--signer-workflow=" signer) has_signer = 1
+                }
+                if (has_verify && has_target && has_signer) found = 1
+                buf = ""
+              }
+              END { exit !found }
+            '
+          }
           if body="$(gh release view "$TAG" --json body --jq .body)"; then
             updated_body="$body"
             for kind in distribution image; do
               if [[ "$kind" == distribution ]]; then
                 instructions="$distribution_instructions"
-                target="gh attestation verify dist/pyfltr2-$VERSION-py3-none-any.whl"
-                signer="--signer-workflow ak110/pyfltr/.github/workflows/release.yaml"
+                target="dist/pyfltr2-$VERSION-py3-none-any.whl"
+                signer="ak110/pyfltr/.github/workflows/release.yaml"
               else
                 instructions="$image_instructions"
-                target="gh attestation verify oci://ghcr.io/ak110/pyfltr:$TAG"
-                signer="--signer-workflow ak110/pyfltr/.github/workflows/docker-build.yaml"
+                target="oci://ghcr.io/ak110/pyfltr:$TAG"
+                signer="ak110/pyfltr/.github/workflows/docker-build.yaml"
               fi
               marker="$(head -n 1 <<< "$instructions")"
-              normalized="$(normalize <<< "$updated_body")"
               if grep -Fxq -- "$marker" <<< "${updated_body//$'\r'/}" ||
-                { grep -Fq -- "$target" <<< "$normalized" && grep -Fq -- "$signer" <<< "$normalized"; }; then
+                has_verify_command "$target" "$signer" <<< "$updated_body"; then
                 continue
               fi
               updated_body="$(printf '%s\n\n%s' "$updated_body" "$instructions")"
