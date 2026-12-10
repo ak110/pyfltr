@@ -173,17 +173,54 @@ uv run --frozen pyfltr ci --commands=distribution-check --enable=distribution-ch
 リリースworkflowは公開候補のバージョンを指定して配布物をビルドし、上記の動作確認が成功してからタグを作成する。
 PyPIへ公開するのは動作確認済みの同じ配布物であり、再ビルドしない。
 
-事前に`gh`コマンドをインストールして`gh auth login`でログインし、以下のいずれかを実行する。
+通常のリリースには、対象のコミットを確認してから起動するdotfilesの`releaser`を使う。
+pyfltrには同梱していない。
+公開先`ak110/pyfltr`を操作できるように、GitHub CLIを導入し、`gh auth login`で認証しておく。
+
+リリース前に次を確かめる。
+
+1. 作業ツリーに未コミットの変更がなく、現在のブランチが`master`である。
+2. 公開先が`ak110/pyfltr`であり、リモートの`master`の先端とローカルの`HEAD`が公開候補のコミットを指している。
+3. 公開先の`master`で、同じSHAの`ci.yaml`が成功している。
+
+未pushの変更がある場合は、先に通常のpushとCIの確認を済ませる。
+`releaser`は未pushのコミットがある場合もpushして進むため、事前の確認には使わない。
+準備が済んだら、`master`の作業ツリーで次のいずれかを実行する。
+`releaser`は起動時に固定したブランチと完全なSHAをReleaseへ渡す。
 
 ```bash
-gh workflow run release.yaml --field="bump=PATCH"
-gh workflow run release.yaml --field="bump=MINOR"
-gh workflow run release.yaml --field="bump=MAJOR"
+releaser patch
+releaser minor
+releaser major
 ```
 
+major更新はユーザーが明示した場合だけ実行する。
 <https://github.com/ak110/pyfltr/actions> で状況を確認する。
 
-既に公開したバージョンのReleaseを再実行してDockerイメージを補完する場合は、そのバージョンのタグと証明だけを更新する。
+### `releaser`を使えない環境での手動起動
+
+`ak110/pyfltr`の`master`でCIが成功したコミットの、40桁の小文字16進数のSHAを控える。
+次の`<検収済みSHA>`をその値に置き換える。
+`bump`は更新種別に応じて`PATCH`、`MINOR`、`MAJOR`から選ぶ。
+
+```bash
+gh workflow run release.yaml --ref master --raw-field "bump=PATCH" --raw-field "expected_sha=<検収済みSHA>" --repo ak110/pyfltr
+```
+
+検収後に`master`が進んだ場合は、SHAだけを差し替えず、公開候補とCIを確認し直す。
+
+### Dockerイメージの補完
+
+補完する版のGitタグが指すコミットの完全なSHAを確認する。
+Actionsで同じSHAの`master`のReleaseを開き、`release`ジョブで作成または再利用されたタグが対象の版と一致することを確かめる。
+`Verify release dispatch`と`release`が成功し、`docker-publish`だけが失敗した元の実行で、`Re-run failed jobs`を選ぶ。
+別の版の実行や、版を確認できない実行は選ばない。
+対象コミットを確認していない旧実行は再実行しない。
+タグをrefにしたReleaseの新規起動も行わない。
+Release経由で旧版のDockerイメージを補完する場合は、版タグと証明を更新し、`latest`は更新しない。
+元の実行で再実行できない場合は、次の単発ビルドで代用しない。
+旧版を指定しても`latest`が更新されるためである。
+
 リリースを伴わず`ghcr.io/ak110/pyfltr:latest`を更新する場合は、
 `docker-build.yaml`を単発で起動する。
 base OS更新や同梱ツールのglibc要件変動を`latest`へ反映するときの運用パス。
