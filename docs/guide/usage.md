@@ -1156,15 +1156,18 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
 
 `pyfltr ci` と `pyfltr fast` は追跡対象の
 `.claude/skills/*/SKILL.md` に記録された形式検証の対象が変わっていないかを確かめる。
-frontmatterへ次の2キーを書く。
-片方だけある場合と、対象が1件もない場合は失敗する。
+照合コマンドを使うには、frontmatterへ次の2キーを書く。
+コマンドは、片方だけある場合と、対象が1件もない場合に失敗する。
 
 - `verifies`: リポジトリ相対パスまたはglobの配列。
   区切りは `/`、`**` は0個以上のディレクトリ階層に一致
 - `verified-digest`: 対象となる追跡ファイルについて、パスの昇順で計算したSHA-256の16進文字列
 
-Pythonから同じ判定を使うには、`pyfltr.verification_sync.parse_frontmatter(skill.read_bytes())`でスキルのメタデータと本文を取得できる。
-`metadata["verifies"]`の各パターンと変更ファイルのリポジトリ相対パスを`matches_path(path, pattern)`で比較できる。
+Pythonから同じ判定を使うときは、`pyfltr.verification_sync`から`parse_frontmatter`と`matches_path`をインポートする。
+`parse_frontmatter(skill.read_bytes())`でメタデータと本文のバイト列を取得する。
+変更ファイルが対象に当たるかをPythonで調べるだけなら、`verified-digest`は不要。
+`metadata["verifies"]`の各パターンと変更ファイルのリポジトリ相対パスを`matches_path(path, pattern)`で比較する。
+
 要約値の入力は、各ファイルのパス（UTF-8）と内容の順につなぐ。
 パスと内容それぞれの前に、バイト長を符号なし8バイトのビッグエンディアンで入れる。
 内容のCRLFはLFとして扱う。

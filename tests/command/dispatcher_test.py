@@ -323,14 +323,17 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
     executable.parent.mkdir(parents=True)
     executable.touch()
 
-    def install(name: str, version: str) -> pathlib.Path:
+    def install(name: str, version: str, *, dependencies: dict[str, str] | None = None) -> pathlib.Path:
         metadata = modules / name / "package.json"
         metadata.parent.mkdir(exist_ok=True)
-        metadata.write_text(json.dumps({"name": name, "version": version}), encoding="utf-8")
+        metadata.write_text(
+            json.dumps({"name": name, "version": version, "dependencies": dependencies or {}}), encoding="utf-8"
+        )
         return metadata
 
     install("textlint", "15.0.0")
-    manifest = install("textlint-rule-example", "1.0.0")
+    install("textlint-rule-example", "1.0.0", dependencies={"textlint-rule-child": "*"})
+    dependency = install("textlint-rule-child", "1.0.0")
     store = pyfltr.state.cache.CacheStore(cache_root=tmp_path / ".cache")
     mock_run = mocker.patch(
         "pyfltr.command.process.run_subprocess",
@@ -351,14 +354,18 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
     assert not execute("first").cached
     assert execute("same").cached_from == "first"
     assert mock_run.call_count == 1
-    install("textlint-rule-example", "2.0.0")
+    install("textlint-rule-example", "2.0.0", dependencies={"textlint-rule-child": "*"})
     assert not execute("changed").cached
     assert execute("same-new").cached_from == "changed"
     assert mock_run.call_count == 2
-    manifest.unlink()
+    install("textlint-rule-child", "2.0.0")
+    assert not execute("changed-child").cached
+    assert execute("same-child").cached_from == "changed-child"
+    assert mock_run.call_count == 3
+    dependency.unlink()
     assert not execute("unknown").cached
     assert not execute("still-unknown").cached
-    assert mock_run.call_count == 4
+    assert mock_run.call_count == 5
 
 
 def test_execute_command_non_cacheable_skips_cache(mocker, tmp_path: pathlib.Path) -> None:

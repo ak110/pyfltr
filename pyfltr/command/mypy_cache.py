@@ -147,9 +147,10 @@ def _dependency_fingerprint(request: pyfltr.command.core_.ExecutionRequest) -> s
     found = _find_config(cwd, request.env) if config_file is None else _read_config(cwd / config_file)
     settings = (found[1] or {}) if found is not None else {}
     if (
-        any(arg == "--no-site-packages" or arg.partition("=")[0] == "--python-executable" for arg in args)
+        any(arg.partition("=")[0] in {"--no-site-packages", "--python-executable", "--python-version"} for arg in args)
         or bool(settings.get("no_site_packages"))
         or settings.get("python_executable") is not None
+        or settings.get("python_version") is not None
     ):
         return None
     if prefix == ["uv", "run", "--frozen", "mypy"]:

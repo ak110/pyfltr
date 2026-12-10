@@ -77,18 +77,53 @@ def _textlint_package_name(name: str, prefix: str) -> str:
     return scope + slash + package
 
 
-def _project_package_version(base: pathlib.Path, name: str) -> str | None:
+_TEXTLINT_PACKAGE_PREFIXES = ("textlint-rule-", "textlint-plugin-", "textlint-filter-rule-")
+
+
+def _project_package(base: pathlib.Path, name: str) -> tuple[pathlib.Path, str, set[str]] | None:
     for directory in (base, *base.parents):
+        if directory.name == "node_modules":
+            continue
         package_dir = directory / "node_modules" / name
         if not package_dir.exists():
             continue
         manifest = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
-        if isinstance(manifest, dict) and manifest.get("name") == name:
-            version = manifest.get("version")
-            if isinstance(version, str) and version:
-                return version
-        return None
+        if not isinstance(manifest, dict) or manifest.get("name") != name:
+            return None
+        version = manifest.get("version")
+        if not isinstance(version, str) or not version:
+            return None
+        dependencies = set()
+        for key in ("dependencies", "optionalDependencies", "peerDependencies"):
+            entries = manifest.get(key, {})
+            if not isinstance(entries, dict):
+                return None
+            dependencies.update(
+                dep
+                for dep in entries
+                if _NODE_PACKAGE_NAME.fullmatch(dep) and dep.rsplit("/", 1)[-1].startswith(_TEXTLINT_PACKAGE_PREFIXES)
+            )
+        return package_dir.resolve(), version, dependencies
     return None
+
+
+def _resolved_package_versions(
+    roots: set[tuple[pathlib.Path, str]],
+) -> tuple[tuple[str, str], ...] | None:
+    pending = list(roots)
+    seen: set[tuple[pathlib.Path, str]] = set()
+    versions: set[tuple[str, str]] = set()
+    while pending:
+        base, name = pending.pop()
+        discovered = _project_package(base, name)
+        if discovered is None:
+            return None
+        package, version, dependencies = discovered
+        versions.add((f"{base.as_posix()}:{name}", version))
+        if (package, name) not in seen:
+            seen.add((package, name))
+            pending.extend((package, dep) for dep in dependencies)
+    return tuple(sorted(versions))
 
 
 def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tuple[tuple[str, str], ...] | None:
@@ -129,13 +164,7 @@ def textlint_rule_versions(request: pyfltr.command.core_.ExecutionRequest) -> tu
                 if not isinstance(name, str) or _NODE_PACKAGE_NAME.fullmatch(name) is None:
                     return None
                 packages.add(_textlint_package_name(name, prefix))
-        versions = []
-        for name in sorted(packages):
-            package_root = base if name == "textlint" else resolved_config.parent
-            version = _project_package_version(package_root, name)
-            if version is None:
-                return None
-            versions.append((name, version))
-        return tuple(versions)
-    except (OSError, ValueError, yaml.YAMLError):
+        roots = {(base if name == "textlint" else resolved_config.parent, name) for name in packages}
+        return _resolved_package_versions(roots)
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
         return None
