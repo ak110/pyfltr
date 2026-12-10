@@ -14,6 +14,7 @@ import yaml
 _ROOT = Path(__file__).resolve().parents[2]
 _IMAGE = "ghcr.io/ak110/pyfltr"
 _TAG = "v3.35.1"
+_VERSION = _TAG[1:]
 _SOURCE_SHA = "ab" * 20
 _BASH = shutil.which("bash")
 _TEST_ENV = pytest.mark.skipif(sys.platform == "win32" or not _BASH, reason="Ubuntu runnerのBashを使う")
@@ -85,7 +86,7 @@ git() {
 def _release_notes_script() -> str:
     return next(
         step["run"]
-        for step in _workflow_job("release", "release")["steps"]
+        for step in _workflow_job("release", "github-release")["steps"]
         if step.get("name") == "Publish GitHub Release with verification instructions"
     )
 
@@ -105,21 +106,33 @@ gh() {
 
 
 @_TEST_ENV
-@pytest.mark.parametrize("existing", [None, "# Original", "# Original\n\n## コンテナイメージの来歴証明\n\n準備中。"])
+@pytest.mark.parametrize(
+    "existing",
+    [
+        pytest.param(None, id="new-release"),
+        pytest.param("# Original", id="no-instructions"),
+        pytest.param("# Original\n\n## コンテナイメージの来歴証明\n\n準備中。", id="heading-only"),
+        pytest.param("# Original\n\n<!-- pyfltr-release-verification: pypi -->\nPyPI案内", id="pypi-only"),
+    ],
+)
 def test_release_notes_fill_missing_verification(tmp_path: Path, existing: str | None) -> None:
     notes = tmp_path / "CHANGES.md"
     changelog = "# Changelog\n"
     notes.write_text(changelog, encoding="utf-8")
     script = _MOCK_RELEASE + _release_notes_script()
 
-    result = _bash(script, tmp_path, TAG=_TAG, EXISTS="yes" if existing is not None else "no", BODY=existing or "")
+    result = _bash(
+        script, tmp_path, TAG=_TAG, VERSION=_VERSION, EXISTS="yes" if existing is not None else "no", BODY=existing or ""
+    )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == ("edit" if existing is not None else "create")
     body = notes.read_text(encoding="utf-8")
     assert body.startswith(existing if existing is not None else changelog)
     assert "https://github.com/ak110/pyfltr/attestations" in body
+    for marker in ("pypi", "image"):
+        assert body.splitlines().count(f"<!-- pyfltr-release-verification: {marker} -->") == 1
 
-    repeated = _bash(script, tmp_path, TAG=_TAG, EXISTS="yes", BODY=body)
+    repeated = _bash(script, tmp_path, TAG=_TAG, VERSION=_VERSION, EXISTS="yes", BODY=body)
     assert repeated.returncode == 0, repeated.stderr
     assert repeated.stdout == ""
     assert notes.read_text(encoding="utf-8") == body
@@ -127,41 +140,70 @@ def test_release_notes_fill_missing_verification(tmp_path: Path, existing: str |
 
 @_TEST_ENV
 @pytest.mark.parametrize("entry", ["guide", "release"])
-def test_published_verification_checks_the_tag_commit(tmp_path: Path, entry: str) -> None:
+@pytest.mark.parametrize(
+    ("target_prefix", "target", "workflow"),
+    [
+        pytest.param("dist/pyfltr2-", f"dist/pyfltr2-{_VERSION}-py3-none-any.whl", "release", id="pypi"),
+        pytest.param(f"oci://{_IMAGE}:", f"oci://{_IMAGE}:{_TAG}", "docker-build", id="ghcr"),
+    ],
+)
+def test_published_verification_checks_the_tag_commit(
+    tmp_path: Path, entry: str, target_prefix: str, target: str, workflow: str
+) -> None:
     if entry == "guide":
         body = (_ROOT / "docs" / "guide" / "getting-started.md").read_text(encoding="utf-8")
     else:
         (tmp_path / "CHANGES.md").write_text("", encoding="utf-8")
-        source = _bash(_MOCK_RELEASE + _release_notes_script(), tmp_path, TAG=_TAG, EXISTS="no")
+        source = _bash(_MOCK_RELEASE + _release_notes_script(), tmp_path, TAG=_TAG, VERSION=_VERSION, EXISTS="no")
         assert source.returncode == 0, source.stderr
         body = (tmp_path / "CHANGES.md").read_text(encoding="utf-8")
 
-    command = next(block for block in re.findall(r"```shell\n(.*?)```", body, re.S) if "gh attestation verify" in block)
+    verifier = re.compile(rf"""^gh attestation verify ["']?{re.escape(target_prefix)}""", re.M)
+    commands = [block for block in re.findall(r"```shell\n(.*?)```", body, re.S) if verifier.search(block)]
+    assert len(commands) == 1
     result = _bash(
         r"""
+pip() {
+  [[ "$#" == 6 && "$1" == download && "$2" == --no-deps && "$3" == --only-binary=:all: &&
+    "$4" == --dest && "$5" == dist && "$6" == "pyfltr2==$EXPECTED_VERSION" ]] || return 2
+  printf 'download\n'
+}
 gh() {
-  if [[ "$1" == api ]]; then
-    [[ "$2" == "repos/ak110/pyfltr/commits/v3.35.1" ]] || return 2
-    printf '%s\n' "$EXPECTED_SHA"
-  else
-    printf '%s\n' "$*"
-  fi
+  case "$1 $2" in
+    "api repos/ak110/pyfltr/commits/$EXPECTED_TAG")
+      [[ "$#" == 4 && "$3" == --jq && "$4" == .sha ]] || return 2
+      printf '%s\n' "$EXPECTED_SHA"
+      ;;
+    'attestation verify') printf '%s\n' "$@";;
+    *) return 2;;
+  esac
 }
 """
-        + command.replace("vX.Y.Z", _TAG),
+        + commands[0].replace("X.Y.Z", _VERSION),
         tmp_path,
         EXPECTED_SHA=_SOURCE_SHA,
+        EXPECTED_TAG=_TAG,
+        EXPECTED_VERSION=_VERSION,
     )
     assert result.returncode == 0, result.stderr
-    assert (
-        result.stdout.strip() == f"attestation verify oci://{_IMAGE}:{_TAG} --repo ak110/pyfltr "
-        f"--signer-workflow ak110/pyfltr/.github/workflows/docker-build.yaml --source-digest {_SOURCE_SHA}"
-    )
+    downloads = ["download"] if workflow == "release" else []
+    assert result.stdout.splitlines() == [
+        *downloads,
+        "attestation",
+        "verify",
+        target,
+        "--repo",
+        "ak110/pyfltr",
+        "--signer-workflow",
+        f"ak110/pyfltr/.github/workflows/{workflow}.yaml",
+        "--source-digest",
+        _SOURCE_SHA,
+    ]
 
 
 @_TEST_ENV
 def test_untagged_commit_before_latest_release_cannot_allocate_a_version(tmp_path: Path) -> None:
-    step = next(s for s in _workflow_job("release", "release")["steps"] if s.get("id") == "next")
+    step = next(s for s in _workflow_job("release", "build")["steps"] if s.get("id") == "next")
     script = step["run"].replace("${{ github.event.inputs.bump }}", "PATCH")
     output = tmp_path / "output"
     result = _bash(
