@@ -236,6 +236,30 @@ def test_detect_launcher_prefix(monkeypatch: pytest.MonkeyPatch, parent_command:
     assert pyfltr.state.retry.detect_launcher_prefix() == expected
 
 
+@pytest.mark.parametrize(
+    ("uv_env", "prefix", "expected"),
+    [
+        ("uv", pathlib.Path("cache", "uv", "archive-v0", "abc"), ["uvx", "--from", "pyfltr2", "pyfltr"]),
+        ("uv", pathlib.Path("cache", "uv", "builds-v0", ".tmpabc"), ["pyfltr"]),
+        (None, pathlib.Path("cache", "uv", "archive-v0", "abc"), ["pyfltr"]),
+    ],
+)
+def test_detect_launcher_prefix_without_proc(
+    monkeypatch: pytest.MonkeyPatch, uv_env: str | None, prefix: pathlib.Path, expected: list[str]
+) -> None:
+    def no_proc(path: str, *_args: str, **_kwargs: str) -> io.StringIO:
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(pyfltr.state.retry, "open", no_proc, raising=False)
+    monkeypatch.setattr(sys, "argv", ["pyfltr"])
+    monkeypatch.setattr(sys, "prefix", str(prefix))
+    if uv_env is None:
+        monkeypatch.delenv("UV", raising=False)
+    else:
+        monkeypatch.setenv("UV", uv_env)
+    assert pyfltr.state.retry.detect_launcher_prefix() == expected
+
+
 @pytest.mark.parametrize("on_path", [True, False])
 def test_detect_module_launcher_prefix(monkeypatch: pytest.MonkeyPatch, on_path: bool) -> None:
     main = types.ModuleType("__main__")

@@ -22,11 +22,24 @@ _VALUE_OPTIONS: frozenset[str] = frozenset(
 )
 
 
+_UVX_PREFIX: tuple[str, ...] = ("uvx", "--from", "pyfltr2", "pyfltr")
+"""uvx経由の起動前置き。 pyfltr: allow-comment
+
+配布名（pyfltr2）と実行ファイル名が異なり、`uvx pyfltr`では旧配布物を取得するため`--from`を付ける。
+"""
+
+
+def _runs_in_uvx_environment() -> bool:
+    # uvxは環境変数`UV`を設定し、uvのキャッシュの`archive-v0`配下の一時環境で起動する。 pyfltr: allow-comment
+    # 追加依存付きの`uv run`は`builds-v0`を使う。/procの無いWindowsでも判定できる。 pyfltr: allow-comment
+    return bool(os.environ.get("UV")) and pathlib.Path(sys.prefix).parent.name == "archive-v0"
+
+
 def detect_launcher_prefix() -> list[str]:
     main_spec = getattr(sys.modules.get("__main__"), "__spec__", None)
     if main_spec is not None and main_spec.name == "pyfltr.__main__":
         return [sys.executable, "-m", "pyfltr"]
-    fallback = [os.path.basename(sys.argv[0]) or "pyfltr"]
+    fallback = list(_UVX_PREFIX) if _runs_in_uvx_environment() else [os.path.basename(sys.argv[0]) or "pyfltr"]
     try:
         with open("/proc/self/status", encoding="utf-8") as f:
             ppid_line = next((line for line in f if line.startswith("PPid:")), None)
@@ -45,8 +58,7 @@ def detect_launcher_prefix() -> list[str]:
         return ["uv", "run", "pyfltr"]
     # `uvx`は`uv tool uvx`として自身を起動し直すため、親のargvは`uv tool uvx ...`になる。 pyfltr: allow-comment
     if launcher == "uvx" or (launcher == "uv" and tokens[1:3] in (["tool", "uvx"], ["tool", "run"])):
-        # 配布名（pyfltr2）と実行ファイル名が異なり、`uvx pyfltr`では旧配布物を取得するため。 pyfltr: allow-comment
-        return ["uvx", "--from", "pyfltr2", "pyfltr"]
+        return list(_UVX_PREFIX)
     return fallback
 
 

@@ -25,21 +25,20 @@ PyPIの配布名は`pyfltr2`である。
 import名、コマンド名、`[tool.pyfltr]`の設定、コンテナイメージ名（`ghcr.io/ak110/pyfltr`）は従来どおり`pyfltr`を使う。
 旧配布名`pyfltr`と`pyfltr2`は同じimport名と実行ファイルを持つため、同じ環境へ併存させない。
 片方を削除すると、もう片方が使うファイルも消える。
-`pyfltr2`を取得できることを確かめてから切り替える。
-旧配布名で動いている環境は、確認が済むまでそのまま使い続ける。
+旧配布名で動いている環境は、導入先の手段で`pyfltr2`を取得できることを確かめるまでそのまま使い続ける。
+確認のコマンドは旧配布名を外さずに実行でき、取得できない場合は失敗して環境を変えない。
 
-```shell
-uvx --from pyfltr2 pyfltr --version
-```
-
-上のコマンドが成功して`pyfltr2`を取得できることを確かめたら、旧配布名を削除してから`pyfltr2`を導入する。
-
-- `uvx`で実行している場合は、`uvx pyfltr ...`を`uvx --from pyfltr2 pyfltr ...`へ置き換える。
+- `uvx`で実行している場合は、`uvx --from pyfltr2 pyfltr --version`が成功したら、
+  `uvx pyfltr ...`を`uvx --from pyfltr2 pyfltr ...`へ置き換える。
   `uvx pyfltr`のままでは旧配布名を取得する。
   pre-commitの`entry`、Makefile、CI設定、MCPクライアントの登録も同様に置き換える
-- dev依存の場合は`uv remove --dev pyfltr`の後に`uv add --dev "pyfltr2[python]"`を実行する
-- `uv tool install`で導入している場合は`uv tool uninstall pyfltr`の後に`uv tool install pyfltr2`を実行する
-- pip環境では`pip uninstall pyfltr`の後に`pip install pyfltr2`を実行する
+- dev依存の場合は、`uv add --dev "pyfltr2[python]" --no-sync`で`pyfltr2`を依存へ加える。
+  このコマンドはプロジェクトの設定どおりに依存を解決し、取得できなければ失敗して変更しない。
+  成功したら`uv remove --dev pyfltr`を実行し、旧配布名を外して`pyfltr2`を導入する
+- `uv tool install`で導入している場合は、`uvx --from pyfltr2 pyfltr --version`が成功したら、
+  `uv tool uninstall pyfltr`の後に`uv tool install pyfltr2`を実行する
+- pip環境では、対象の環境の`pip`で`pip download --no-deps --dest <一時ディレクトリ> pyfltr2`が成功したら、
+  `pip uninstall pyfltr`の後に`pip install pyfltr2`を実行する
 
 ### PyPI配布物の来歴を検証する
 

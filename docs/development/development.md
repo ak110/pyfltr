@@ -190,9 +190,17 @@ PyPIのTrusted Publisherには、配布名`pyfltr2`に対してowner `ak110`、r
 PyPIにプロジェクトがまだ無い初回は、アカウントの「Publishing」ページでpending publisherとして登録する。
 プロジェクトの作成後は、プロジェクトの「Settings」の「Publishing」で確認・変更する。
 GitHub側にも同名のenvironment `pypi`を置く。
-`build`が成功した後に`publish`以降のジョブが失敗した場合は、失敗したジョブだけを再実行すると`build`が渡した同じartifactを公開できる。
-PyPIに既にある同一のファイルは`--check-url`によりアップロードを省略する。
-`build`自体を再実行すると配布物を作り直すため、同じartifactの再利用にはならない。
+失敗したジョブに応じて、元の実行の`Re-run failed jobs`で次のように再開する。
+
+- `build`が失敗した場合: 再実行すると配布物を作り直す。
+  `publish`は`build`の成功後にだけ動くため、PyPIへの公開はまだ行われていない
+- `publish`が失敗した場合: `publish`以降が再実行され、`publish`は元の`build`が渡したartifactを取得してPyPIへ公開する。
+  PyPIに既にある同一のファイルは`--check-url`によりアップロードを省略する。
+  再開できるのは元のartifactを取得できる間だけで、`build`を再実行して作り直した配布物では代用しない
+- `github-release`が失敗した場合: `github-release`と、それに続く`docker-publish`が再実行され、PyPIへは公開しない。
+  `github-release`はReleaseの作成か、既存のReleaseに不足する検証方法の補完をやり直す
+- `docker-publish`だけが失敗した場合: `docker-publish`だけが再実行され、GHCRの公開をやり直す。
+  先に後述の「Dockerイメージの補完」のとおり確認する
 
 通常のリリースには、対象のコミットを確認してから起動するdotfilesの`releaser`を使う。
 pyfltrには同梱していない。
@@ -235,6 +243,8 @@ gh workflow run release.yaml --ref master --raw-field "bump=PATCH" --raw-field "
 補完する版のGitタグが指すコミットの完全なSHAを確認する。
 Actionsで同じSHAの`master`のReleaseを開き、タグを作成または再利用したジョブで、そのタグが対象の版と一致することを確かめる。
 タグを扱うジョブは、配布名を`pyfltr2`へ変えた後の実行では`build`、それより前の実行では`release`である。
+そのジョブの`Verify release dispatch`ステップが成功していることも確かめる。
+このステップは起動時に検収したSHAと実行対象のSHAの一致を確かめるもので、これが無い旧版のworkflowの実行は検収済みとみなさない。
 後の実行では`build`・`publish`・`github-release`、前の実行では`release`が成功し、
 `docker-publish`だけが失敗した元の実行で、`Re-run failed jobs`を選ぶ。
 別の版の実行や、版を確認できない実行は選ばない。

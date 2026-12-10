@@ -386,13 +386,18 @@ jobs:
           EOF
           )"
 
-          # 案内は配布物ごとのブロックに分け、既存のReleaseには見出し行が無いブロックだけを加える。
-          # 見出し行で判定するため、既存の案内の説明文を人が編集していても二重に加えない。
+          # 案内は配布物ごとのブロックに分け、既存のReleaseには有効な案内が無いブロックだけを加える。
+          # 有効な案内は、そのブロックの検証コマンドが指定する署名workflowの行で判定する。
+          # 説明文を人が編集した案内は二重に加えず、見出しだけで検証コマンドの無い本文には案内を補う。
           if body="$(gh release view "$TAG" --json body --jq .body)"; then
             updated_body="$body"
             for instructions in "$distribution_instructions" "$image_instructions"; do
-              heading="$(head -n 1 <<< "$instructions")"
-              if ! grep -Fxq -- "$heading" <<< "${updated_body//$'\r'/}"; then
+              marker="$(grep -m 1 -F -- '--signer-workflow ' <<< "$instructions" | sed 's/^ *//; s/ *\\$//')"
+              if [[ -z "$marker" ]]; then
+                echo "検証案内から署名workflowの行を特定できません。案内の本文を確認してください。" >&2
+                exit 1
+              fi
+              if ! grep -Fq -- "$marker" <<< "$updated_body"; then
                 updated_body="$(printf '%s\n\n%s' "$updated_body" "$instructions")"
               fi
             done
