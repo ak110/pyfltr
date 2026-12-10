@@ -1,3 +1,4 @@
+import collections.abc
 import json
 import pathlib
 import subprocess
@@ -212,15 +213,26 @@ def test_tool_resolution_is_not_attempted_by_plan(tmp_path: pathlib.Path) -> Non
     assert not unit["file_scope_confirmed"]
 
 
-def test_cached_static_check_is_saved_without_changing_diagnostics(tmp_path: pathlib.Path) -> None:
+def test_cached_static_check_is_saved_without_changing_diagnostics(
+    tmp_path: pathlib.Path,
+    cacheable_textlint: collections.abc.Callable[[pathlib.Path], str],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     helper = _helper(tmp_path)
     (tmp_path / "target.md").write_text("value\n", encoding="utf-8")
     (tmp_path / "pyproject.toml").write_text(
-        "[tool.pyfltr]\nrespect-gitignore = false\ncache = true\n" + _tool("textlint", helper), encoding="utf-8"
+        "[tool.pyfltr]\nrespect-gitignore = false\ncache = true\n" + cacheable_textlint(helper), encoding="utf-8"
     )
-    args = ("run", "--commands=textlint", "--no-fix", "target.md")
-    first_id = _run_id(tmp_path, *args)
-    second_id = _run_id(tmp_path, *args)
+    monkeypatch.chdir(tmp_path)
+
+    def run() -> str:
+        assert pyfltr.cli.main.run(["run", "--commands=textlint", "--no-fix", "--output-format=jsonl", "target.md"]) == 0
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+        return next(record["run_id"] for record in records if record["kind"] == "header")
+
+    first_id = run()
+    second_id = run()
     (first,) = _json_cli(tmp_path, "show-run", first_id, "--execution-details")["tools"]["textlint"]["units"]
     (second,) = _json_cli(tmp_path, "show-run", second_id, "--execution-details")["tools"]["textlint"]["units"]
     assert first["outcome"] == "executed"

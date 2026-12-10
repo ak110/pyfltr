@@ -297,6 +297,7 @@ def test_mcp_command_models_field_sets() -> None:
         "started_at",
         "finished_at",
         "launch_boundary_at",
+        "fix_stage",
         "slow_tests",
     }
     assert set(pyfltr.cli.mcp_models.CommandMetaModel.model_fields) == {

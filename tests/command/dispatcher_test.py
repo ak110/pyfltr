@@ -324,7 +324,7 @@ def test_textlint_cache_uses_installed_rule_version(mocker, tmp_path: pathlib.Pa
     explicit_base = layout == "explicit"
     config_name = ".textlintrc.yaml" if layout == "yaml" else ".textlintrc.json"
     config_content = "rules:\n  example: off\n" if layout == "yaml" else '{"rules":{"example":true}}'
-    (tmp_path / config_name).write_text(config_content, encoding="utf-8")
+    (tmp_path / config_name).write_text(config_content, encoding="utf-8", newline="\r\n" if layout == "yaml" else None)
     modules = tmp_path / "node_modules"
     executable = modules / ".bin" / ("textlint.cmd" if os.name == "nt" else "textlint")
     executable.parent.mkdir(parents=True)
@@ -359,7 +359,7 @@ exports.TextLintModuleResolver = class {
         r"""
 const fs = require("node:fs");
 exports.rcFile = (_name, {configFileName}) => {
-    const content = fs.readFileSync(configFileName, "utf8");
+    const content = fs.readFileSync(configFileName, "utf8").replaceAll("\r\n", "\n");
     const config = content === "rules:\n  example: off\n" ? {rules: {example: "off"}} : JSON.parse(content);
     return {filePath: configFileName, config};
 };

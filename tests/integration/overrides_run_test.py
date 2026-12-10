@@ -1,3 +1,4 @@
+import collections.abc
 import json
 import os
 import pathlib
@@ -5,6 +6,8 @@ import subprocess
 import sys
 
 import pytest
+
+import pyfltr.cli.main
 
 _RECORD_SCRIPT = (
     "import json, pathlib, sys; pathlib.Path('argv.jsonl').open('a', encoding='utf-8').write(json.dumps(sys.argv[1:]) + '\\n')"
@@ -183,7 +186,7 @@ def test_run_without_overrides_keeps_targets_and_args(tmp_path: pathlib.Path) ->
 _TEXTLINT_SCRIPT = (
     "import json, pathlib, sys; "
     "pathlib.Path('argv.jsonl').open('a', encoding='utf-8').write(json.dumps(sys.argv[1:]) + '\\n'); "
-    "strict = '--strict-marker' in sys.argv; "
+    "strict = '--rules-base-directory' in sys.argv; "
     "doc = str(pathlib.Path('docs/a.md').resolve()); "
     "msg = {'type': 'lint', 'ruleId': 'strict', 'message': 'strict violation', 'line': 1, 'column': 1, "
     "'loc': {'start': {'line': 1, 'column': 1}, 'end': {'line': 1, 'column': 2}}, 'severity': 2}; "
@@ -192,37 +195,52 @@ _TEXTLINT_SCRIPT = (
 )
 
 
-def test_run_cache_follows_environment_switch(tmp_path: pathlib.Path) -> None:
+def test_run_cache_follows_environment_switch(
+    tmp_path: pathlib.Path,
+    cacheable_textlint: collections.abc.Callable[[pathlib.Path], str],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    helper = tmp_path / "textlint_double.py"
+    helper.write_text(_TEXTLINT_SCRIPT, encoding="utf-8")
     settings = f"""
 [tool.pyfltr]
 respect-gitignore = false
-textlint = true
-textlint-runner = "direct"
-textlint-path = {json.dumps(sys.executable)}
-textlint-args = {json.dumps(["-c", _TEXTLINT_SCRIPT])}
+cache = true
+{cacheable_textlint(helper)}
 
 [[tool.pyfltr.overrides]]
 when = "STRICT"
-textlint-extend-args = ["--strict-marker"]
+textlint-extend-args = ["--rules-base-directory", "node_modules"]
 """
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs/a.md").write_text("# a\n", encoding="utf-8")
     (tmp_path / "pyproject.toml").write_text(settings, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
 
-    def textlint_record(env: dict[str, str]) -> dict:
-        proc, records = _run(tmp_path, env, "--no-fix", commands="textlint")
+    def textlint_record(*, strict: bool = False) -> dict:
+        with monkeypatch.context() as current_env:
+            if strict:
+                current_env.setenv("STRICT", "1")
+            else:
+                current_env.delenv("STRICT", raising=False)
+            rc = pyfltr.cli.main.run(["run", "--commands=textlint", "--no-fix", "--no-quiet", "--output-format=jsonl", "."])
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
         return next(
             record
             for record in records
             if record.get("kind") == "command" and record.get("command") == "textlint" and record.get("status") != "running"
-        ) | {"rc": proc.returncode}
+        ) | {"rc": rc}
 
-    first = textlint_record({})
+    first = textlint_record()
     assert first["status"] == "succeeded" and not first.get("cached")
-    cached = textlint_record({})
+    cached = textlint_record()
     assert cached["status"] == "succeeded" and cached.get("cached") is True
-    strict = textlint_record({"STRICT": "1"})
+    strict = textlint_record(strict=True)
     assert strict["status"] == "failed" and not strict.get("cached")
     assert strict["rc"] == 1
-    again = textlint_record({})
+    again = textlint_record()
     assert again["status"] == "succeeded" and again.get("cached") is True
+    plain_args, strict_args = _recorded_argv(tmp_path)
+    assert "--rules-base-directory" not in plain_args
+    assert "--rules-base-directory" in strict_args

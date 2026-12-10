@@ -1,9 +1,41 @@
 import collections.abc
+import json
 import os
 import pathlib
+import shlex
 import subprocess
+import sys
 
 import pytest
+
+import pyfltr.command.cache_policy
+
+
+@pytest.fixture
+def cacheable_textlint(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> collections.abc.Callable[[pathlib.Path], str]:
+    def configure(script: pathlib.Path) -> str:
+        bin_dir = tmp_path / "node_modules" / ".bin"
+        bin_dir.mkdir(parents=True)
+        if os.name == "nt":
+            executable = bin_dir / "textlint.cmd"
+            executable.write_text(f'@"{sys.executable}" "{script}" %*\n', encoding="utf-8")
+        else:
+            executable = bin_dir / "textlint"
+            executable.write_text(f'#!/bin/sh\nexec {shlex.join([sys.executable, str(script)])} "$@"\n', encoding="utf-8")
+            executable.chmod(0o755)
+        (tmp_path / ".textlintrc.json").write_text('{"rules":{"example":true}}', encoding="utf-8")
+        monkeypatch.delenv("NODE_OPTIONS", raising=False)
+        monkeypatch.delenv("NODE_PATH", raising=False)
+        monkeypatch.setattr(
+            pyfltr.command.cache_policy,
+            "_resolved_package_versions",
+            lambda *_args, **_kwargs: (("textlint-rule-example", "1.0.0"),),
+        )
+        return f'textlint = true\ntextlint-runner = "direct"\ntextlint-path = {json.dumps(str(executable))}\n'
+
+    return configure
 
 
 @pytest.fixture
