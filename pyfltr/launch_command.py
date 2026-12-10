@@ -37,5 +37,5 @@ def format_command(parts: list[str]) -> str:
         command = " ".join(map(quote, parts))
         return command if quote(parts[0]) == parts[0] else "& " + command
     if shell == "cmd":
-        return subprocess.list2cmdline(parts)
+        return f'"{parts[0]}" {subprocess.list2cmdline(parts[1:])}'
     return shlex.join(parts)

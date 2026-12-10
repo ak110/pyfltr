@@ -1,7 +1,6 @@
 import logging
 import os
 import pathlib
-import shutil
 import sys
 
 import pyfltr.command.core_
@@ -26,10 +25,7 @@ _VALUE_OPTIONS: frozenset[str] = frozenset(
 def detect_launcher_prefix() -> list[str]:
     main_spec = getattr(sys.modules.get("__main__"), "__spec__", None)
     if main_spec is not None and main_spec.name == "pyfltr.__main__":
-        executable = sys.executable
-        if (python := shutil.which("python")) is not None and os.path.normcase(python) == os.path.normcase(executable):
-            executable = "python"
-        return [executable, "-m", "pyfltr"]
+        return [sys.executable, "-m", "pyfltr"]
     fallback = [os.path.basename(sys.argv[0]) or "pyfltr"]
     try:
         with open("/proc/self/status", encoding="utf-8") as f:

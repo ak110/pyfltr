@@ -21,6 +21,13 @@ def test_format_module_command(monkeypatch: pytest.MonkeyPatch, shell: str, expe
     assert pyfltr.launch_command.format_command(["/space path/python", "-m", "pyfltr", "show-run", "abc"]) == expected
 
 
+def test_format_module_command_quotes_cmd_executable_without_spaces(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pyfltr.launch_command, "_launcher_shell", lambda: "cmd")
+    executable = r"C:\Alpha&Beta\Scripts\python.exe"
+    command = pyfltr.launch_command.format_command([executable, "-m", "pyfltr", "show-run", "abc"])
+    assert command == f'"{executable}" -m pyfltr show-run abc'
+
+
 def test_existing_launcher_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pyfltr.launch_command, "_launcher_shell", lambda: "powershell")
     assert pyfltr.launch_command.format_command(["uvx", "pyfltr", "show-run", "abc"]) == "uvx pyfltr show-run abc"

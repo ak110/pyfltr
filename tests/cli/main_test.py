@@ -1,3 +1,4 @@
+import base64
 import collections.abc
 import importlib.metadata
 import json
@@ -1259,7 +1260,13 @@ def test_run_pipeline_logs_run_id_when_archive_enabled(mocker, capsys, _archive_
 
 
 @pytest.mark.parametrize(("output_format", "check_exit"), [("text", 0), ("jsonl", 1)])
-def test_module_invocation_show_run_guidance(tmp_path: pathlib.Path, output_format: str, check_exit: int) -> None:
+@pytest.mark.parametrize("shell", ["powershell", "cmd"] if sys.platform == "win32" else ["sh"])
+def test_module_invocation_show_run_guidance(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, output_format: str, check_exit: int, shell: str
+) -> None:
+    monkeypatch.setenv("PATH", str(pathlib.Path(sys.executable).parent), prepend=os.pathsep)
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8")
+    monkeypatch.setenv("PYFLTR_OUTPUT_FORMAT", "text")
     (tmp_path / "sample.txt").touch()
     (tmp_path / "check.py").write_text(f"raise SystemExit({check_exit})\n", encoding="utf-8")
     (tmp_path / "pyproject.toml").write_text(
@@ -1271,24 +1278,16 @@ def test_module_invocation_show_run_guidance(tmp_path: pathlib.Path, output_form
         "pass-filenames = false\n",
         encoding="utf-8",
     )
-    run = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pyfltr",
-            "run",
-            "sample.txt",
-            "--commands=probe",
-            "--no-cache",
-            "--no-quiet",
-            f"--output-format={output_format}",
-        ],
-        cwd=tmp_path,
-        capture_output=True,
-        encoding="utf-8",
-        errors="backslashreplace",
-        check=False,
-        timeout=15,
+    if shell == "powershell":
+        interpreter = "& '" + sys.executable.replace("'", "''") + "'"
+    elif shell == "cmd":
+        interpreter = f'"{sys.executable}"'
+    else:
+        interpreter = shlex.quote(sys.executable)
+    run = _run_guidance_in_shell(
+        shell,
+        f"{interpreter} -m pyfltr run sample.txt --commands=probe --no-cache --no-quiet --output-format={output_format}",
+        tmp_path,
     )
     assert run.returncode == check_exit, run.stderr
     if output_format == "text":
@@ -1300,16 +1299,32 @@ def test_module_invocation_show_run_guidance(tmp_path: pathlib.Path, output_form
             None,
         )
     assert match is not None, run.stdout
-    show_run = subprocess.run(
-        shlex.split(match[1]),
-        cwd=tmp_path,
+    assert not match[1].startswith("python -m "), match[1]
+    show_run = _run_guidance_in_shell(shell, match[1], tmp_path)
+    assert show_run.returncode == 0, show_run.stderr
+    assert match[2] in show_run.stdout
+    assert "probe" in show_run.stdout
+
+
+def _run_guidance_in_shell(shell: str, command: str, cwd: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    invocation: list[str] | str
+    if shell == "powershell":
+        script = f"[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); {command}; exit $LASTEXITCODE"
+        encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+        invocation = ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+    elif shell == "cmd":
+        invocation = f'cmd.exe /d /s /c "{command}"'
+    else:
+        invocation = ["sh", "-c", command]
+    return subprocess.run(
+        invocation,
+        cwd=cwd,
         capture_output=True,
         encoding="utf-8",
         errors="backslashreplace",
-        check=True,
+        check=False,
         timeout=15,
     )
-    assert match[2] in show_run.stdout
 
 
 def test_run_pipeline_does_not_log_run_id_when_archive_disabled(mocker, capsys, _archive_cache):
