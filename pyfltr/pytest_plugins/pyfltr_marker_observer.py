@@ -2,14 +2,17 @@ import collections.abc
 import contextlib
 import os
 import pathlib
+import types
 
 import pluggy
 import pytest
 
 try:
-    import _pytest.mark as pytest_mark
+    import _pytest.mark as _imported_pytest_mark
 except ImportError:
-    pytest_mark = None
+    pytest_mark: types.ModuleType | None = None
+else:
+    pytest_mark = _imported_pytest_mark
 
 
 class _MarkerObserver:

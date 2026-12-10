@@ -176,14 +176,14 @@ def default_marker_filter(cwd: pathlib.Path, files: list[pathlib.Path]) -> str |
         return None
     markers = []
     remaining = []
-    tokens = iter(addopts)
-    for token in tokens:
-        if token == "-m":
-            markers.append(next(tokens, ""))
-        elif token.startswith("-m"):
-            markers.append(token[2:].removeprefix("="))
+    arguments = iter(addopts)
+    for argument in arguments:
+        if argument == "-m":
+            markers.append(next(arguments, ""))
+        elif argument.startswith("-m"):
+            markers.append(argument[2:].removeprefix("="))
         else:
-            remaining.append(token)
+            remaining.append(argument)
     if len(markers) != 1 or not markers[0] or not pytest_options(remaining, cwd=cwd, files=files).known:
         return None
     return markers[0]
