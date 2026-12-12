@@ -55,3 +55,8 @@ def test_summarize_timing(meta: dict, expected: dict) -> None:
         assert timing[key] == value, key
     assert not isinstance(timing["slot_wait_total"], bool)
     assert timing["slot_wait_total"] is None or isinstance(timing["slot_wait_total"], float | int)
+
+
+def test_elapsed_across_midnight_and_offsets() -> None:
+    meta = {"started_at": "2026-12-10T23:59:59Z", "finished_at": "2026-12-11T09:00:01+09:00"}
+    assert pyfltr.state.runs.summarize_timing(meta)["run_elapsed"] == 2

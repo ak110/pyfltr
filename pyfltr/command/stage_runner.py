@@ -429,7 +429,7 @@ def ran_tool(result: pyfltr.command.core_.CommandResult) -> bool:
 def describe_slot_owner(owner: pyfltr.command.execution_slot.SlotOwner | None) -> str:
     if owner is None:
         return "保持者の記録を読めません"
-    holder = f"pid={owner.pid}、cwd={owner.cwd}、取得={owner.acquired_at}"
+    holder = f"pid={owner.pid}、cwd={owner.cwd}、取得={pyfltr.timestamps.local_iso(owner.acquired_at)}"
     if not owner.is_alive():
         holder += "。記録上の保持者で、このプロセスは終了しており、次の待機者へ順番が移る途中です"
     return holder

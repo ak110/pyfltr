@@ -43,3 +43,14 @@ def test_size_selection_covers_only_remaining_entries() -> None:
     removed, remaining = select_expired(entries, _policy(max_age_days=30), now=_NOW, sort_by_time=True)
     assert removed == ["a"]
     assert select_oversized(remaining, {"b": 4, "c": 4}, 4) == ["b"]
+
+
+def test_retention_uses_instant_across_offsets() -> None:
+    entries = [
+        RetentionEntry("a", dt.datetime.fromisoformat("2026-01-29T19:00:00-05:00"), False),
+        RetentionEntry("b", dt.datetime.fromisoformat("2026-01-30T08:59:59+09:00"), False),
+        RetentionEntry("c", dt.datetime.fromisoformat("2026-01-30T00:00:01Z"), False),
+    ]
+    removed, remaining = select_expired(entries, _policy(max_age_days=1), now=_NOW, sort_by_time=True)
+    assert removed == ["b"]
+    assert [entry.name for entry in remaining] == ["a", "c"]

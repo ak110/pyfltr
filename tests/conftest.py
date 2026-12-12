@@ -1,5 +1,6 @@
 import collections.abc
 import concurrent.futures
+import datetime as dt
 import faulthandler
 import pathlib
 import time
@@ -366,3 +367,7 @@ def _isolated_target(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) ->
 def _only_failed_cache_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
     monkeypatch.setenv("PYFLTR_CACHE_DIR", str(tmp_path))
     return tmp_path
+
+
+def expected_local_time(value: str) -> str:
+    return dt.datetime.fromisoformat(value).astimezone().isoformat()

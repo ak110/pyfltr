@@ -12,8 +12,10 @@ class RunSummaryModel(pydantic.BaseModel):
     """run一覧の1件分サマリ。`list_runs`ツールの戻り値要素。"""
 
     run_id: str = pydantic.Field(description="runの識別子（ULID）。")
-    started_at: str | None = pydantic.Field(default=None, description="実行開始日時（ISO 8601形式）。")
-    finished_at: str | None = pydantic.Field(default=None, description="完了または中断を確認した日時（ISO 8601形式）。")
+    started_at: str | None = pydantic.Field(default=None, description="実行開始日時（時差付きローカル時刻、ISO 8601）。")
+    finished_at: str | None = pydantic.Field(
+        default=None, description="完了または中断を確認した日時（時差付きローカル時刻、ISO 8601）。"
+    )
     exit_code: int | None = pydantic.Field(default=None, description="終了コード。0 = 成功、1 = 失敗。")
     status: pyfltr.state.archive.RunStatus = pydantic.Field(
         description="実行中（running）、完了（completed）、中断（interrupted）、終了状態不明（unknown）。"
@@ -30,7 +32,7 @@ class RunSummaryModel(pydantic.BaseModel):
 
 
 _LAUNCH_BOUNDARY_DESCRIPTION = (
-    "テスターのプロセスを起動する前に記録した開始境界（UTCのISO 8601）。"
+    "テスターのプロセスを起動する前に記録した開始境界（時差付きローカル時刻、ISO 8601）。"
     "同じrunの整形（fix段・formatter段）が終わった時刻を含む1秒の区間が過ぎてから記録するため、"
     "更新時刻が秒単位のファイルでも、更新時刻の上限（秒+0.999999999）がこの値より前なら起動前に最後の更新を終えている。"
     "起動を試みた事実だけを示し、成否は`status`で判定する（実行ファイルが見つからない起動失敗も`failed`で記録する）。"
@@ -50,8 +52,8 @@ class SlowTestModel(pydantic.BaseModel):
 
 class FixStageTimingModel(pydantic.BaseModel):
     elapsed: float = pydantic.Field(description="修正段の所要秒数。")
-    started_at: str | None = pydantic.Field(description="修正段の開始時刻（UTCのISO 8601）。")
-    finished_at: str | None = pydantic.Field(description="修正段の終了時刻（UTCのISO 8601）。")
+    started_at: str | None = pydantic.Field(description="修正段の開始時刻（時差付きローカル時刻、ISO 8601）。")
+    finished_at: str | None = pydantic.Field(description="修正段の終了時刻（時差付きローカル時刻、ISO 8601）。")
     status: str = pydantic.Field(description="修正段の成否。")
 
 
@@ -71,12 +73,13 @@ class CommandSummaryModel(pydantic.BaseModel):
     started_at: str | None = pydantic.Field(
         default=None,
         description=(
-            "ツール本体の実行を始めた時刻（UTCのISO 8601）。実行していない結果（スキップ・キャッシュ復元）と古いrunではNone。"
+            "ツール本体の実行を始めた時刻（時差付きローカル時刻、ISO 8601）。"
+            "実行していない結果（スキップ・キャッシュ復元）と古いrunではNone。"
         ),
     )
     finished_at: str | None = pydantic.Field(
         default=None,
-        description="ツール本体の実行を終えた時刻（UTCのISO 8601）。設定条件は`started_at`と同じ。",
+        description="ツール本体の実行を終えた時刻（時差付きローカル時刻、ISO 8601）。設定条件は`started_at`と同じ。",
     )
     launch_boundary_at: str | None = pydantic.Field(default=None, description=_LAUNCH_BOUNDARY_DESCRIPTION)
     fix_stage: FixStageTimingModel | None = pydantic.Field(default=None, description="修正段を実行した場合の記録。")
@@ -148,8 +151,10 @@ class SlotWaitModel(pydantic.BaseModel):
     sequence: int | None = pydantic.Field(
         default=None, description="initialは0。撤去前の実行のreacquireは譲るたびに1から増える番号。"
     )
-    started_at: str | None = pydantic.Field(default=None, description="待機を始めた時刻（UTCのISO 8601）。")
-    finished_at: str | None = pydantic.Field(default=None, description="待機を終えた時刻。未完了の区間はNone。")
+    started_at: str | None = pydantic.Field(default=None, description="待機を始めた時刻（時差付きローカル時刻、ISO 8601）。")
+    finished_at: str | None = pydantic.Field(
+        default=None, description="待機を終えた時刻（時差付きローカル時刻、ISO 8601）。未完了の区間はNone。"
+    )
     elapsed: float | None = pydantic.Field(default=None, description="待機の秒数。未完了の区間はNone（0秒と区別する）。")
     outcome: str | None = pydantic.Field(
         default=None,
@@ -219,11 +224,11 @@ class CommandMetaModel(pydantic.BaseModel):
     elapsed: float | None = pydantic.Field(description="保存した結果の処理秒数。通常段を計測していない記録ではNone。")
     started_at: str | None = pydantic.Field(
         default=None,
-        description="保存した処理の開始時刻（UTCのISO 8601）。時刻が記録されていない場合は省略する。",
+        description="保存した処理の開始時刻（時差付きローカル時刻、ISO 8601）。時刻が記録されていない場合は省略する。",
     )
     finished_at: str | None = pydantic.Field(
         default=None,
-        description="保存した処理の終了時刻（UTCのISO 8601）。時刻が記録されていない場合は省略する。",
+        description="保存した処理の終了時刻（時差付きローカル時刻、ISO 8601）。時刻が記録されていない場合は省略する。",
     )
     launch_boundary_at: str | None = pydantic.Field(default=None, description=_LAUNCH_BOUNDARY_DESCRIPTION)
     diagnostics: int = pydantic.Field(description="diagnosticの件数。")
@@ -549,7 +554,7 @@ class ReplaceHistoryEntryModel(pydantic.BaseModel):
     """replace履歴の1件分。`before_content`と`records`は応答に含めない。"""
 
     replace_id: str = pydantic.Field(description="replace識別子（ULID）。")
-    saved_at: str | None = pydantic.Field(default=None, description="保存日時（ISO 8601形式）。")
+    saved_at: str | None = pydantic.Field(default=None, description="保存日時（時差付きローカル時刻、ISO 8601）。")
     command: dict[str, typing.Any] = pydantic.Field(
         default_factory=dict,
         description="実行時のパターン（pattern）・置換式（replacement）・固定文字列指定（fixed_strings）・エンコーディング（encoding）。",

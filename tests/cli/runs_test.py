@@ -9,6 +9,7 @@ import pyfltr.command.core_
 import pyfltr.diagnostics
 import pyfltr.parsing.entry
 import pyfltr.state.archive
+from tests.conftest import expected_local_time
 from tests.conftest import make_error_location as _make_error
 from tests.conftest import seed_archive_run as _seed_run
 
@@ -528,15 +529,21 @@ def test_show_run_timing_json_and_jsonl(tmp_path: pathlib.Path, capsys: pytest.C
     assert payload["timing"] == {
         "measured": True,
         "run_elapsed": 4.0,
-        "slot_waits": [_FINISHED_WAIT],
+        "slot_waits": [
+            {
+                **_FINISHED_WAIT,
+                "started_at": expected_local_time("2026-11-05T00:00:00+00:00"),
+                "finished_at": expected_local_time("2026-11-05T00:00:02+00:00"),
+            }
+        ],
         "slot_wait_total": 2.0,
         "unfinished_slot_waits": 0,
     }
     command = payload["commands"][0]
     assert (command["elapsed"], command["started_at"], command["finished_at"]) == (
         1.5,
-        "2026-11-05T00:00:02+00:00",
-        "2026-11-05T00:00:03.5+00:00",
+        expected_local_time("2026-11-05T00:00:02+00:00"),
+        expected_local_time("2026-11-05T00:00:03.5+00:00"),
     )
 
     assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=jsonl"]) == 0
@@ -578,8 +585,8 @@ def test_show_run_tool_text_shows_body_interval(tmp_path: pathlib.Path, capsys: 
     run_id = _seed_timed_run(tmp_path, slot_waits=[])
     assert pyfltr.cli.main.run(["show-run", run_id, "--commands=mypy", "--output-format=text"]) == 0
     out = capsys.readouterr().out
-    assert "started_at: 2026-11-05T00:00:02+00:00" in out
-    assert "finished_at: 2026-11-05T00:00:03.5+00:00" in out
+    assert f"started_at: {expected_local_time('2026-11-05T00:00:02+00:00')}" in out
+    assert f"finished_at: {expected_local_time('2026-11-05T00:00:03.5+00:00')}" in out
 
 
 def _seed_tester_run(cache_root: pathlib.Path, *, launch_boundary_at: str | None) -> str:
@@ -604,10 +611,10 @@ def test_show_run_exposes_launch_boundary(
     run_id = _seed_tester_run(tmp_path, launch_boundary_at=boundary)
 
     assert pyfltr.cli.main.run(["show-run", run_id, "--commands=pytest", f"--output-format={output_format}"]) == 0
-    assert boundary in capsys.readouterr().out
+    assert expected_local_time(boundary) in capsys.readouterr().out
     if output_format == "json":
         assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=json"]) == 0
-        assert json.loads(capsys.readouterr().out)["commands"][0]["launch_boundary_at"] == boundary
+        assert json.loads(capsys.readouterr().out)["commands"][0]["launch_boundary_at"] == expected_local_time(boundary)
 
 
 def test_show_run_omits_launch_boundary_for_unrecorded_run(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:

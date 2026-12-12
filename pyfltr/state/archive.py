@@ -334,6 +334,8 @@ class ArchiveStore:
         meta["status"] = status or "unknown"
         meta.pop(_TRACKS_RUN_STATUS, None)
         meta.pop("argv", None)
+        pyfltr.timestamps.localize_fields(meta, "started_at", "finished_at")
+        _localize_intervals(meta.get(SLOT_WAITS_META_KEY))
         return meta
 
     def list_tools(self, run_id: str) -> list[str]:
@@ -347,6 +349,11 @@ class ArchiveStore:
         if not path.exists():
             raise FileNotFoundError(f"{run_id}/{tool}")
         meta = json.loads(path.read_text(encoding="utf-8"))
+        pyfltr.timestamps.localize_fields(meta, "started_at", "finished_at", "launch_boundary_at")
+        fix_stage = meta.get("fix_stage")
+        if isinstance(fix_stage, dict):
+            pyfltr.timestamps.localize_fields(fix_stage, "started_at", "finished_at")
+        _localize_intervals(meta.get("pytest_executions"))
         return {key: value for key, value in meta.items() if key not in TOOL_META_REMOVED_KEYS}
 
     def read_tool_output(self, run_id: str, tool: str) -> str:
@@ -397,6 +404,13 @@ class ArchiveStore:
             with contextlib.suppress(PermissionError):
                 _run_lock_path(self._runs_dir / run_id).unlink(missing_ok=True)
         return removed
+
+
+def _localize_intervals(intervals: object) -> None:
+    if isinstance(intervals, list):
+        for interval in intervals:
+            if isinstance(interval, dict):
+                pyfltr.timestamps.localize_fields(interval, "started_at", "finished_at")
 
 
 def _terminal_status(meta: dict[str, typing.Any]) -> RunStatus | None:

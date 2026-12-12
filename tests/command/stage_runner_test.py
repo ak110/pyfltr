@@ -433,7 +433,7 @@ def test_describe_slot_owner_marks_finished_owner() -> None:
     )
     assert (
         pyfltr.command.stage_runner.describe_slot_owner(alive)
-        == f"pid={os.getpid()}、cwd=/tmp/alive、取得=2026-11-10T00:00:00+00:00"
+        == f"pid={os.getpid()}、cwd=/tmp/alive、取得={dt.datetime.fromisoformat(alive.acquired_at).astimezone().isoformat()}"
     )
     dead = _finished_process_owner()
     assert "このプロセスは終了しており" in pyfltr.command.stage_runner.describe_slot_owner(dead)

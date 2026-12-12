@@ -33,6 +33,7 @@ import pyfltr.grep_.types
 import pyfltr.paths
 import pyfltr.state.archive
 import pyfltr.state.runs
+from tests.conftest import expected_local_time
 from tests.conftest import make_command_result as _make_result
 from tests.conftest import make_error_location as _make_error
 from tests.conftest import seed_archive_run as _seed_run
@@ -117,13 +118,19 @@ async def test_show_run_diagnostics_serializes_optional_meta_conditionally(tmp_p
     assert "finished_at" not in mypy_meta
     assert "launch_boundary_at" not in mypy_meta
     pytest_meta = serialized_commands[1]["command_meta"]
-    assert pytest_meta["launch_boundary_at"] == "2026-11-04T23:59:59.9+00:00"
+    assert pytest_meta["launch_boundary_at"] == expected_local_time("2026-11-04T23:59:59.9+00:00")
     assert (pytest_meta["started_at"], pytest_meta["finished_at"]) == (
-        "2026-11-05T00:00:00+00:00",
-        "2026-11-05T00:00:01+00:00",
+        expected_local_time(execution.started_at),
+        expected_local_time(execution.finished_at),
     )
     assert pytest_meta["slow_tests"] == [test.to_dict() for test in slow_tests]
-    assert pytest_meta["pytest_executions"] == [dataclasses.asdict(execution)]
+    assert pytest_meta["pytest_executions"] == [
+        {
+            **dataclasses.asdict(execution),
+            "started_at": expected_local_time(execution.started_at),
+            "finished_at": expected_local_time(execution.finished_at),
+        }
+    ]
     assert {"commandline", "retry_command"}.isdisjoint(pytest_meta)
 
 
@@ -591,6 +598,11 @@ async def test_show_run_fix_timing_matches_archive_in_cli_and_mcp(
     if normal_state == "executed":
         fixed.started_at = "2026-12-10T01:00:03Z"
         fixed.finished_at = "2026-12-10T01:00:06Z"
+    expected_fix = {
+        **dataclasses.asdict(stored_timing),
+        "started_at": expected_local_time("2026-12-10T01:00:00Z"),
+        "finished_at": expected_local_time("2026-12-10T01:00:01Z"),
+    }
     fixed.fix_stage_timing = stored_timing
     store.write_tool_result(run_id, fixed)
     store.write_tool_result(run_id, _make_result("typos", returncode=0))
@@ -606,9 +618,7 @@ async def test_show_run_fix_timing_matches_archive_in_cli_and_mcp(
     assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=jsonl"]) == 0
     jsonl = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert {entry["command"]: entry["elapsed"] for entry in jsonl if "fix_stage" in entry} == {"ruff-check": elapsed}
-    assert {entry["command"]: entry["fix_stage"] for entry in jsonl if "fix_stage" in entry} == {
-        "ruff-check": dataclasses.asdict(stored_timing)
-    }
+    assert {entry["command"]: entry["fix_stage"] for entry in jsonl if "fix_stage" in entry} == {"ruff-check": expected_fix}
     async with mcp.Client(pyfltr.cli.mcp_server.build_server()) as client:
         overview = await client.call_tool("show_run", {"run_id": run_id})
         assert overview.structured_content is not None
@@ -624,6 +634,6 @@ async def test_show_run_fix_timing_matches_archive_in_cli_and_mcp(
             assert ("total_diagnostics" in diagnostics_entry) == bool(page)
     for entries in (cli, mcp_entries):
         assert entries["ruff-check"]["elapsed"] == elapsed
-        assert entries["ruff-check"]["fix_stage"] == dataclasses.asdict(stored_timing)
+        assert entries["ruff-check"]["fix_stage"] == expected_fix
         assert "fix_stage" not in entries["typos"]
-    assert store.read_tool_meta(run_id, "ruff-check")["fix_stage"] == dataclasses.asdict(stored_timing)
+    assert store.read_tool_meta(run_id, "ruff-check")["fix_stage"] == expected_fix

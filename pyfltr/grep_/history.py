@@ -89,6 +89,12 @@ def policy_from_config(config: pyfltr.config.model.Config) -> ReplaceHistoryPoli
     )
 
 
+def _read_meta(path: pathlib.Path) -> dict[str, typing.Any]:
+    meta: dict[str, typing.Any] = json.loads(path.read_text(encoding="utf-8"))
+    pyfltr.timestamps.localize_fields(meta, "saved_at")
+    return meta
+
+
 class ReplaceHistoryStore:
     def __init__(self, history_root: pathlib.Path | None = None) -> None:
         self._history_root = history_root if history_root is not None else default_history_root()
@@ -149,7 +155,7 @@ class ReplaceHistoryStore:
         meta_path = self._history_root / replace_id / _META_FILENAME
         if not meta_path.exists():
             raise FileNotFoundError(replace_id)
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta = _read_meta(meta_path)
         files_dir = self._history_root / replace_id / _FILES_DIRNAME
         for entry in meta.get("files", []):
             sanitized = entry["sanitized"]
@@ -260,7 +266,7 @@ class ReplaceHistoryStore:
             if not meta_path.exists():
                 continue
             try:
-                result.append(json.loads(meta_path.read_text(encoding="utf-8")))
+                result.append(_read_meta(meta_path))
             except (OSError, ValueError):
                 logger.debug("replace history: 破損した meta.json をスキップ: %s", meta_path)
                 continue

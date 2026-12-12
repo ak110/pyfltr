@@ -22,6 +22,7 @@ import pyfltr.paths
 import pyfltr.state.archive
 import pyfltr.state.runs
 from tests import conftest as _testconf
+from tests.conftest import expected_local_time
 from tests.conftest import make_command_result as _make_result
 from tests.conftest import make_error_location as _make_error
 from tests.conftest import seed_archive_run as _seed_run
@@ -140,13 +141,22 @@ async def test_show_run_returns_timing(tmp_path: pathlib.Path) -> None:
     store.finalize_run(run_id, exit_code=0)
 
     overview = await pyfltr.cli.mcp_runs_tools.tool_show_run(run_id)
-    assert overview.commands[0].launch_boundary_at == result.launch_boundary_at
+    assert overview.commands[0].launch_boundary_at == expected_local_time(result.launch_boundary_at)
     assert overview.timing.measured
     assert overview.timing.run_elapsed is not None
-    assert [item.model_dump() for item in overview.timing.slot_waits or []] == [wait]
+    assert [item.model_dump() for item in overview.timing.slot_waits or []] == [
+        {
+            **wait,
+            "started_at": expected_local_time("2026-11-05T00:00:00+00:00"),
+            "finished_at": expected_local_time("2026-11-05T00:00:01.25+00:00"),
+        }
+    ]
     assert overview.timing.slot_wait_total == 1.25
     assert overview.timing.unfinished_slot_waits == 0
-    assert (overview.commands[0].started_at, overview.commands[0].finished_at) == (result.started_at, result.finished_at)
+    assert (overview.commands[0].started_at, overview.commands[0].finished_at) == (
+        expected_local_time(result.started_at),
+        expected_local_time(result.finished_at),
+    )
 
     old_run_id = _seed_run(tmp_path, tool_results=[("mypy", 0, "", [])])
     meta_path = tmp_path / "runs" / old_run_id / "meta.json"

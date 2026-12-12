@@ -2,7 +2,6 @@ import collections.abc
 import configparser
 import contextlib
 import dataclasses
-import datetime as dt
 import hashlib
 import json
 import os
@@ -22,6 +21,7 @@ import tomlkit.exceptions
 import pyfltr.command.core_
 import pyfltr.command.process
 import pyfltr.file_lock
+import pyfltr.timestamps
 import pyfltr.user_cache
 import pyfltr.warnings_
 
@@ -455,7 +455,7 @@ def _hold_file_lock(
                     {
                         "pid": os.getpid(),
                         "cwd": str(cwd) if cwd is not None else os.getcwd(),
-                        "acquired_at": dt.datetime.now(dt.UTC).isoformat(),
+                        "acquired_at": pyfltr.timestamps.now_iso(),
                         "cache_dir": str(target),
                     },
                     ensure_ascii=False,
@@ -486,6 +486,7 @@ def _notify_wait(target: pathlib.Path, owner_path: pathlib.Path) -> None:
 def _describe_owner(owner_path: pathlib.Path) -> str:
     try:
         raw: typing.Any = json.loads(owner_path.read_text(encoding="utf-8"))
-        return f"保持者: pid={int(raw['pid'])}、cwd={raw['cwd']}、取得={raw['acquired_at']}"
+        acquired_at = pyfltr.timestamps.local_iso(str(raw["acquired_at"]))
+        return f"保持者: pid={int(raw['pid'])}、cwd={raw['cwd']}、取得={acquired_at}"
     except (OSError, ValueError, TypeError, KeyError):
         return "保持者の記録を読めません"

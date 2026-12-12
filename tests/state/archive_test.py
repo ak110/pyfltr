@@ -10,6 +10,7 @@ import pyfltr.command.core_
 import pyfltr.file_lock
 import pyfltr.parsing.entry
 import pyfltr.state.archive
+from tests.conftest import expected_local_time
 from tests.conftest import make_archive_store as _make_store
 from tests.conftest import make_command_result as _make_result
 from tests.conftest import make_error_location as _make_error
@@ -103,7 +104,7 @@ def test_parent_records_only_started_run_and_preserves_first_interruption(tmp_pa
     parent.record_interruption(run_id, "mcp_cancelled", finished_at="2026-11-26T00:01:00+00:00")
     meta = parent.read_meta(run_id)
     assert meta["status"] == "interrupted"
-    assert meta["finished_at"] == first_finish
+    assert meta["finished_at"] == expected_local_time(first_finish)
     assert meta["interruption_reason"] == "keyboard_interrupt"
     assert "exit_code" not in meta
 
@@ -116,11 +117,17 @@ def test_legacy_meta_keeps_timestamps_and_code_without_assuming_interruption(tmp
     meta_path = run_dir / "meta.json"
     started = {"started_at": "2026-11-26T00:00:00+00:00"}
     meta_path.write_text(json.dumps(started), encoding="utf-8")
-    assert store.read_meta(run_id) == {**started, "status": "unknown"}
+    assert store.read_meta(run_id) == {"started_at": expected_local_time(started["started_at"]), "status": "unknown"}
 
     completed = {**started, "finished_at": "2026-11-26T00:01:00+00:00", "exit_code": 1}
     meta_path.write_text(json.dumps(completed), encoding="utf-8")
-    assert store.read_meta(run_id) == {**completed, "status": "completed"}
+    assert store.read_meta(run_id) == {
+        "started_at": expected_local_time(started["started_at"]),
+        "finished_at": expected_local_time("2026-11-26T00:01:00+00:00"),
+        "exit_code": 1,
+        "status": "completed",
+    }
+    assert json.loads(meta_path.read_text(encoding="utf-8")) == completed
 
 
 def test_write_tool_result(tmp_path: pathlib.Path) -> None:
@@ -690,7 +697,10 @@ def test_write_tool_result_stores_body_interval_only_when_executed(tmp_path: pat
     store.write_tool_result(run_id, _make_result("ruff-check", returncode=0))
 
     mypy_meta = store.read_tool_meta(run_id, "mypy")
-    assert (mypy_meta["started_at"], mypy_meta["finished_at"]) == (executed.started_at, executed.finished_at)
+    assert (mypy_meta["started_at"], mypy_meta["finished_at"]) == (
+        expected_local_time(executed.started_at),
+        expected_local_time(executed.finished_at),
+    )
     assert "started_at" not in store.read_tool_meta(run_id, "ruff-check")
 
 
@@ -702,7 +712,7 @@ def test_write_tool_result_stores_launch_boundary_only_when_recorded(tmp_path: p
     store.write_tool_result(run_id, tester)
     store.write_tool_result(run_id, _make_result("mypy", returncode=0))
 
-    assert store.read_tool_meta(run_id, "pytest")["launch_boundary_at"] == tester.launch_boundary_at
+    assert store.read_tool_meta(run_id, "pytest")["launch_boundary_at"] == expected_local_time(tester.launch_boundary_at)
     assert "launch_boundary_at" not in store.read_tool_meta(run_id, "mypy")
 
 

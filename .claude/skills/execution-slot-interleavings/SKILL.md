@@ -1,5 +1,5 @@
 ---
-verified-digest: 829c6f066e06c736cb88f1daec595efd1de95633be650db33804e5b6775e016a
+verified-digest: 0956bacc180f78f5d686b1cbfca6bc083731895845fe669a6bf608393df41277
 name: execution-slot-interleavings
 verifies:
   - pyfltr/command/execution_slot.py

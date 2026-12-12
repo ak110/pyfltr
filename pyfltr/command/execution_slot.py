@@ -4,7 +4,6 @@ __lazy_modules__ = ["psutil"]
 import collections.abc
 import contextlib
 import dataclasses
-import datetime as dt
 import itertools
 import json
 import logging
@@ -377,7 +376,7 @@ def _write_owner(owner_path: pathlib.Path, label: str | None) -> None:
         pid=current.pid,
         create_time=current.create_time(),
         cwd=os.getcwd(),
-        acquired_at=dt.datetime.now(dt.UTC).isoformat(),
+        acquired_at=pyfltr.timestamps.now_iso(),
         label=label,
         linux_start_time=start_time,
         boot_id=boot_id,

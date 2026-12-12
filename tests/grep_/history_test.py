@@ -292,3 +292,15 @@ def test_undo_replace_keeps_edit_made_after_hash_check(tmp_path: pathlib.Path, m
     assert original_read_bytes(target) == b"edited\n"
     assert f"上書きせずに残したファイルがあります: {target.as_posix()}" in str(exc_info.value)
     assert "開始前の状態へ戻しました" not in str(exc_info.value)
+
+
+def test_read_history_localizes_saved_at_without_rewriting(tmp_path: pathlib.Path) -> None:
+    store, replace_id, _ = _prepare_saved_replacement(tmp_path)
+    path = store.history_root / replace_id / "meta.json"
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    meta["saved_at"] = "2026-11-05T23:59:59-03:00"
+    path.write_text(json.dumps(meta), encoding="utf-8")
+    expected = dt.datetime(2026, 11, 6, 2, 59, 59, tzinfo=dt.UTC).astimezone().isoformat()
+    assert store.list_replaces()[0]["saved_at"] == expected
+    assert store.load_replace(replace_id)["saved_at"] == expected
+    assert json.loads(path.read_text(encoding="utf-8")) == meta

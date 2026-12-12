@@ -324,16 +324,16 @@ class CommandResult:
     他のツールでは常に空。
     """
     started_at: str | None = None
-    """ツール本体の実行を始めた時刻（UTCのISO 8601）。
+    """ツール本体の実行を始めた時刻（時差付きローカル時刻、ISO 8601）。
 
     `pyfltr.command.stage_runner.run_stages`が実行の直前に設定する。
     スキップ結果、キャッシュから復元した結果、`run_stages`の外で生成した結果では`None`のまま残す。
     実行アーカイブの`tool.json`へ保存し、実行枠の待機区間と同じ時間軸で本体区間を対応付けるために使う。
     """
     finished_at: str | None = None
-    """ツール本体の実行を終えた時刻（UTCのISO 8601）。設定する経路は`started_at`と同じ。"""
+    """ツール本体の実行を終えた時刻（時差付きローカル時刻、ISO 8601）。設定する経路は`started_at`と同じ。"""
     launch_boundary_at: str | None = None
-    """テスターのプロセスを起動する前に記録した開始境界（UTCのISO 8601）。
+    """テスターのプロセスを起動する前に記録した開始境界（時差付きローカル時刻、ISO 8601）。
 
     `pyfltr.command.stage_runner.run_stages`が、同じ呼び出しで起動したfix段・formatter段の最終終了時刻を含む
     1秒の区間が終わるまで待ってから記録する（整形でツールを起動していなければ待たない）。
