@@ -870,7 +870,7 @@ CLIオプション`--output-format`が指定されている場合は環境変数
 環境変数`AI_AGENT` / `CODEX_CI` / `CLAUDECODE` / `CURSOR_AGENT`のいずれかが設定されていれば、
 `--output-format`未指定時の既定値が`jsonl`になる。
 コーディングエージェント環境下での自動切り替え用とする。
-JSONLヘッダーの`format_source`には検出した変数名（例: `env.CODEX_CI`）が記録される。
+静音モードが無効なときだけ、JSONLヘッダーの`format_source`に検出した変数名（例: `env.CODEX_CI`）が記録される。
 
 `PYFLTR_OUTPUT_FORMAT`を明示すれば、エージェント検出環境下でもtext等へ変更できる
 （例: `PYFLTR_OUTPUT_FORMAT=text pyfltr run`）。
