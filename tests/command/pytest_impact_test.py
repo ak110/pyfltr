@@ -108,7 +108,10 @@ def test_probe_distinguishes_fallback_reasons(
 _SLOW_SELECTION = """
 import os, pathlib, time
 dest = pathlib.Path(os.environ["PYFLTR_TEST_PROBE_DEST"])
-(dest / "started").write_text(str(os.getpid()), encoding="utf-8")
+# 親は started を見つけると子を停止するため、PID を書き終えてから公開する。
+pending = dest / "started.tmp"
+pending.write_text(str(os.getpid()), encoding="utf-8")
+pending.replace(dest / "started")
 time.sleep(3)
 (dest / "finished").write_text("late", encoding="utf-8")
 """
