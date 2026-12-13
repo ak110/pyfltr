@@ -126,21 +126,23 @@ gh() {
         pytest.param(None, id="new-release"),
         pytest.param("# Original", id="no-instructions"),
         pytest.param("# Original\n\n## コンテナイメージの来歴証明\n\n準備中。", id="heading-only"),
-        pytest.param("# Original\n\n<!-- pyfltr-release-verification: pypi -->\nPyPI案内", id="pypi-only"),
     ],
 )
 def test_release_notes_fill_missing_verification(tmp_path: Path, existing: str | None) -> None:
     notes = tmp_path / "CHANGES.md"
-    changelog = "# Changelog\n"
+    changelog = "# Changelog\n\n**Full Changelog**: https://github.com/ak110/pyfltr/compare/v1...v2\n"
     notes.write_text(changelog, encoding="utf-8")
     result = _run_release_notes(tmp_path, existing)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == ("edit" if existing is not None else "create")
     body = notes.read_text(encoding="utf-8")
-    assert body.startswith(existing if existing is not None else changelog)
-    assert "https://github.com/ak110/pyfltr/attestations" in body
-    for marker in ("pypi", "image"):
-        assert body.splitlines().count(f"<!-- pyfltr-release-verification: {marker} -->") == 1
+    changes = existing if existing is not None else changelog.rstrip()
+    assert body.startswith(changes + "\n\n")
+    [notice] = body.removeprefix(changes).strip().splitlines()
+    assert not notice.startswith("#")
+    assert "https://ak110.github.io/pyfltr/guide/getting-started/#verification" in notice
+    assert "https://github.com/ak110/pyfltr/attestations" in notice
+    assert "gh attestation verify" not in notice
 
     repeated = _run_release_notes(tmp_path, body)
     assert repeated.returncode == 0, repeated.stderr
@@ -149,7 +151,14 @@ def test_release_notes_fill_missing_verification(tmp_path: Path, existing: str |
 
 
 @_TEST_ENV
-@pytest.mark.parametrize("entry", ["guide", "release"])
+@pytest.mark.parametrize("previous", ["<!-- pyfltr-release-verification: pypi -->", "gh attestation verify dist/example.whl"])
+def test_release_notes_preserve_previous_instructions(tmp_path: Path, previous: str) -> None:
+    result = _run_release_notes(tmp_path, f"# Original\n\n{previous}")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+
+
+@_TEST_ENV
 @pytest.mark.parametrize(
     ("target_prefix", "target", "workflow"),
     [
@@ -157,17 +166,8 @@ def test_release_notes_fill_missing_verification(tmp_path: Path, existing: str |
         pytest.param(f"oci://{_IMAGE}:", f"oci://{_IMAGE}:{_TAG}", "docker-build", id="ghcr"),
     ],
 )
-def test_published_verification_checks_the_tag_commit(
-    tmp_path: Path, entry: str, target_prefix: str, target: str, workflow: str
-) -> None:
-    if entry == "guide":
-        body = (_ROOT / "docs" / "guide" / "getting-started.md").read_text(encoding="utf-8")
-    else:
-        (tmp_path / "CHANGES.md").write_text("", encoding="utf-8")
-        source = _run_release_notes(tmp_path, None)
-        assert source.returncode == 0, source.stderr
-        body = (tmp_path / "CHANGES.md").read_text(encoding="utf-8")
-
+def test_published_verification_checks_the_tag_commit(tmp_path: Path, target_prefix: str, target: str, workflow: str) -> None:
+    body = (_ROOT / "docs" / "guide" / "getting-started.md").read_text(encoding="utf-8")
     verifier = re.compile(rf"""^gh attestation verify ["']?{re.escape(target_prefix)}""", re.M)
     commands = [block for block in re.findall(r"```shell\n(.*?)```", body, re.S) if verifier.search(block)]
     assert len(commands) == 1

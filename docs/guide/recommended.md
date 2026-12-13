@@ -940,11 +940,13 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
    バージョンタグと`latest`が同じdigestを指す場合は1回だけ署名する。
    BuildKitが付与する未署名の来歴メタデータは残し、署名付き証明を追加する。
    証明に失敗したらワークフローを失敗させ、配備などの後続処理へ進めない。
-5. Release本文に、`gh attestation verify`に`--repo OWNER/REPO`と
-   `--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した検証コマンドを載せる。
+5. Release本文の先頭に変更内容を置く。
+   末尾には見出しを付けず、利用者向け文書の検証手順と証明一覧（`https://github.com/OWNER/REPO/attestations`）へのリンクを1行にまとめる。
+   配備したイメージのdigestなど、リリースごとに決まり文書にあらかじめ書けない値だけは、末尾にもう1行加えてよい。
+   検証手順は利用者向け文書の1か所にまとめる。
+   GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）、証明のソースコミットと公開タグの関係、
+   `gh attestation verify`に`--repo OWNER/REPO`と`--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した検証コマンドを載せる。
    再利用ワークフローが署名した場合は、そのワークフローを指定する。
-   併せて、証明のソースコミットと公開タグの関係、リポジトリの証明一覧（`https://github.com/OWNER/REPO/attestations`）へのリンク、
-   GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）を記載する。
    イメージの案内には`oci://`で始まるバージョンタグを使い、公開後の検収では実際にpushしたdigestと期待するコミット（`--source-digest`）を指定する。
    既存Releaseを補完する際にも案内がなければ加え、過去に公開した他のバージョンのReleaseは書き換えない。
 

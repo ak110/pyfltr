@@ -40,7 +40,7 @@ import名、コマンド名、`[tool.pyfltr]`の設定、コンテナイメー�
 - pip環境では、対象の環境の`pip`で`pip download --no-deps --dest <一時ディレクトリ> pyfltr2`が成功したら、
   `pip uninstall pyfltr`の後に`pip install pyfltr2`を実行する
 
-### PyPI配布物の来歴を検証する
+### PyPI配布物の来歴を検証する {#verification}
 
 [GitHub Release](https://github.com/ak110/pyfltr/releases)にPyPI配布物の来歴証明の案内があるバージョンは、
 wheelとsdistを署名したワークフローと、証明に記録されたコミットを確認できる。
