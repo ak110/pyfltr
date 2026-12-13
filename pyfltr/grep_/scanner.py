@@ -1,3 +1,4 @@
+import bisect
 import codecs
 import collections.abc
 import pathlib
@@ -170,8 +171,8 @@ def _scan_multiline(
     for m in pattern.finditer(text):
         start_pos = m.start()
         end_pos = m.end()
-        line_index = _find_line_index(line_starts, start_pos)
-        end_line_index = _find_line_index(line_starts, max(end_pos - 1, start_pos))
+        line_index = find_line_index(line_starts, start_pos)
+        end_line_index = find_line_index(line_starts, max(end_pos - 1, start_pos))
         line_no = line_index + 1
         col = start_pos - line_starts[line_index] + 1
         end_col = end_pos - line_starts[end_line_index] + 1
@@ -195,14 +196,8 @@ def _scan_multiline(
         last_after_end_line = after_end
 
 
-def _find_line_index(line_starts: list[int], pos: int) -> int:
-    line_index = 0
-    for i, start in enumerate(line_starts):
-        if start <= pos:
-            line_index = i
-        else:
-            break
-    return line_index
+def find_line_index(line_starts: list[int], pos: int) -> int:
+    return bisect.bisect_right(line_starts, pos) - 1
 
 
 def compute_block_ranges(

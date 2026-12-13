@@ -7,11 +7,11 @@ import pyfltr.command.process
 import pyfltr.command.runner
 import pyfltr.config.config
 import pyfltr.config.model
+import pyfltr.paths
 import pyfltr.tools
 from pyfltr.command import step_result
 from pyfltr.command.core_ import CommandResult
 from pyfltr.command.snapshot import changed_files, snapshot_file_digests
-from pyfltr.command.two_step.base import _relative_to_cwd
 
 
 def check_arguments(config: pyfltr.config.model.Config) -> list[str]:
@@ -23,7 +23,8 @@ def execute_ruff_format_two_step(request: pyfltr.command.core_.ExecutionRequest)
     check_commandline.extend(check_arguments(request.ctx.config))
     if request.cwd is not None and request.ctx.base.start_cwd is not None:
         check_commandline.extend(
-            _relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd) for t in request.params.targets
+            pyfltr.paths.target_relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd)
+            for t in request.params.targets
         )
     else:
         check_commandline.extend(str(t) for t in request.params.targets)

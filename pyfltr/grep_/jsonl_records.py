@@ -41,10 +41,6 @@ def emit_records(records: typing.Iterable[dict[str, typing.Any]]) -> None:
     pyfltr.output.jsonl_emit.emit_records(pyfltr.output.jsonl_records.dump_record(record) for record in records)
 
 
-def emit_match(record: MatchRecord, preview: MatchPreview) -> None:
-    _emit({"kind": "match", **match_payload(record, preview)})
-
-
 def match_payload(record: MatchRecord, preview: MatchPreview) -> dict[str, typing.Any]:
     payload: dict[str, typing.Any] = {
         "file": pyfltr.paths.normalize_separators(str(record.file)),

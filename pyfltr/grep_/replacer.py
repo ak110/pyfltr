@@ -183,13 +183,13 @@ def _build_replace_records(
             continue
         start_pos = m.start()
         end_pos = m.end()
-        line_index = _line_of(line_starts, start_pos)
+        line_index = pyfltr.grep_.scanner.find_line_index(line_starts, start_pos)
         line_no = line_index + 1
         col = start_pos - line_starts[line_index] + 1
         before_line = lines_before[line_index] if line_index < len(lines_before) else ""
         before_text = m.group(0)
         after_text = m.expand(replacement)
-        end_line_index = _line_of(line_starts, max(end_pos - 1, start_pos))
+        end_line_index = pyfltr.grep_.scanner.find_line_index(line_starts, max(end_pos - 1, start_pos))
         if end_line_index == line_index:
             within_start = col - 1
             within_end = end_pos - line_starts[line_index]
@@ -219,16 +219,6 @@ def _line_start_offsets(text: str) -> list[int]:
         if line[-1] in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029":
             offsets.append(position)
     return offsets
-
-
-def _line_of(line_starts: list[int], pos: int) -> int:
-    line_index = 0
-    for i, start in enumerate(line_starts):
-        if start <= pos:
-            line_index = i
-        else:
-            break
-    return line_index
 
 
 def _line_ranges_to_char_ranges(text: str, line_ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:

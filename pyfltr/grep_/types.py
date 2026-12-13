@@ -33,14 +33,6 @@ class ReplaceRecord:
 
 
 @dataclasses.dataclass(frozen=True)
-class FileChangeSummary:
-    file: pathlib.Path
-    count: int
-    before_hash: str | None
-    after_hash: str | None
-
-
-@dataclasses.dataclass(frozen=True)
 class ReplaceCommandMeta:
     replace_id: str | None
     dry_run: bool

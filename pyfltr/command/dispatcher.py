@@ -711,15 +711,15 @@ def _observe_pytest_marker_filter(
         directory = tempfile.TemporaryDirectory()
     except OSError:
         return pyfltr.command.process.run_recorded_process(request), False
-    plugin_dir = str(pathlib.Path(__file__).resolve().parent.parent / "pytest_plugins")
-    env = {
-        **request.env,
-        "_PYFLTR_PYTEST_MARK_REPORT": directory.name,
-        "_PYFLTR_PYTEST_DEFAULT_MARK": marker,
-        "PYTEST_PLUGINS": "pyfltr_marker_observer",
-        "PYTHONPATH": os.pathsep.join(filter(None, (request.env.get("PYTHONPATH"), plugin_dir))),
-    }
     with directory:
+        plugin_dir = str(pathlib.Path(__file__).resolve().parent.parent / "pytest_plugins")
+        env = {
+            **request.env,
+            "_PYFLTR_PYTEST_MARK_REPORT": directory.name,
+            "_PYFLTR_PYTEST_DEFAULT_MARK": marker,
+            "PYTEST_PLUGINS": "pyfltr_marker_observer",
+            "PYTHONPATH": os.pathsep.join(filter(None, (request.env.get("PYTHONPATH"), plugin_dir))),
+        }
         proc = pyfltr.command.process.run_recorded_process(dataclasses.replace(request, env=env))
         if proc.returncode != 5 or proc.timeout_exceeded:
             return proc, False

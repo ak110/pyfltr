@@ -6,16 +6,7 @@ import typing
 import pyfltr.output.logging_
 import pyfltr.paths
 import pyfltr.warnings_
-from pyfltr.grep_.preview import MatchPreview
-from pyfltr.grep_.types import MatchRecord, ReplaceRecord
-
-
-def render_match(record: MatchRecord, preview: MatchPreview) -> None:
-    path = pyfltr.paths.normalize_separators(str(record.file))
-    preview_prefix = f"[+{preview.line_text_offset}] " if preview.line_text_truncated else ""
-    line = f"{path}:{record.line}:{record.col}:{preview_prefix}{preview.line_text}"
-    with pyfltr.output.logging_.text_output_lock:
-        pyfltr.output.logging_.text_logger.info(line)
+from pyfltr.grep_.types import ReplaceRecord
 
 
 def render_filtered_sections(

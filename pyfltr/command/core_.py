@@ -654,10 +654,6 @@ class ExecutionParams:
     """実行中に同じ値の他の実行と排他するキャッシュ保存先の絶対パス。排他しないツールでは`None`。 pyfltr: allow-comment"""
 
 
-class VerboseOptions(typing.Protocol):
-    verbose: bool
-
-
 @dataclasses.dataclass
 class ExecutionRequest:
     command: str

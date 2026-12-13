@@ -41,6 +41,15 @@ def to_start_relative(
         return normalize_separators(normalized)
 
 
+def target_relative_to_cwd(target: pathlib.Path, *, cwd: pathlib.Path, start_cwd: pathlib.Path) -> str:
+    abs_path = target if target.is_absolute() else (start_cwd / target)
+    try:
+        rel = abs_path.resolve().relative_to(cwd.resolve())
+    except (OSError, ValueError):
+        return normalize_separators(target)
+    return normalize_separators(rel)
+
+
 def is_external_path(target: pathlib.Path, *, start_cwd: pathlib.Path) -> bool:
     if not target.is_absolute():
         return False

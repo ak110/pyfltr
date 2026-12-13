@@ -163,7 +163,8 @@ def _store_clean_marker(request: pyfltr.command.core_.ExecutionRequest, key: str
 def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.core_.CommandResult:
     if request.cwd is not None and request.ctx.base.start_cwd is not None:
         target_strs = [
-            _relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd) for t in request.params.targets
+            pyfltr.paths.target_relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd)
+            for t in request.params.targets
         ]
     else:
         target_strs = [str(t) for t in request.params.targets]
@@ -290,12 +291,3 @@ def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
             ):
                 _store_clean_marker(request, keys[target])
     return result
-
-
-def _relative_to_cwd(target: pathlib.Path, *, cwd: pathlib.Path, start_cwd: pathlib.Path) -> str:
-    abs_path = target if target.is_absolute() else (start_cwd / target)
-    try:
-        rel = abs_path.resolve().relative_to(cwd.resolve())
-    except (OSError, ValueError):
-        return pyfltr.paths.normalize_separators(target)
-    return pyfltr.paths.normalize_separators(rel)

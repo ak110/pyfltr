@@ -437,17 +437,15 @@ def _hold_file_lock(
     should_abort: collections.abc.Callable[[], bool],
 ) -> collections.abc.Generator[None, None, None]:
     lock = pyfltr.file_lock.FileLock(cache_lock_path(target))
-    acquired = lock.try_acquire()
     owner_path = lock.path.with_suffix(".owner.json")
     notified = False
-    while not acquired:
+    while not lock.try_acquire():
         if should_abort():
             raise pyfltr.command.process.InterruptedExecution
         if not notified:
             notified = True
             _notify_wait(target, owner_path)
         time.sleep(_POLL_INTERVAL)
-        acquired = lock.try_acquire()
     try:
         with contextlib.suppress(OSError):
             owner_path.write_text(

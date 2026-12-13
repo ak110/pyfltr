@@ -83,7 +83,9 @@ class ReplaceHistoryPolicy:
 
 def policy_from_config(config: pyfltr.config.model.Config) -> ReplaceHistoryPolicy:
     return ReplaceHistoryPolicy(
-        max_entries=int(config.values.get("replace-history-max-entries", 100)),
+        max_entries=int(
+            config.values.get("replace-history-max-entries", pyfltr.config.model.DEFAULT_CONFIG["replace-history-max-entries"])
+        ),
         max_size_bytes=int(config.values.get("replace-history-max-size-bytes", 200 * 1024 * 1024)),
         max_age_days=int(config.values.get("replace-history-max-age-days", 30)),
     )

@@ -89,21 +89,23 @@ class FileLock:
         fd = os.open(self._path, os.O_RDWR | os.O_CREAT, 0o644)
         try:
             _lock(fd)
+            self._fd = fd
+            return True
         except OSError:
-            os.close(fd)
             return False
-        self._fd = fd
-        return True
+        finally:
+            if self._fd is None:
+                os.close(fd)
 
     def release(self, *, remove: bool = False) -> None:
         fd = self._fd
         if fd is None:
             return
         self._fd = None
-        if remove and sys.platform != "win32":
-            with contextlib.suppress(OSError):
-                self._path.unlink()
         try:
+            if remove and sys.platform != "win32":
+                with contextlib.suppress(OSError):
+                    self._path.unlink()
             _unlock(fd)
         finally:
             os.close(fd)

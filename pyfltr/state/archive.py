@@ -508,7 +508,7 @@ def _is_plain_relative(path: str) -> bool:
 
 def policy_from_config(config: pyfltr.config.model.Config) -> ArchivePolicy:
     return ArchivePolicy(
-        max_runs=int(config.values.get("archive-max-runs", 100)),
+        max_runs=int(config.values.get("archive-max-runs", pyfltr.config.model.DEFAULT_CONFIG["archive-max-runs"])),
         max_size_bytes=int(config.values.get("archive-max-size-mb", 1024)) * 1024 * 1024,
         max_age_days=int(config.values.get("archive-max-age-days", 30)),
     )
