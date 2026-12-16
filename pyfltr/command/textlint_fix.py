@@ -260,7 +260,6 @@ def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
 
     timeout_exceeded = any(proc.timeout_exceeded for proc in procs)
     combined = step_result.combine(*steps)
-    step_failed = combined.failed
     returncode = combined.returncode
     result_command_type = "formatter" if combined.state is step_result.StepState.CHANGED else "linter"
 
@@ -277,7 +276,7 @@ def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
         retry_count=sum(proc.retry_count for proc in procs),
     )
     result.target_files = list(targets if len(procs) > 1 else fix_targets)
-    if not step_failed and step1_changed:
+    if not step1_proc.timeout_exceeded and step1_changed:
         result.fixed_files = changed_files(digests_before, digests_after_step1)
     if keys and store is not None and clean and not step1_proc.timeout_exceeded and step1_proc.returncode in (0, 1):
         versions = pyfltr.command.cache_policy.textlint_rule_versions(request)

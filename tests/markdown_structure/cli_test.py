@@ -270,3 +270,14 @@ def test_fix_writes_all_prepared_changes(tmp_path: pathlib.Path) -> None:
     assert _run("--fix", *paths).returncode == 0
     for path in paths:
         assert path.read_text(encoding="utf-8") == "甲。\n乙。\n"
+
+
+def test_lint_without_fix_explains_auto_fix_disabled_and_how_to_fix(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "doc.md"
+    path.write_text("甲。乙。\n", encoding="utf-8")
+    result = _run(path)
+    assert result.returncode == 1
+    assert path.read_text(encoding="utf-8") == "甲。乙。\n"
+    assert "自動修正は無効" in result.stdout
+    assert "--fix付きで実行するか手動で改行する" in result.stdout
+    assert "自動修正の対象" not in result.stdout

@@ -991,7 +991,7 @@ pyfltr run --enable=comment-check --commands=comment-check --short-static=commen
 この指定でツールの有効化・選択は変わらない。
 明示した対象が作業ディレクトリ内の通常ファイル8件以下で、実行する静的ツールが指定の一覧に収まり、12種以下の場合にだけ空きを待たずに進む。
 短い前段と`pytest`を同時に指定したときは前段が完了した後に`pytest`が共有枠を待つ。
-組み込みでは `ruff-format`、`ruff-check`、`ty`、`arid`、`typos`、`comment-check`、`colloquial-check`を指定できる。
+組み込みでは `ruff-format`、`ruff-check`、`ty`、`arid`、`typos`、`comment-check`、`colloquial-check`、`textlint`、`markdownlint`を指定できる。
 組み込み・カスタムのどちらも、実効設定で短時間に終わり、ファイル名を引数に受け取り、チェックの対象が広がらないことを呼び出し側が確認してから指定する。
 pyfltrは明示ファイルとツールの種類を判定するが、ツール自身が追加で読むファイルまでは制限しない。
 前段の並列数はその実行の設定と2の小さい方とする。

@@ -166,7 +166,9 @@ def _slot_resume_message(wait: pyfltr.command.execution_slot.SlotWait) -> str:
     return f"実行枠の待機を終えました（{elapsed}、理由: {wait.outcome}）。残りのツールはスキップされます。"
 
 
-_SHORT_STATIC_BUILTINS = frozenset({"ruff-format", "ruff-check", "ty", "arid", "typos", "comment-check", "colloquial-check"})
+_SHORT_STATIC_BUILTINS = frozenset(
+    {"ruff-format", "ruff-check", "ty", "arid", "typos", "comment-check", "colloquial-check", "textlint", "markdownlint"}
+)
 
 
 def _can_run_short_static(commands: list[str], base_ctx: pyfltr.command.core_.ExecutionBaseContext) -> bool:
@@ -234,6 +236,7 @@ def run_stages(
             hooks.archive(result)
 
     fix_failures: dict[str, pyfltr.command.core_.CommandResult] = {}
+    fix_changes: dict[str, pyfltr.command.core_.CommandResult] = {}
     fix_timings: dict[str, pyfltr.command.core_.StageTiming] = {}
     completed_fix_checks: dict[str, list[pyfltr.command.execution_details.ExecutionUnit]] = {}
 
@@ -241,11 +244,14 @@ def run_stages(
         if hooks.replace_result is not None:
             result = hooks.replace_result(result, stage)
         fix_failure = fix_failures.pop(result.command, None)
+        fix_change = fix_changes.pop(result.command, None)
         timing = fix_timings.pop(result.command, None)
         if fix_failure is not None:
             normal_timing = pyfltr.command.core_.StageTiming.from_result(result)
             result = merge_fix_failure(fix_failure, result)
             result.normal_stage_timing = normal_timing
+        elif fix_change is not None:
+            result = merge_fix_change(fix_change, result)
         result.fix_stage_timing = timing
         if earlier := completed_fix_checks.pop(result.command, None):
             result.execution_units = [*earlier, *(result.execution_units or [])]
@@ -277,6 +283,8 @@ def run_stages(
             if result.failed:
                 fix_failures[command] = result
             else:
+                if result.formatted or result.fixed_files:
+                    fix_changes[command] = result
                 if result.execution_units:
                     completed_fix_checks[command] = result.execution_units
                 if result.fix_stage_timing is not None:
@@ -479,3 +487,26 @@ def merge_fix_failure(
         started_at=fix_result.started_at,
         finished_at=result.finished_at or fix_result.finished_at,
     )
+
+
+def merge_fix_change(
+    fix_result: pyfltr.command.core_.CommandResult,
+    result: pyfltr.command.core_.CommandResult,
+) -> pyfltr.command.core_.CommandResult:
+    merged_fixed_files: list[str] = []
+    seen: set[str] = set()
+    for path in (*fix_result.fixed_files, *result.fixed_files):
+        if path not in seen:
+            seen.add(path)
+            merged_fixed_files.append(path)
+    if result.status == "succeeded" and fix_result.formatted:
+        normal_timing = pyfltr.command.core_.StageTiming.from_result(result)
+        return dataclasses.replace(
+            result,
+            command_type="formatter",
+            returncode=1,
+            formatter_failed=False,
+            fixed_files=merged_fixed_files,
+            normal_stage_timing=normal_timing,
+        )
+    return dataclasses.replace(result, fixed_files=merged_fixed_files)

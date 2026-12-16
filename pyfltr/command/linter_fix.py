@@ -22,7 +22,6 @@ def execute_linter_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
     changed = digests_after != digests_before
 
     combined = step_result.combine(step_result.classify(proc.returncode, timeout=proc.timeout_exceeded, changed=changed))
-    step_failed = combined.failed
     returncode = combined.returncode
     result_command_type = "formatter" if combined.state is step_result.StepState.CHANGED else "linter"
 
@@ -40,6 +39,6 @@ def execute_linter_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
         timeout_exceeded=proc.timeout_exceeded,
         retry_count=proc.retry_count,
     )
-    if not step_failed and changed:
+    if not proc.timeout_exceeded and changed:
         result.fixed_files = changed_files(digests_before, digests_after)
     return result

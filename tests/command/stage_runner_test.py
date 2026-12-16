@@ -648,3 +648,74 @@ def test_run_stages_requests_termination_before_waiting_for_running_tools(
         )
     assert slow_saw_stop == [True]
     assert time.monotonic() - started < 5
+
+
+def test_can_run_short_static_allows_textlint_and_markdownlint(tmp_path: pathlib.Path) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values["textlint"] = True
+    config.values["markdownlint"] = True
+    target = tmp_path / "doc.md"
+    target.write_text("# title\n", encoding="utf-8")
+    base_ctx = make_execution_context(config, [target], start_cwd=tmp_path).base
+    # pylint: disable=protected-access  # short-static許可判定の境界条件を直接検証する。
+    can_run = pyfltr.command.stage_runner._can_run_short_static
+
+    base_ctx.short_static = frozenset({"textlint", "markdownlint"})
+    assert can_run(["textlint", "markdownlint"], base_ctx) is True
+
+    base_ctx.short_static = frozenset({"textlint"})
+    assert can_run(["textlint", "markdownlint"], base_ctx) is False
+
+    base_ctx.short_static = frozenset({"textlint", "markdownlint"})
+    config.values["textlint-extend-args"] = ["--quiet"]
+    assert can_run(["textlint", "markdownlint"], base_ctx) is False
+
+
+@pytest.mark.parametrize(
+    ("fix_command_type", "fix_rc", "normal_rc", "expected_status"),
+    [
+        ("formatter", 1, 0, "formatted"),
+        ("formatter", 1, 1, "failed"),
+        ("linter", 1, 1, "failed"),
+    ],
+)
+def test_run_stages_preserves_fix_stage_changes_and_formatted_status(
+    tmp_path: pathlib.Path,
+    fix_command_type: str,
+    fix_rc: int,
+    normal_rc: int,
+    expected_status: str,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[tool.pyfltr]
+jobs = 1
+
+[tool.pyfltr.custom-commands.fixable]
+type = "linter"
+path = "fixable"
+targets = ["*.txt"]
+fix-args = ["--fix"]
+""".lstrip(),
+        encoding="utf-8",
+    )
+    target = tmp_path / "input.txt"
+    target.write_text("x\n", encoding="utf-8")
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+
+    def _execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
+        if fix_stage:
+            fix_result = make_command_result(command, command_type=fix_command_type, returncode=fix_rc)
+            fix_result.fixed_files = ["input.txt"]
+            return fix_result
+        return make_command_result(command, command_type="linter", returncode=normal_rc)
+
+    results = pyfltr.command.stage_runner.run_stages(
+        ["fixable"],
+        make_execution_context(config, [target], start_cwd=tmp_path).base,
+        _execute,
+        include_fix_stage=True,
+    )
+    assert len(results) == 1
+    assert results[0].status == expected_status
+    assert results[0].fixed_files == ["input.txt"]

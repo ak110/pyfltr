@@ -258,7 +258,7 @@ async def tool_run(
         guidance = pyfltr.output.guidance.build_summary_guidance(
             failure_present=bool(failed_commands),
             resolution_failed_present=any(result.resolution_failed for result in outcome.results),
-            applied_fixes_present=any(result.formatted for result in outcome.results),
+            applied_fixes_present=any(result.formatted or result.fixed_files for result in outcome.results),
             run_id=run_id,
             launcher_prefix=None,
             subcommand=mode,

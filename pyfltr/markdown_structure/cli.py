@@ -28,13 +28,13 @@ def main() -> int:
             _report_input_error(path, exc)
             result = 2
             continue
-        issues, insertions = check.inspect(text)
+        issues, insertions = check.inspect(text, fix=args.fix)
         if args.fix and insertions:
             newline = "\r\n" if "\r\n" in text else "\n"
             for position, indent in sorted(insertions.items(), reverse=True):
                 text = text[:position] + newline + indent + text[position:]
             changes[path] = text.encode("utf-8")
-            issues, _ = check.inspect(text)
+            issues, _ = check.inspect(text, fix=args.fix)
         prepared.append((path, text, issues))
         result = max(result, int(bool(issues)))
     if args.fix and result == 2:

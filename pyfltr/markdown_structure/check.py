@@ -94,7 +94,13 @@ def _sentence_breaks(text: str) -> list[int]:
 
 
 def _safe_insertions(
-    parser: markdown_it.MarkdownIt, text: str, candidates: dict[int, str], newline: str, references: dict
+    parser: markdown_it.MarkdownIt,
+    text: str,
+    candidates: dict[int, str],
+    newline: str,
+    references: dict,
+    *,
+    fix: bool = False,
 ) -> tuple[dict[int, str], list[Issue]]:
     def parse(source: str) -> list[markdown_it.token.Token]:
         return parser.parse(source, {"references": dict(references)})
@@ -109,7 +115,11 @@ def _safe_insertions(
         elif _structure(parse(candidate)) != baseline:
             message = "1文1行へ改行する（改行するとMarkdownの構造が変わるため、文を調整して手動で改行する）"
         else:
-            message = "1文1行へ改行する（自動修正の対象）"
+            message = (
+                "1文1行へ改行する（自動修正の対象）"
+                if fix
+                else "1文1行へ改行する（自動修正は無効。--fix付きで実行するか手動で改行する）"
+            )
             accepted[position] = indent
             text = candidate
         issues.append(Issue(position - 1, message))
@@ -134,7 +144,12 @@ def _structure(tokens: list[markdown_it.token.Token]) -> list[tuple]:
 
 
 def _check_insertions(
-    parser: markdown_it.MarkdownIt, text: str, candidates: dict[int, str], offsets: list[int]
+    parser: markdown_it.MarkdownIt,
+    text: str,
+    candidates: dict[int, str],
+    offsets: list[int],
+    *,
+    fix: bool = False,
 ) -> tuple[dict[int, str], list[Issue]]:
     env: dict = {}
     baseline = parser.parse(text, env)
@@ -152,7 +167,9 @@ def _check_insertions(
         block_candidates = {position - start: candidates[position] for position in positions[left:right]}
         if not block_candidates:
             continue
-        block_insertions, block_issues = _safe_insertions(parser, text[start:stop], block_candidates, newline, references)
+        block_insertions, block_issues = _safe_insertions(
+            parser, text[start:stop], block_candidates, newline, references, fix=fix
+        )
         accepted.update((position + start, indent) for position, indent in block_insertions.items())
         issues.extend(Issue(issue.offset + start, issue.message) for issue in block_issues)
 
@@ -165,7 +182,7 @@ def _check_insertions(
         parts.append(text[previous:])
         if _structure(parser.parse("".join(parts))) == _structure(baseline):
             return accepted, issues
-    return _safe_insertions(parser, text, candidates, newline, references)
+    return _safe_insertions(parser, text, candidates, newline, references, fix=fix)
 
 
 def _has_template(text: str) -> bool:
@@ -177,7 +194,7 @@ def _has_template(text: str) -> bool:
     return False
 
 
-def inspect(text: str) -> tuple[list[Issue], dict[int, str]]:
+def inspect(text: str, *, fix: bool = False) -> tuple[list[Issue], dict[int, str]]:
     source = _excluded_source(text)
     lines = source.splitlines(keepends=True)
     offsets = [0]
@@ -239,7 +256,7 @@ def inspect(text: str) -> tuple[list[Issue], dict[int, str]]:
             else:
                 candidates[position] = indent
     if candidates:
-        insertions, break_issues = _check_insertions(parser, text, candidates, offsets)
+        insertions, break_issues = _check_insertions(parser, text, candidates, offsets, fix=fix)
         issues.extend(break_issues)
     else:
         insertions = {}

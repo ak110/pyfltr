@@ -57,6 +57,10 @@ def test_enabled_check_reports_both_violations(tmp_path: pathlib.Path) -> None:
     assert (tmp_path / "doc.md").read_text(encoding="utf-8") == _DOCUMENT
 
 
+def _summary(records: list[dict]) -> dict:
+    return next(record for record in records if record.get("kind") == "summary")
+
+
 def test_fix_stage_resolves_sentence_break_and_keeps_nested_parentheses(tmp_path: pathlib.Path) -> None:
     _project(tmp_path, enabled=True)
     returncode, records = _run(tmp_path)
@@ -67,6 +71,70 @@ def test_fix_stage_resolves_sentence_break_and_keeps_nested_parentheses(tmp_path
     messages = _messages(records)
     assert len(messages) == 1
     assert "入れ子" in messages[0][1]
+    assert _summary(records).get("applied_fixes") == ["doc.md"]
+
+
+def test_fix_stage_reports_formatted_and_applied_fixes_in_summary(tmp_path: pathlib.Path) -> None:
+    _project(tmp_path, enabled=True)
+    (tmp_path / "doc.md").write_text("# 見出し\n\n一文目である。二文目である。\n", encoding="utf-8")
+    returncode, records = _run(tmp_path)
+    assert returncode == 0
+    assert (tmp_path / "doc.md").read_text(encoding="utf-8") == "# 見出し\n\n一文目である。\n二文目である。\n"
+    summary = _summary(records)
+    assert summary["commands_summary"]["no_issues"]["formatted"] == 1
+    assert summary["applied_fixes"] == ["doc.md"]
+
+
+def test_disabled_fix_args_leaves_file_unchanged_and_reports_non_autofix_message(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pyfltr]\nrespect-gitignore = false\nmarkdown-structure = true\nmarkdown-structure-fix-args = []\n",
+        encoding="utf-8",
+    )
+    original = "# 見出し\n\n一文目である。二文目である。\n"
+    (tmp_path / "doc.md").write_text(original, encoding="utf-8")
+    returncode, records = _run(tmp_path)
+    assert returncode == 1
+    assert (tmp_path / "doc.md").read_text(encoding="utf-8") == original
+    messages = _messages(records)
+    assert len(messages) == 1
+    assert "自動修正は無効" in messages[0][1]
+    assert "--fix付きで実行するか手動で改行する" in messages[0][1]
+    assert "自動修正の対象" not in messages[0][1]
+    assert "applied_fixes" not in _summary(records)
+
+
+def test_ruff_check_fix_stage_reports_formatted_and_applied_fixes_in_summary(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pyfltr]\nrespect-gitignore = false\nruff-check = true\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "sample.py").write_text("import os\nx = 1\n", encoding="utf-8")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyfltr",
+            "run",
+            "--work-dir",
+            str(tmp_path),
+            "--commands=ruff-check",
+            "--no-quiet",
+            "--output-format=jsonl",
+            "sample.py",
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        errors="backslashreplace",
+        check=False,
+        timeout=60,
+        cwd=tmp_path,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    records = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
+    assert (tmp_path / "sample.py").read_text(encoding="utf-8") == "x = 1\n"
+    summary = _summary(records)
+    assert summary["commands_summary"]["no_issues"]["formatted"] == 1
+    assert summary["applied_fixes"] == ["sample.py"]
 
 
 def test_disabled_check_does_not_report(tmp_path: pathlib.Path) -> None:
