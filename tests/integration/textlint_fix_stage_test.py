@@ -64,9 +64,10 @@ textlint-args = {json.dumps(["-c", _TEXTLINT_SCRIPT])}
         if record.get("kind") == "command" and record.get("command") == "textlint" and record.get("status") != "running"
     )
     diagnostics = [record for record in records if record.get("kind") == "diagnostic"]
+    summary = next(record for record in records if record.get("kind") == "summary")
     log = tmp_path / "argv.jsonl"
     calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
-    return command | {"exit": proc.returncode, "diagnostic_records": diagnostics}, calls
+    return command | {"exit": proc.returncode, "diagnostic_records": diagnostics, "summary": summary}, calls
 
 
 @pytest.mark.parametrize(
@@ -74,7 +75,7 @@ textlint-args = {json.dumps(["-c", _TEXTLINT_SCRIPT])}
     [
         ({"fix_rc": 1, "fix_changes": False, "lint_violation": False}, "failed", 0),
         ({"fix_rc": 1, "fix_changes": False, "lint_violation": True}, "failed", 1),
-        ({"fix_rc": 0, "fix_changes": True, "lint_violation": False}, "succeeded", 0),
+        ({"fix_rc": 0, "fix_changes": True, "lint_violation": False}, "formatted", 0),
         ({"fix_rc": 0, "fix_changes": False, "lint_violation": False}, "succeeded", 0),
         ({"fix_rc": 2, "fix_changes": False, "lint_violation": False}, "failed", 0),
     ],
@@ -84,6 +85,7 @@ def test_fix_stage_combination_without_fail_fast(tmp_path: pathlib.Path, mode: d
     assert result["status"] == status
     assert result["exit"] == (1 if status == "failed" else 0)
     assert result["diagnostics"] == diagnostics
+    assert result["summary"].get("applied_fixes") == (["docs/a.md"] if mode["fix_changes"] else None)
     assert [("--fix" in call) for call in calls] == [True, False]
 
 
