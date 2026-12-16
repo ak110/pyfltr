@@ -112,7 +112,65 @@ function resolveDependencyEntries(origin, name) {
     }
     return entries;
 }
+function resolvePackageManifest(origin, name) {
+    const segments = name.split("/");
+    const startDirs = [];
+    const originDir = path.dirname(origin);
+    if (fs.existsSync(origin)) {
+        startDirs.push(path.dirname(fs.realpathSync(origin)));
+    } else if (fs.existsSync(originDir)) {
+        startDirs.push(fs.realpathSync(originDir));
+    }
+    if (!startDirs.includes(originDir)) startDirs.push(originDir);
+    for (const startDir of startDirs) {
+        let dir = startDir;
+        while (true) {
+            const candidate = path.join(dir, "node_modules", ...segments, "package.json");
+            if (fs.existsSync(candidate)) {
+                const realPkg = fs.realpathSync(candidate);
+                const data = JSON.parse(fs.readFileSync(realPkg, "utf8"));
+                if (data.name === name && typeof data.version === "string" && data.version) {
+                    return {pkgPath: realPkg, pkgDir: path.dirname(realPkg), manifest: data};
+                }
+            }
+            const parent = path.dirname(dir);
+            if (parent === dir) break;
+            dir = parent;
+        }
+    }
+    return null;
+}
+function isTypeDeclarationTarget(value) {
+    if (typeof value === "string") return /\.d\.[cm]?ts$/.test(value);
+    if (Array.isArray(value)) return value.length > 0 && value.every(isTypeDeclarationTarget);
+    if (isMapping(value)) {
+        const values = Object.values(value);
+        return values.length > 0 && values.every(isTypeDeclarationTarget);
+    }
+    return false;
+}
+function isTypesOnlyPackage(manifest, pkgDir) {
+    if (typeof manifest.main === "string" && manifest.main.trim() !== "") return false;
+    if (typeof manifest.module === "string" && manifest.module.trim() !== "") return false;
+    if (["index.js", "index.cjs", "index.mjs"].some(file => fs.existsSync(path.join(pkgDir, file)))) return false;
+    if (Object.hasOwn(manifest, "exports")) return isTypeDeclarationTarget(manifest.exports);
+    const hasTypes = (typeof manifest.types === "string" && manifest.types.trim() !== "") ||
+        (typeof manifest.typings === "string" && manifest.typings.trim() !== "");
+    return hasTypes || fs.existsSync(path.join(pkgDir, "index.d.ts"));
+}
+function hasSubpathExports(manifest) {
+    return isMapping(manifest.exports) && Object.keys(manifest.exports).some(key => key.startsWith("./"));
+}
 const pending = [[origin, "textlint", false, coreEntry]];
+function enqueueDependencies(originEntry, manifest) {
+    for (const key of ["dependencies", "peerDependencies", "optionalDependencies"]) {
+        for (const dep of Object.keys(manifest[key] || {})) {
+            const isOptional = key === "optionalDependencies" ||
+                (key === "peerDependencies" && manifest.peerDependenciesMeta?.[dep]?.optional === true);
+            pending.push([originEntry, dep, isOptional, null]);
+        }
+    }
+}
 for (const [key, resolve] of [
     ["rules", name => isPresetRuleKey(name) ? resolver.resolvePresetPackageName(name) : resolver.resolveRulePackageName(name)],
     ["filters", name => resolver.resolveFilterRulePackageName(name)],
@@ -135,7 +193,28 @@ while (pending.length) {
     if (isBuiltin(name)) continue;
     if (resolvedEntry === null) {
         const entries = resolveDependencyEntries(origin, name);
-        if (!entries.size && !optional) throw Error(name);
+        if (!entries.size) {
+            const resolved = resolvePackageManifest(origin, name);
+            if (resolved === null) {
+                if (!optional) throw Error(name);
+                continue;
+            }
+            const {pkgPath, pkgDir, manifest} = resolved;
+            if (isTypesOnlyPackage(manifest, pkgDir)) {
+                versions.push([origin + ":" + name, manifest.version + ":types:" + pkgPath]);
+                continue;
+            }
+            if (hasSubpathExports(manifest)) {
+                versions.push([origin + ":" + name, manifest.version + ":" + pkgPath]);
+                if (!known.has(pkgPath)) {
+                    known.add(pkgPath);
+                    enqueueDependencies(pkgPath, manifest);
+                }
+                continue;
+            }
+            if (!optional) throw Error(name);
+            continue;
+        }
         for (const entry of entries) pending.push([origin, name, optional, entry]);
         continue;
     }
@@ -165,13 +244,7 @@ while (pending.length) {
     }
     if (known.has(entry)) continue;
     known.add(entry);
-    for (const key of ["dependencies", "peerDependencies", "optionalDependencies"]) {
-        for (const dep of Object.keys(manifest[key] || {})) {
-            const isOptional = key === "optionalDependencies" ||
-                (key === "peerDependencies" && manifest.peerDependenciesMeta?.[dep]?.optional === true);
-            pending.push([entry, dep, isOptional, null]);
-        }
-    }
+    enqueueDependencies(entry, manifest);
 }
 process.stdout.write(JSON.stringify(versions));
 """
