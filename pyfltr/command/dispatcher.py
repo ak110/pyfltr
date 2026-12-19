@@ -1015,7 +1015,12 @@ def _dispatch_command(
 
     start_time = time.perf_counter()
     env = pyfltr.command.env.build_subprocess_env(
-        config, command, via_mise=params.via_mise, effective_runner=params.effective_runner
+        config,
+        command,
+        commandline=commandline,
+        cwd=ctx.effective_cwd,
+        via_mise=params.via_mise,
+        effective_runner=params.effective_runner,
     )
 
     if command == "pytest":

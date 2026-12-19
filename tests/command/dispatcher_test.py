@@ -988,3 +988,15 @@ def test_mypy_interrupted_while_waiting_for_cache_lock_does_not_start(mocker, tm
     mock_run.assert_not_called()
     assert result.execution_interrupted
     assert [unit.outcome for unit in result.execution_units or []] == ["interrupted"]
+
+
+def test_execute_command_npx_env(npm_project: pathlib.Path, captured_calls: list[_CapturedCall]) -> None:
+    target = _make_python_target(npm_project)
+    config = pyfltr.config.config.create_default_config()
+    config.values["mypy"] = True
+    config.values["mypy-path"] = "npx"
+    ctx = _testconf.make_execution_context(config, [target], start_cwd=npm_project)
+    result = pyfltr.command.dispatcher.execute_command("mypy", _testconf.make_args(), ctx)
+    assert result.status == "succeeded"
+    assert captured_calls
+    assert all("NPM_CONFIG_MINIMUM_RELEASE_AGE" not in call.env for call in captured_calls)

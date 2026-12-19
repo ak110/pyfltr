@@ -293,3 +293,60 @@ def test_build_mise_subprocess_env_handles_missing_path() -> None:
     new = pyfltr.command.env.build_mise_subprocess_env(src)
     assert new == src
     assert new is not src
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["uv", "run", "--frozen", "npx", "tsc"], None),
+        (["npm", "exec", "tsc"], None),
+        (["npx.cmd", "tsc"], None),
+        (["uv", "run", "--frozen", "pnpm", "exec", "npx"], "1440"),
+        (["pnpm", "dlx", "tsc"], "1440"),
+        (["npx", "--userconfig=custom"], "1440"),
+    ],
+)
+def test_pnpm_age_depends_on_executable(npm_project: pathlib.Path, argv: list[str], expected: str | None) -> None:
+    (npm_project / ".npmrc").write_text("minimum-release-age=1440\n", encoding="utf-8")
+    config = pyfltr.config.config.create_default_config()
+    env = pyfltr.command.env.build_subprocess_env(config, "types", commandline=argv, cwd=npm_project)
+    assert env.get("NPM_CONFIG_MINIMUM_RELEASE_AGE") == expected
+
+
+@pytest.mark.parametrize("source", ["project", "user", "global", "unknown", "external"])
+def test_npx_preserves_age_for_config(npm_project: pathlib.Path, monkeypatch: pytest.MonkeyPatch, source: str) -> None:
+    path = npm_project / ".npmrc"
+    if source in {"user", "global"}:
+        path = npm_project / "custom"
+        monkeypatch.setenv(f"npm_config_{source}config", str(path))
+    if source == "unknown":
+        path.mkdir()
+    elif source == "external":
+        monkeypatch.setenv("NPM_CONFIG_MINIMUM_RELEASE_AGE", "17")
+    else:
+        path.write_text("min-release-age=${NPM_CONFIG_MINIMUM_RELEASE_AGE}\n", encoding="utf-8")
+    config = pyfltr.config.config.create_default_config()
+    env = pyfltr.command.env.build_subprocess_env(config, "types", commandline=["npx"], cwd=npm_project / "child")
+    assert env["NPM_CONFIG_MINIMUM_RELEASE_AGE"] == ("17" if source == "external" else "1440")
+    assert "NPM_CONFIG_MIN_RELEASE_AGE" not in env
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ('"globalconfig"=config', "1440"),
+        ("'userconfig'=config", "1440"),
+        ("globalconfig=config", "1440"),
+        ("# min-release-age=${NPM_CONFIG_MINIMUM_RELEASE_AGE}", None),
+        ("min-release-age=17 ; ${NPM_CONFIG_MINIMUM_RELEASE_AGE}", None),
+        ("  ; min-release-age=${NPM_CONFIG_MINIMUM_RELEASE_AGE}", None),
+        ("", None),
+    ],
+)
+def test_npmrc_redirects_and_comments(npm_project: pathlib.Path, line: str, expected: str | None) -> None:
+    (npm_project / ".npmrc").write_text(line + "\n", encoding="utf-8")
+    config = pyfltr.config.config.create_default_config()
+    env = pyfltr.command.env.build_subprocess_env(
+        config, "types", commandline=["uv", "run", "--frozen", "npx"], cwd=npm_project
+    )
+    assert env.get("NPM_CONFIG_MINIMUM_RELEASE_AGE") == expected

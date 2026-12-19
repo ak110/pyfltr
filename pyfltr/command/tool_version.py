@@ -53,6 +53,8 @@ def probe_tool_version_text(
     env = build_subprocess_env(
         config,
         command,
+        commandline=resolved.commandline,
+        cwd=cwd,
         via_mise=resolved.effective_runner == "mise",
         effective_runner=resolved.effective_runner,
     )
@@ -89,7 +91,9 @@ def ensure_package_manager_version(
         return
     minimum, reason = requirement
     minimum_text = _format_version(minimum)
-    env = build_subprocess_env(config, command, effective_runner=resolved.effective_runner)
+    env = build_subprocess_env(
+        config, command, commandline=resolved.commandline, cwd=cwd, effective_runner=resolved.effective_runner
+    )
     version = _get_tool_version(tuple(resolved.commandline), tuple(sorted(env.items())), cwd)
     shown = " ".join(resolved.commandline)
     hint = f"`{command}-path`で要件を満たす実行ファイルを指定することもできます。"

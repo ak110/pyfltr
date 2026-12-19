@@ -289,3 +289,23 @@ def test_probe_tool_version_text_strips_mise_tool_paths_for_mise_runner(
 
     assert result == "shellcheck 0.11.0"
     assert captured["PATH"] == clean
+
+
+def test_npx_version_probes_use_resolved_env(npm_project: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: list[dict[str, str]] = []
+
+    def fake_run(
+        commandline: list[str], env: dict[str, str], **_kwargs: typing.Any
+    ) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
+        captured.append(env)
+        return pyfltr.command.process.CompletedProcessWithTimeoutInfo(
+            args=commandline, returncode=0, stdout="11.0.0", timeout_exceeded=False
+        )
+
+    monkeypatch.setattr(pyfltr.command.process, "run_process_loop", fake_run)
+    config = pyfltr.config.config.create_default_config()
+    resolved = pyfltr.command.runner.ResolvedCommandline("uv", ["run", "--frozen", "npx"], "uv", "explicit", "uv")
+    pyfltr.command.tool_version.probe_tool_version_text(resolved, config, "types", cwd=npm_project)
+    pyfltr.command.tool_version.ensure_package_manager_version(resolved, config, "uv-audit", cwd=npm_project)
+    assert len(captured) == 2
+    assert all("NPM_CONFIG_MINIMUM_RELEASE_AGE" not in env for env in captured)
