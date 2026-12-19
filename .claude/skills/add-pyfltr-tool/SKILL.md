@@ -1,25 +1,26 @@
 ---
 name: add-pyfltr-tool
-description: >
-  pyfltr に新しい formatter / linter / tester を追加する際の定型手順チェックリスト。
-  tool_defs/ / tool_types.py / tools.py / config/model.py / command/dispatcher.py / parsing/tools.py /
-  docs/guide/index.md / tests / .github/workflows などを一貫して更新する。
+user-invocable: false
+description: pyfltrにformatter・linter・testerを追加するときに使う。
 ---
 
-# pyfltr 新ツール追加チェックリスト
+# pyfltrへのツール追加
+
+利用者が新ツールを導入し、設定から実行結果の確認まで進められるよう、登録・配布・案内をそろえる。
+依存と実行先は`tool-resolution`、実装と試験は`implementation-test-constraints`、掲載先の同期は`ssot`を使う。
+リポジトリでの有効化は`.claude/rules/dogfooding.md`の対象と例外に従う。
 
 ## 触るべきファイル
 
-用途が近い既存ツールを1つ雛形として選ぶ。
+登録先を確認するには、用途が近いツールと次の更新先を比べる。
 既存の実行・解析方式で扱える通常の追加では、
 実装の登録変更は`BUILTIN_COMMANDS`の1件で完結する。
 テスト・導入設定・利用者文書は以下に従って追随する。
 
 - `pyfltr/tool_defs/`: 種類に対応するモジュールの`COMMANDS`へ`CommandInfo`を1件登録する。
-  置き場所と連結順は`.claude/rules/order.md`に従う。
   型は`pyfltr/tool_types.py`、連結と導出定義は`pyfltr/tools.py`が持つ。
   既定値、言語カテゴリ、runnerと標準バージョン、専用実行種別、解析・構造化出力・ルールURLを同じ定義に置く。
-  設定・カテゴリ・エイリアス・解析登録はここから導出され、別の表へ転記しない
+  設定・カテゴリ・エイリアス・解析登録はここから導出し、二重管理による不一致を防ぐ
 - 新しい実行方式が必要な場合は`docs/development/architecture.md`の「専用実行方式の追加」に従い、
   `pyfltr/command/dispatcher.py`と担当実行モジュールを更新する
 - `pyfltr/parsing/tools.py`: 既存の解析方式で扱えない場合にツール固有パーサーを実装し、
@@ -29,7 +30,7 @@ description: >
 - `tests/integration/smoke_test.py`: 新ツールのsmoke testケースを追加
 - `tests/smoke_data/<tool>_workspace/`: 最小の実行対象と設定を含むsmoke test用workspace一式を追加
 - `.github/workflows/ci.yaml`: CIで新ツールを利用できるようインストール手順を追加
-- `docs/guide/index.md`:「対応ツール」一覧へ追記（`README.md`には書かない）
+- `docs/guide/index.md`:「対応ツール」一覧へ追記（一覧の二重管理を防ぐため、`README.md`は主要機能の紹介に使う）
 - `mkdocs.yml`: `plugins.llmstxt.markdown_description` の対応ツール一覧へ新ツール名を追記する
   - ベタ書きで自動同期されないため、追記の抜けは
     `tests/integration/llmstxt_test.py::test_llmstxt_contains_all_builtin_commands` の失敗につながる
@@ -38,6 +39,8 @@ description: >
   Rust / .NETツールチェイン依存は対象外
 
 ## 気付きにくい注意点
+
+単体起動だけでなく、一括指定・外部パス・診断の範囲も利用者の指定どおりに扱う。
 
 - `aliases` の `format` / `lint` / `test` への登録を忘れると、`--commands=lint` 等で対象から漏れる
 - bin-runner対応ツール（miseバックエンド経由のネイティブバイナリ）は、通常の4キーに加えて
@@ -66,9 +69,7 @@ description: >
 
 ## 既存ツールと専用の実行処理を共有する新ツールの追加
 
-`pre-commit`と`prek`のように、既存ツールと同一の専用の実行処理を共有する新ツールを扱う。
-専用の実行処理は`command/dispatcher.py`の登録表と`command/precommit.py`等の専用実行モジュールを指す。
-この形の新ツールを追加する場合は以下の正規フローを適用する。
+`pre-commit`と`prek`のようにdispatcherの登録表と専用実行モジュールを共有するときも、設定と診断をツールごとに区別する。
 
 - 専用実行モジュールの出力メッセージと設定キー参照をツール名でパラメーター化する
 - `CommandInfo.execution_kind`へ既存の種別を指定する。
@@ -83,7 +84,7 @@ description: >
 
 ## 検証
 
-変更したファイルと、参照をたどって特定した利用側のテストを対象に指定して実行する。
+未登録の項目を検出するため、`verify`を使い、変更したファイルと、参照をたどって特定した利用側のテストを対象に指定して実行する。
 新しいツールの登録は、ツール一覧を参照する試験の期待値を変えるため、それらも対象に含める。
 対象は`tests/tools_test.py`、`tests/integration/parser_registration_test.py`、`tests/integration/parser_review_test.py`などである。
 文書のツール一覧を定義と比べる`tests/integration/documentation_test.py`も含める。
@@ -92,12 +93,13 @@ description: >
 uv run pyfltr run <変更したファイルと利用側のテスト>
 ```
 
+解析処理・解析定義を変更したら、コミット前に`AGENTS.md`「解析変更のコミット条件」に従う。
 対象の警告ゼロかつテスト全件成功で完了とし、全体のlintとテストはpush後のCIの結果で判定する（`AGENTS.md`「検証」）。
 
 ## fast 判定の計測手順
 
 `{command}-fast` の既定値は計測値で判断する。
-最終判断はユーザーが行うため、計測結果のみを提示する。
+フックの待ち時間と検出範囲のどちらを優先するかはユーザーが最終判断するため、担当は計測結果を提示する。
 
 `fast` はpre-commitフックなどで実行しても作業に支障が出にくい高速ツールを示す。
 固定コスト（起動オーバーヘッド）と可変コスト（ファイルあたりの処理時間）の両方に加え、
@@ -108,39 +110,8 @@ uv run pyfltr run <変更したファイルと利用側のテスト>
 複数プロジェクトで少数ファイルと全ファイルの2パターンを計測し、
 `T = a + b * N`（a: 固定コスト、b: ファイルあたりコスト）を推定する。
 
-```bash
-# 少数ファイル（対象種別のファイルを1〜2個指定）
-uv run pyfltr run --output-format=jsonl <file1> [file2] 2>/dev/null
-
-# 全ファイル（引数なしでリポジトリ全体を対象）
-uv run pyfltr run --output-format=jsonl 2>/dev/null
-```
-
 JSONL出力の `command` レコードの `elapsed` と `files` から `a`・`b` を算出する。
 `pass-filenames=False` のツール（cargo系・dotnet系・tsc等）はファイル数に関係なく
 プロジェクト全体を走査するため、固定コストのみとして扱う。
 
-### 参考計測値（2026-04-13、ウォーム状態）
-
-| ツール | 固定コスト a | 可変コスト b (s/file) | 現状fast | 備考 |
-| -------- | :---: | :---: | :---: | ------ |
-| ruff-format | ~0.02s | ~0 | True | |
-| ruff-check | ~0.01s | ~0 | True | |
-| ty | ~0.05s | ~0.01 | True | |
-| typos | ~0.04s | ~0.005-0.009 | True | |
-| uv-sort | ~0.2s | N/A | True | 単一ファイル対象 |
-| actionlint | ~0.1-0.3s | ~0 | True | |
-| shfmt | ~0s | ~0 | True | |
-| shellcheck | ~0s | ~0.03 | True | |
-| oxlint | ~0.7s | ~0 | True | |
-| markdownlint | ~0.9s | ~0.02-0.05 | True | pnpx起動コスト |
-| prettier | ~1.5s | ~0.02 | True | pnpx起動コスト |
-| textlint | ~1.6-3.0s | ~0.2-0.6 | True | 重いが意識しにくいルールを検出する重要度から採用 |
-| eslint | ~2.3s | ~0.05 | False | |
-| mypy | ~0.2s | ~0.004-0.23 | False | 可変コストがプロジェクト依存で不安定 |
-| pylint | ~1-2.5s | ~0.2-0.4 | False | 固定・可変とも高い |
-| pyright | ~0.5-1.1s | ~0.13-0.18 | False | |
-| pytest | - | - | False | テスト実行 |
-| vitest | - | - | False | テスト実行 |
-
-計測対象: pytilpack（148py/10md）、pyfltr（22py/15md）、dotfiles（53py/38md）、glatasks（70ts/13md）。
+計測のコマンドや比較値が必要なら`.claude/skills/add-pyfltr-tool/references/fast.md`を読む。

@@ -1,25 +1,25 @@
 ---
 name: grep-replace
+user-invocable: false
 description: >
-  pyfltrのgrep / replace機能の方針。
-  正規表現置換・dry-run既定値・undo世代管理・MCP grep/replaceツール・除外指定・サブパッケージ命名の
-  設計判断を集約する。
-  pyfltr/grep_/配下・pyfltr/cli/grep_subcmd.py・replace_subcmd.py・mcp_server.py・mcp_grep_tools.py・
+  検索・置換・履歴に関わる次のファイルを編集するときに使う。
+
+  pyfltr/grep_/配下・pyfltr/cli/grep_subcmd.py・pyfltr/cli/replace_subcmd.py・pyfltr/cli/mcp_server.py・pyfltr/cli/mcp_grep_tools.py・
   pyfltr/state/archive.py・tests/grep_/*_test.py・tests/cli/replace_subcmd_test.py・
   tests/cli/mcp_server_test.py・docs/guide/grep-replace.md・docs/guide/usage.md を編集する際に使用する。
 ---
 
 # pyfltrのgrep / replace機能の方針
 
+検索で確かめた範囲を置換し、別の編集を守りながら元の内容に戻せるようにする。
+
 ## 実装エンジン
 
-実装エンジンは標準ライブラリ`re`に統一する。
-ripgrep等の外部バイナリ依存は導入しない。
-pyfltrの既存ファイル収集機構（`expand_all_files`）とignore設定をそのまま流用し、検索系を内部実装に閉じる。
+追加バイナリなしで検索できるよう、標準ライブラリ`re`と既存のファイル収集機構を使う。
 
 ## ファイル収集の除外
 
-ファイル収集の除外はrun系（`expand_all_files`のexclude / extend-exclude / respect-gitignore）と統一する。
+検索とrunで対象がずれないよう、ファイル収集の除外はrun系（`expand_all_files`のexclude / extend-exclude / respect-gitignore）と統一する。
 grep / replace固有の追加除外は設けず、ドット始まりのファイルやディレクトリも対象に含める。
 直接指定したパスがexcludeパターンや`.gitignore`で対象外になった場合は、
 warningとsummaryの`warnings` / `fully_excluded_files` / `missing_targets`で通知し、何も知らせずにスキップすることを避ける。
@@ -29,7 +29,7 @@ warningとsummaryの`warnings` / `fully_excluded_files` / `missing_targets`で�
 `grep`と`replace`は共通オプション名（`-i`/`-w`/`-x`/`-F`/`--type`/`-g`等）を共有する。
 利用者が`grep`で確認した引数列を`replace`へそのまま転用できる設計とする。
 両コマンド固有のオプション（grepの`-l`/`-c`等、replaceの`--dry-run`/`--undo`等）は
-片方でのみ受理し、もう片方では拒否する。
+意図しない処理を防ぐため対応するコマンドで受理し、もう片方では拒否する。
 
 例外として`-A`/`-B`/`-C`は両コマンドで受理するが意味が異なる。
 grepではマッチ前後のコンテキスト表示幅を指定し、replaceでは`--within`領域の前後幅を指定する。
@@ -46,12 +46,14 @@ CLI利用者は対話的に意図を確認する前提のためCLI既定値は�
 
 MCPツール`grep`は`max_total`未指定時も全マッチを走査し、`auto_summary=True`を既定として結果部分を10,000文字以内へ縮約する。
 コーディングエージェント環境のCLIも自動縮約を既定値として有効にし、通常の端末では全マッチ表示を維持する。
-特定ファイル名を判定へ組み込まず、直列化後の削減量が大きい高密度ファイルから件数表示へ切り替える。
+特定のファイル名を特別扱いせず、直列化後の削減量が大きい高密度ファイルから件数表示へ切り替える。
 低密度ファイルの本文は予算内で維持する。
 明示された`max_count`・`max_total`・`max_preview_chars`・集計指定は自動縮約より優先する。
-省略されたJSONLを`--from-grep`またはMCPの`from_grep`へ渡す操作は、対象ファイル集合を欠落させるため拒否する。
+省略されたJSONLを`--from-grep`またはMCPの`from_grep`へ渡す操作は、対象ファイル集合を欠落させるため拒否し、完全なJSONLを使う。
 
 ## 本文プレビューの上限
+
+巨大な行でも一致位置を見失わずに出力量を抑える。
 
 `grep`が返す本文（`line_text`・`match_text`・前後コンテキストの各行）は、
 1件あたり`DEFAULT_MAX_PREVIEW_CHARS`文字までのプレビューとして返す。
@@ -73,7 +75,6 @@ MCPツール`grep`は`max_total`未指定時も全マッチを走査し、`auto_
 
 切り詰めが1件でも発生した実行は、text・json・jsonl・MCPのすべてで警告を返す。
 警告は`pyfltr.warnings_`へ1件蓄積し、各形式の既存の警告描画処理で返す。
-切り詰め専用の伝達手段は設けない。
 
 text形式は、通常の文字から始まる一致では`path:line:col:line_text`の`col`が返却本文内の位置と一致する契約を持つため、
 `line_text`を切り詰めた行だけ本文の前へ`[+{offset}]`を付けて、`col`から差し引けば本文内の位置が求まる形にする。
@@ -85,7 +86,7 @@ text形式は、通常の文字から始まる一致では`path:line:col:line_te
 
 ## undo世代の管理方式
 
-replaceの実行アーカイブは`pyfltr/state/archive.py`と同じくユーザーキャッシュ配下に世代管理する。
+世代ごとに復元元を特定できるよう、replaceの実行アーカイブは`pyfltr/state/archive.py`と同じくユーザーキャッシュ配下に世代管理する。
 保存単位は`replace_id`（ULID）で、保存内容は次の3点。
 
 - 変更前のバイト列（新履歴のundo時の復元元）
@@ -102,7 +103,7 @@ replaceの実行アーカイブは`pyfltr/state/archive.py`と同じくユーザ
 
 `pyfltr replace --undo`は新履歴では対象ファイルの現状バイト列のハッシュと保存された変更後ハッシュを照らし合わせる。
 改行やBOMだけを手動変更した場合も不一致とする。
-不一致時は警告を発して中断し、`--force`指定時のみ強制復元する。
+一致時は復元し、不一致時は警告を発して中断し、`--force`指定時のみ強制復元する。
 replace後に手動編集された変更を意図せず巻き戻す事態を防ぐ。
 
 ## 除外指定の粒度
@@ -121,16 +122,15 @@ sedの範囲アドレスに相当する。
 
 設計判断は次のとおり。
 
-- アンカーは検索側のフラグ（`-i`/`-w`等）を共用し、アンカー専用のフラグ群は設けない。
+- アンカーは検索側のフラグ（`-i`/`-w`等）を共用し、検索条件の食い違いを防ぐ。
 - `--within`は単一アンカー正規表現のみ受理する。
-  `grep`の`-e`/`-f`相当の複数指定は導入しない。
+  複数指定で範囲の基準が曖昧になるのを防ぎ、複数の候補は正規表現内で表す。
 - `--within`と`-U/--multiline`は併用不可とする。
   領域を行範囲で定めるため、
-  行境界を跨ぐマルチライン検索は領域内置換の意味が崩れる。
+  行境界をまたぐ検索では範囲の意味が崩れるため、マルチライン検索には領域指定を外す。
 - 領域を切り出してから置換するのではなく、ファイル全文に対して検索し、
   マッチ範囲が許可行範囲へ完全包含されるもののみ置換する。
   これにより`^`/`$`/`\A`/`\Z`/前後読みの評価対象が全体置換と一致する。
-- `/start/,/end/`形式の2正規表現による範囲指定は採用せず、行数基準（`-A`/`-B`/`-C`）に限定する。
 
 ## サブパッケージ命名
 

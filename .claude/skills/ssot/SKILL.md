@@ -1,9 +1,9 @@
 ---
 name: ssot
+user-invocable: false
 description: >
-  pyfltrのSSOT・参照パスの方針。
-  内部リンクのアンカー方針・MkDocsのdocs_dir外参照禁止・規約適用ルール・モジュールパス参照追従・
-  SSOT俯瞰（連動更新先の一覧）・機能追加時の文書露出判断を集約する。
+  機能・依存・CI・設定・文書と規範を変更するとき、次の実装や文書を編集するときに使う。
+
   pyfltr/config/config.py・pyfltr/cli/output_format.py・pyfltr/command/runner.py・pyfltr/command/invocation.py・pyfltr/command/tool_version.py・
   pyfltr/command/mise.py・pyfltr/user_cache.py・pyfltr/state/archive.py・pyfltr/state/cache.py・
   docs/guide/*.md・docs/development/*.md・mkdocs.yml・README.md・AGENTS.md・
@@ -12,7 +12,50 @@ description: >
 
 # pyfltrのSSOT・参照パス
 
+定義元と連動更新先を比べ、利用者が実装と一致する案内を読めるようにする。
+
+## 開発コマンド
+
+依存の更新時は配布イメージとCIの設定例も現物に合わせる。
+
+- `make update`: 依存更新 + prek autoupdate + pinactアクション更新 + Dockerベースイメージdigest更新
+  - `make update-actions`: GitHub Actionsのハッシュピン更新のみ（mise経由でpinact実行）
+    - pinactは`.github/workflows/`配下だけを更新する
+    - ピンが変わった場合は、利用者向けドキュメントのCI設定例も確認する
+      - 対象は`docs/guide/recommended.md`と`docs/guide/configuration-tools.md`
+      - アクションのメジャーバージョン表記がピン留めしたバージョンと一致しなければ、同じ変更に含めて更新する
+  - `make update-docker-base`: `docker/Dockerfile`のベースイメージdigest更新のみ（docker未導入時はスキップ）
+    - `FROM python:<タグ>@sha256:<digest>`のdigestを、同じタグが現時点で指す値へ書き換える
+
+## 利用者向け文書と推奨ガイドの記述
+
+読者が同じ挙動を再現できる設定例と前提を示す。
+
+- 推奨ガイド（`docs/guide/recommended.md`・`docs/guide/recommended-nonpython.md`）と本リポジトリの設定は、
+  双方の変更時に対応する既存設定へ同じ変更を反映する
+  - 推奨ガイドを変更した場合は、設定例が提示する対象のうち本リポジトリに存在するものへ反映する。
+    設定例の新規追加でも、`before_script`等の準備手順を含めて本リポジトリの設定との差分を確認する
+  - 本リポジトリを変更した場合は、対応する設定例が推奨ガイドに存在するとき、その例へ反映する
+  - 本リポジトリ固有の事情で反映しない場合は、対象の設定ファイルへ理由をコメントで残す
+  - 推奨ガイドへ設定例を追加・変更する際、本リポジトリに対応する設定が存在しない場合は、
+    対象の例が成立するために必要な実行環境の前提条件を本文へ明示する
+    - 前提条件には実行イメージへ用意すべきランタイム、チェックアウトの深度、必要な認証情報などを含める
+    - 再現不能な例を防ぐため、前提が不明なら確定してから掲載する
+- `docs/guide/`配下の利用者向け文書へ対応ツールの挙動を記述する場合は、記述する挙動を実行して確認した結果で裏付ける
+  - 設定例を伴う記述は対象の設定例と同じ手順で再現して確認する。
+    設定例を伴わない記述は、対象の挙動が生じる最小の構成を用意して再現する
+  - 同一の指定でも、設定ファイルへ書く場合とコマンドラインで渡す場合とで挙動が変わることがある
+  - 本リポジトリが同じ設定を採用している項目は、本リポジトリでの実行結果を裏付けの第一候補とする
+  - 再現に別の設定ファイルを要する場合は、対象のツールを直接起動してよい。
+    対象は挙動の確認に限り、確認後は通常どおりpyfltr経由の実行へ戻す
+- `docs/guide/`配下の利用者向け文書へ測定値を記載する場合は、実行条件で変動しうる量を
+  具体値ではなく変動する性質として記述する
+  - 変動しない量を具体値で記載する場合は、同一文書内に同種の測定値が既にあるかを確認し、
+    条件が重なるときはいずれかへ統一するか測定時点と測定条件を明示する
+
 ## 内部リンクと参照範囲の方針
+
+公開サイトから目的のページと節へ移動できるリンクを作る。
 
 - 内部リンクのアンカーにはMkDocsが生成したIDを使う。
   見出しを変えても使い続けるリンクや、
@@ -25,6 +68,8 @@ description: >
   内部規約・運用ファイルへの参照は本文中での言及にとどめる
 
 ## 規約適用時の運用ルール
+
+設計判断を残しつつ実装との二重管理を防ぐ。
 
 - `.claude/skills/`配下・`.claude/rules/`配下から実装挙動の詳細を移す場合、
   スキル・ルール側は方針（設計判断・採用しない選択肢の理由など）のみ残し、挙動手順の再掲は避ける。
@@ -49,51 +94,8 @@ description: >
 
 起点ファイル側に連動更新先を記載する場合は、対象の定義のdocstringまたはコメントへ置き、前節の`comment-check`の許可に従う。
 
-- `docs/guide/index.md`:
-  ty記述・対応ツール一覧（`mkdocs.yml`内llmstxtとは人手同期）
-- `docs/guide/usage.md`:
-  サブコマンド一覧、出力形式解決の優先順位と許容値、`command-info`節
-- `pyfltr/cli/output_format.py`の`resolve_output_format`:
-  出力形式解決ロジック本体
-- `pyfltr/config/model.py`の`ARCHIVE_CONFIG_KEYS`・`CACHE_CONFIG_KEYS`・`GLOBAL_PRIORITY_KEYS`:
-  global優先キーの対象範囲（archive/cache系）
-- `pyfltr/config/model.py`の`default_global_config_path`:
-  グローバル設定パスの解決ロジック
-- `pyfltr/user_cache.py`の`default_cache_root`:
-  キャッシュルートの解決ロジック
-- `pyfltr/config/model.py`の`DEFAULT_CONFIG`と`pyfltr/tool_defs/`のツール定義:
-  設定キー体系・既定値・runner方針
-- `pyfltr/config/selection.py`の`is_command_enabled_anywhere`:
-  実行対象コマンドの有効（ON/OFF）判定。
-  モノレポでは起点と各サブプロジェクトの和集合で判定する。
-  `cli/pipeline_targets.py`の実行対象フィルタ・`command/executor.py`の`split_commands_for_execution`・
-  `config/selection.py`の`filter_fix_commands`・`output/ui.py`のタブ生成とサマリー行追加で共用する。
-  これらの箇所で`config.values.get(cmd)`・`config[cmd]`を直接参照せず本関数を経由する
-- `pyfltr/command/runner.py`の`_BIN_TOOL_SPEC` / `build_commandline`:
-  mise backend既定値・tool spec組み立て・active tools省略判定
-- `pyfltr/command/mise.py`の`MiseActiveToolsResult` / `MiseActiveToolsStatus`:
-  mise active tools取得結果の構造とステータス語彙
-- `.claude/skills/grep-replace/SKILL.md`:
-  grep/replace機能の設計判断・undo方式・CLI/MCP既定値差分
-- `docs/guide/custom-commands.md`:
-  カスタムコマンドの仕様と事例。
-  `README.md`特徴章・`docs/index.md`のカスタムチェック節・コンセプト節・`mkdocs.yml`内llmstxtとは人手同期
-- ツールの1行概要:
-  `README.md`冒頭・`docs/index.md`冒頭・`mkdocs.yml`の`site_description`とllmstxt内
-  `markdown_description`・`pyproject.toml`の`description`・`AGENTS.md`冒頭・
-  `pyfltr/cli/parser.py`の`description`を人手同期する。
-  `site_description`は表示幅に収める短縮形を用いる
-- `mkdocs.yml`内llmstxtの`markdown_description`:
-  全サブコマンド名・全ビルトインコマンド名の案内。
-  `pyfltr/cli/parser.py`のサブコマンド定義と
-  `pyfltr/tools.py`のビルトインコマンド定義の変更時に追随する。
-  内容は`tests/integration/llmstxt_test.py`が機械的に判定するため、これら3ファイルのいずれかを変更した場合は
-  同テストのパスを部分実行の対象へ含める
-
-`mkdocs.yml`内llmstxtの`markdown_description`にはLLMが利用する際に有用な情報のみ記載する
-（全サブコマンド名・主要オプションなど）。
-本文は`tests/integration/llmstxt_test.py`が「全サブコマンド名・全ビルトインコマンド名を含むこと」を機械検証するため、
-整理時に名前を漏らさず記載する。
+変更した機能・設定・説明の同期先を決めるときは`.claude/skills/ssot/references/sources.md`で定義元と利用側を比べる。
+モノレポで起点以外の有効化も反映するため、実行対象・修正・表示の有効判定には`is_command_enabled_anywhere`を共用する。
 
 ## 機能追加時の文書露出判断
 
@@ -105,13 +107,13 @@ description: >
 `.claude/skills/add-pyfltr-tool/SKILL.md`の「触るべきファイル」節の規定に従う。
 
 - 主要機能はREADMEの特徴章へ掲載する。
-  既存機能の内部改善など、利用者が新たに選択・操作する要素が無い場合は掲載しない
+  選択・操作が増えない内部改善は利用者の選択肢と混同しないよう開発文書で扱う
 - 利用者が設定または実行する機能は、`docs/index.md`のコンセプト節と関連する利用者向けページへ掲載する。
-  既存ページの手順や仕様に影響しない内部変更は掲載しない
+  内部変更では手順や仕様が変わった箇所を更新する
 - LLMが機能を選択または操作するために必要な情報は、`mkdocs.yml`内llmstxtの`markdown_description`へ掲載する。
   機能単位の記載の抜けは`tests/integration/llmstxt_test.py`で検出されないため人手で確認する
 - navでは機能の用途に対応する区分へページを配置する。
-  既存ページ内の説明追加だけで機能を発見できる場合は独立ページを追加しない
+  既存ページ内の説明追加だけで機能を発見できる場合は案内の重複を防ぐため既存ページにまとめる
 - 既存文書が回避策・代替手順・適用範囲の限定を案内しており、新機能の挙動と照らし合わせた結果、
   対象の案内が不要または不正確になる場合は対象記述を更新する。
   検索は新機能が解消する制約を説明している節を起点とし、

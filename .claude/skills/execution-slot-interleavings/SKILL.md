@@ -1,6 +1,7 @@
 ---
 verified-digest: 0956bacc180f78f5d686b1cbfca6bc083731895845fe669a6bf608393df41277
 name: execution-slot-interleavings
+user-invocable: false
 verifies:
   - pyfltr/command/execution_slot.py
   - .claude/skills/execution-slot-interleavings/check.py
@@ -9,7 +10,11 @@ description: pyfltr/command/execution_slot.pyの実行枠数や待機列の調�
 
 # 実行枠制御の形式検証
 
+複数の要求を並べ替えて実行し、枠の上限と取得順を検証する。
+
 ## 安全性の条件
+
+並行実行による資源の枯渇と既存の検証の中断を防ぐ。
 
 - 同じキャッシュルートの `locks/` を共有し、全員が同じ上限を使う主体群では、同時保持数が既定の2件または設定値の1件を超えない。
   上限1では枠0だけを使う。
@@ -57,6 +62,8 @@ description: pyfltr/command/execution_slot.pyの実行枠数や待機列の調�
 
 ## 前提と保証外
 
+検証結果を実環境に当てはめるときは、モデルで扱った範囲と次の条件を区別する。
+
 枠ロック、登録済み待機列、調停ロック、保持者記録の入出力はモデルで置き換える。
 再試行は実装の待機時間に入った地点で区切る。
 枠ロックは排他的であり、登録と調停は直列化されると仮定する。
@@ -67,6 +74,8 @@ OSが待機者へ再試行の機会を与えるかや、通常要求が飢餓に
 異なるキャッシュルートは別のロック先であり、探索は1つのロック先だけを扱う。
 
 ## 再実行
+
+未検証の変更を検証済みと記録しないよう、探索の成功後に記録を更新する。
 
 リポジトリルートで実行する。
 開発用の依存グループ（`dev`）の`pytilpack`を使うため、`uv sync`済みの開発環境で実行する。

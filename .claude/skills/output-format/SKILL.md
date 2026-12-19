@@ -1,21 +1,25 @@
 ---
 name: output-format
+user-invocable: false
 description: >
-  pyfltrの出力形式とlogger・LLM出力スキーマの方針。
-  JSONL公開ヘルパー・logger役割分担・command.hints/summary.guidance・heartbeat段階出力・
-  summaryレコードフィールド順序・effective_runner/runner_sourceなど出力スキーマの設計を集約する。
+  出力・ログ・MCPの応答を扱う次のファイルを編集するときに使う。
+
   pyfltr/output/配下・pyfltr/cli/output_format.py・pyfltr/cli/pipeline.py・pyfltr/cli/pipeline_targets.py・pyfltr/cli/run_storage.py・pyfltr/cli/parser.py・
   pyfltr/cli/mcp_models.py・pyfltr/cli/mcp_server.py・pyfltr/cli/mcp_run_tools.py・pyfltr/cli/mcp_runs_tools.py・pyfltr/cli/mcp_grep_tools.py・tests/cli/mcp_models_test.py・pyfltr/command/completion.py・
   pyfltr/command/core_.py・pyfltr/command/dispatcher.py・
   tests/command/completion_test.py・tests/output/jsonl_test.py・tests/integration/output_format_test.py・tests/cli/pipeline_test.py・tests/cli/main_test.py・
-  tests/cli/main_test.py・tests/output/sarif_test.py・tests/output/code_quality_test.py・tests/integration/llmstxt_test.py・
+  tests/output/sarif_test.py・tests/output/code_quality_test.py・tests/integration/llmstxt_test.py・
   docs/guide/usage.md・docs/development/architecture.md・mkdocs.yml を編集する際に使用する。
   ファイルを問わず、pyfltrがCLIとMCPで返すエラー・警告・案内の文面を書く際にも使用する。
 ---
 
 # pyfltrの出力形式とlogger・LLM出力スキーマ
 
+人とエージェントが実行結果から次の操作を判断できるよう、表示と構造化出力の意味をそろえる。
+
 ## logger役割分担
+
+警告を重複や欠落なく最終的な読み手に届ける。
 
 pyfltrは3系統のlogger（root system / `pyfltr.textout` / `pyfltr.structured`）を使い分ける。
 役割とformat別の出力先・levelの切替は`docs/development/architecture.md`の「logger 3系統と出力形式」節に集約する。
@@ -36,7 +40,7 @@ pyfltrの出力は人間とコーディングエージェントの双方が読�
   だけが異なる場合は、共通関数の引数で渡す
 - JSONL・テキスト表示・stderr・TUI・MCPの応答のすべてへ`emit_warning`の`hint`を届ける。
   文字列で返す出力先では`pyfltr.warnings_.format_warning_text`で本文と対処を連結する
-- 外部ツールが出力する診断の本文は対象外とする
+- 外部ツールの診断は意味が変わらないよう原文を保つ
 
 ## JSONL公開ヘルパー方針
 
@@ -44,6 +48,8 @@ JSONLの出力処理は`pyfltr/output/jsonl_emit.py`の公開ヘルパー（`emi
 モジュール外から`_write_lock`・`_emit_structured`を直接参照しない（`pylint: disable=protected-access`の常態化を避けるため）。
 
 ## LLM出力スキーマ
+
+エージェントが判断に使う情報を短く返し、CLIとMCPで完了判定を一致させる。
 
 - JSONLスキーマの変更は破壊的変更扱いしない（LLMが読みやすいよう継続的に改善する）。
   詳細仕様は実装docstringに集約し、`docs/guide/usage.md`・`mkdocs.yml`内llmstxtに
@@ -59,7 +65,7 @@ JSONLの出力処理は`pyfltr/output/jsonl_emit.py`の公開ヘルパー（`emi
   トークン効率と汎用性を優先し、「全文章は日本語」方針より優先する例外として扱う
 - MCP応答へ項目を加えるときは、受信するエージェントがその値で行う判断・操作を確かめ、
   `tests/cli/mcp_models_test.py`の`_FIELD_PURPOSES`へ用途を書く。
-  内部の保存値（保存形式の印・取り消し用の判定ハッシュなど）、人間向けの表示値、実行環境の内部値、他の項目との重複は加えない。
+  応答の肥大化や内部情報の流出を防ぐため、内部の保存値（保存形式の印・取り消し用の判定ハッシュなど）、人間向けの表示値、実行環境の内部値、他の項目との重複は加えない。
   保存済みの辞書を応答へ渡す場合は、`pyfltr/cli/mcp_runs_tools.py`の`SHOW_RUN_META_KEYS`のように返すキーを限定する。
   取得できることや内部で保持していることは、エージェントへ露出する理由にならない
 - JSONL `command.status` 語彙のSSOTは`pyfltr/command/core_.py`の`CommandResult.status`プロパティのdocstring。
@@ -97,4 +103,4 @@ JSONLの出力処理は`pyfltr/output/jsonl_emit.py`の公開ヘルパー（`emi
   `{text, jsonl, sarif, github-annotations, code-quality}`から必要なものを採用する。
   参照・検索系サブコマンド（`list-runs`・`show-run`・`command-info`・`grep`・`replace`・`config list`）の
   choicesは`{text, json, jsonl}`から必要なものを採用する。
-  `--format`等の別名は導入しない
+  操作ごとの表記の揺れを防ぐため、`--format`等の別名は導入しない

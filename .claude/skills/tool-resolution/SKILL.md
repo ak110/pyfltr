@@ -1,9 +1,9 @@
 ---
 name: tool-resolution
+user-invocable: false
 description: >
-  pyfltrのツール解決方針。
-  mise backend登録・python-runner/js-runner/bin-runner委譲・uv/uvx/pnpx/pnpm/npm/yarn等の直接指定値・
-  fallback検出と~展開対象キー・対応ツールの依存方針を集約する。
+  依存と実行先の解決に関わる次のファイルを編集するときに使う。
+
   pyfltr/command/runner.py・pyfltr/command/invocation.py・pyfltr/command/tool_version.py・pyfltr/command/mise.py・pyfltr/config/config.py・
   pyfltr/tools.py・pyfltr/tool_types.py・pyfltr/tool_defs/・pyfltr/command/dispatcher.py・pyfltr/command/tool_resolution.py・
   pyfltr/cli/command_info.py・docs/guide/usage.md・
@@ -13,11 +13,11 @@ description: >
 
 # pyfltrのツール解決方針
 
-pyfltrが対応するformatter/linter/testerの依存指定および実行時のツール解決順位の方針を集約する。
+利用者の環境と明示指定に合うバージョンを起動し、実際の解決先を追跡できるようにする。
 
 ## 対応ツールの依存方針
 
-依存指定は次の基準で振り分ける。
+導入の手軽さと依存衝突の回避を両立するため、次の基準で振り分ける。
 
 - 本体依存（`dependencies`）: 本家公式かつ自己完結なPyPIパッケージ
   - 汎用的に有用なもの（例: `typos`、`pre-commit`）
@@ -29,7 +29,7 @@ pyfltrが対応するformatter/linter/testerの依存指定および実行時の
 - uvx分離: 他の依存へ厳密ピンまたは上限制約を課し、pyfltr本体や他ツールの更新を妨げるもの
   - `{command}-runner`既定値を`"uvx"`とし、実行時に別環境で解決してpyfltrの依存グラフから切り離す
   - `semgrep`は`mcp`を厳密ピンし、`sqlfluff`は`click`へ上限を課すため本分類とする
-  - 既定無効（opt-in）のツールに限り採用し、言語カテゴリ`python`に属するツールには適用しない
+  - 通常のPython環境へ別環境の取得を持ち込まないため、既定無効（opt-in）のツールに限り採用し、言語カテゴリ`python`に属するツールには適用しない
 - 依存指定なし: 本家から独立した個人または別組織のメンテに依存するもの、
   インストール時に外部バイナリを取得するもの、Node.js等のランタイムを伴うもの
 
@@ -56,9 +56,7 @@ extrasの空エイリアスは2つの目的で維持する。
 推奨表記はドキュメント側で`uv add --dev "pyfltr2[python]"`を採用し、
 利用者に提示する表記を将来の方針変更に対しても安定させる。
 
-## 呼び出し方の推奨
-
-詳細は`docs/guide/recommended.md`の「呼び出し方の使い分け」節を参照する。
+利用者に起動方法を案内するときは`docs/guide/recommended.md`の「呼び出し方の使い分け」節を参照する。
 
 ## ツール解決の方針
 
@@ -88,7 +86,7 @@ runnerの許容値は`pyfltr/tools.py`の`COMMAND_RUNNERS`・`PYTHON_RUNNERS`・
   設定値の`version`（`{command}-version`）とは別のフィールドである
 
 JSONLレコードでfallbackを能動通知し、必要時にcommand-infoで詳細確認するという責務分担とする。
-JSONLフィールドの追加・名称変更は[.claude/skills/output-format/SKILL.md](../output-format/SKILL.md)に従う。
+JSONLフィールドの追加・名称変更は`output-format`に従う。
 
 ### パッケージマネージャーのサブコマンドを呼ぶツール
 
@@ -124,6 +122,6 @@ pnpmの通常導入と`patchedDependencies`で構築した専用の取得環境�
 ## `~`展開の対象キーと適用タイミング
 
 利用者ホームディレクトリ依存のパス（例: `~/dotfiles/.../tool.py`）を設定値として記述できるよう、
-特定のper-toolキーに限り`~`展開を適用する。
+パス以外の値を変えないよう、対象のper-toolキーに`~`展開を適用する。
 対象キー範囲・適用タイミング・展開規則のSSOTは`pyfltr/config/model.py`の
 `EXPAND_USER_KEY_SUFFIXES`定数のdocstringに集約する。
