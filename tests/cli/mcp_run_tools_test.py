@@ -286,7 +286,9 @@ async def test_tool_run_reports_disabled_command(tmp_path: pathlib.Path) -> None
 
     assert result.skipped_reason is not None
     assert "ec" in result.skipped_reason
-    assert "--enable=ec" in result.skipped_reason
+    assert '`enable=["ec"]`' in result.skipped_reason
+    assert "--enable" not in result.skipped_reason
+    assert "--commands" not in result.skipped_reason
     assert not result.commands
     assert result.completion == "not_reached"
     assert result.incomplete_commands == ["ec"]
@@ -307,8 +309,31 @@ async def test_tool_run_returns_warnings_without_stderr_duplication(
     assert len(commands_warnings) == 1
     assert "ec" in commands_warnings[0].message
     assert commands_warnings[0].hint is not None
-    assert "--enable=ec" in commands_warnings[0].hint
+    assert '`enable=["ec"]`' in commands_warnings[0].hint
     assert not [record for record in caplog.records if commands_warnings[0].message in record.getMessage()]
+
+
+@pytest.mark.asyncio
+async def test_tool_run_global_priority_warning_names_config_tool(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    global_path = tmp_path / "global.toml"
+    global_path.write_text("[tool.pyfltr]\ncache = true\n", encoding="utf-8")
+    monkeypatch.setenv("PYFLTR_GLOBAL_CONFIG", str(global_path))
+    work_dir = tmp_path / "project"
+    work_dir.mkdir()
+    (work_dir / "pyproject.toml").write_text("[tool.pyfltr]\ncache = false\n", encoding="utf-8")
+    sample = work_dir / "input.txt"
+    sample.write_text("hello\n", encoding="utf-8")
+
+    result = await pyfltr.cli.mcp_run_tools.tool_run(
+        paths=[str(sample)], commands=["ec"], disable=["ec"], work_dir=str(work_dir)
+    )
+
+    config_warnings = [warning for warning in result.warnings if warning.source == "config"]
+    assert len(config_warnings) == 1
+    assert config_warnings[0].hint is not None
+    assert '`config`ツールの`action="set", use_global=True`' in config_warnings[0].hint
 
 
 @pytest.mark.asyncio

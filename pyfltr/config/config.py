@@ -204,7 +204,10 @@ def load_config(
         pyfltr.warnings_.emit_warning(
             source="config",
             message=(f"archive/cache系のキーはglobal設定が優先されるため、project側の値は無視されます: {keys_str}"),
-            hint="project側から該当キーを削除するか、global側の値を `pyfltr config set --global` で変更してください。",
+            hint=(
+                "project側から該当キーを削除するか、global側の値を `pyfltr config set --global`"
+                '（MCPでは`config`ツールの`action="set", use_global=True`）で変更してください。'
+            ),
         )
 
     apply_preset(config, tool_pyfltr, emit_config_warning)

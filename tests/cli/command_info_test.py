@@ -401,7 +401,7 @@ def test_command_info_text_trust_hint_on_untrusted_no_check(
     out = _run("cargo-fmt", capsys=capsys)
     assert "mise_active_tools.status: untrusted-no-side-effects" in out
     assert "mise_active_tools.detail: config not trusted" in out
-    assert "`--check`を付けるとtrust試行を行う" in out
+    assert "`--check`（MCPでは`check=True`）を付けるとtrust試行を行う" in out
 
 
 def test_command_info_text_trust_hint_only_for_untrusted(

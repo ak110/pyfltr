@@ -176,7 +176,7 @@ def collect_info(command: str, config: pyfltr.config.model.Config, *, do_check: 
             mise_info["hint"] = mise_hints[active_result.status]
         base["mise_active_tools"] = mise_info
         if not do_check and active_result.status == "untrusted-no-side-effects":
-            base["mise_check_hint"] = "`--check`を付けるとtrust試行を行う"
+            base["mise_check_hint"] = "`--check`（MCPでは`check=True`）を付けるとtrust試行を行う"
 
     if do_check:
         try:

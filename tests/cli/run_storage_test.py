@@ -1,9 +1,13 @@
+import pathlib
 import typing
 
 import pytest
 
 import pyfltr.cli.run_storage
+import pyfltr.config.config
+import pyfltr.run_options
 import pyfltr.state.archive
+import pyfltr.state.cache
 import pyfltr.warnings_
 
 
@@ -44,3 +48,19 @@ def test_slot_wait_warning_names_operations_of_caller(archive_required: bool, ex
     warning = warnings[0]
     assert expected in warning["message"]
     assert unexpected not in warning["message"]
+
+
+def test_cache_initialization_warning_names_mcp_argument(monkeypatch: pytest.MonkeyPatch) -> None:
+    pyfltr.warnings_.clear()
+
+    def _fail() -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pyfltr.state.cache, "CacheStore", _fail)
+    config = pyfltr.config.config.load_config(config_dir=pathlib.Path(__file__).parent)
+    args = typing.cast(pyfltr.run_options.RunOptions, type("_Args", (), {"no_cache": False})())
+    assert pyfltr.cli.run_storage.initialize_cache(args, config) is None
+    warnings = pyfltr.warnings_.collected_warnings()
+    assert len(warnings) == 1
+    assert "`--no-cache`" in warnings[0]["hint"]
+    assert "MCPのrunでは`no_cache=True`" in warnings[0]["hint"]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import pathlib
 import typing
@@ -137,11 +138,16 @@ def prepare_execution_targets(
             config,
         )
         if unmet:
+            if archive_required:
+                commands_option = "`commands`"
+                enable_option = "`enable=" + json.dumps(unmet) + "`"
+            else:
+                commands_option = "--commands"
+                enable_option = "--enable=" + ",".join(unmet)
             pyfltr.warnings_.emit_warning(
                 source="commands",
-                message="--commandsで指定されたが有効化されていないため未実行のコマンドがあります: " + ", ".join(unmet),
-                hint="--enable="
-                + ",".join(unmet)
+                message=f"{commands_option}で指定されたが有効化されていないため未実行のコマンドがあります: " + ", ".join(unmet),
+                hint=enable_option
                 + " または pyproject.toml [tool.pyfltr] で指定したコマンドを true に設定して有効化してください。",
             )
 
