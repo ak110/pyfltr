@@ -247,6 +247,21 @@ def test_cached_static_check_is_saved_without_changing_diagnostics(
     assert not store.list_tools(second_id)
 
 
+def test_custom_timeout_only_limits_selected_command(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "target.py").touch()
+    command = f'type = "linter"\npath = {json.dumps(sys.executable)}\nargs = ["-c", "import time; time.sleep(2)"]\n'
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pyfltr]\nrespect-gitignore = false\ncommand-timeout = 7\n"
+        f"[tool.pyfltr.custom-commands.short]\n{command}timeout = 1\n"
+        f"[tool.pyfltr.custom-commands.other]\n{command}",
+        encoding="utf-8",
+    )
+    run_id = _run_id(tmp_path, "run", "--commands=short,other", "target.py", returncode=1)
+    tools = _json_cli(tmp_path, "show-run", run_id, "--execution-details")["tools"]
+    assert tools["short"]["units"][0]["outcome"] == "timed_out"
+    assert tools["other"]["units"][0]["outcome"] == "executed"
+
+
 def test_timed_out_static_check_does_not_confirm_file_scope(tmp_path: pathlib.Path) -> None:
     helper = tmp_path / "wait.py"
     helper.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")

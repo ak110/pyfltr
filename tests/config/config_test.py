@@ -279,6 +279,95 @@ fast = true
 
 
 @pytest.mark.parametrize(
+    "top,local,expected",
+    [
+        ("", "", 7),
+        ("", "timeout = 31", 31),
+        ("slow-timeout = 41", "", 41),
+        ("slow-timeout = 41", "timeout = 31", 41),
+        ("slow-timeout = 0", "timeout = 31", None),
+        ("", "timeout = 0", None),
+    ],
+)
+def test_custom_timeout(tmp_path: pathlib.Path, top: str, local: str, expected: int | None) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f"[tool.pyfltr]\ncommand-timeout = 7\n{top}\n"
+        f'[tool.pyfltr.custom-commands.slow]\ntype = "tester"\n{local}\n'
+        '[tool.pyfltr.custom-commands.other]\ntype = "linter"\n'
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert pyfltr.config.model.resolve_command_timeout(config.values, "slow") == expected
+    assert pyfltr.config.model.resolve_command_timeout(config.values, "other") == 7
+    assert pyfltr.config.model.resolve_command_timeout(config.values, "pytest") == 7
+    assert _find_config_warning("timeout") is None
+
+
+@pytest.mark.parametrize("invalid", ['"5"', "true", "1.5"])
+def test_custom_timeout_invalid_override(tmp_path: pathlib.Path, invalid: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pyfltr]\nslow-timeout = {invalid}\n[tool.pyfltr.custom-commands.slow]\ntype = "tester"\ntimeout = 31\n'
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert "slow" in config.commands
+    assert config["slow-timeout"] == 31
+    assert "型が不正" in (_find_config_warning("slow-timeout") or "")
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("enabled", ["", "slow-timeout = false", "slow-timeout = true"])
+@pytest.mark.parametrize("local", ["", "timeout = 31"])
+def test_timeout_key_is_also_command_name(tmp_path: pathlib.Path, reverse: bool, enabled: str, local: str) -> None:
+    commands = [
+        f'[tool.pyfltr.custom-commands.slow]\ntype = "tester"\n{local}\n',
+        '[tool.pyfltr.custom-commands.slow-timeout]\ntype = "linter"\n',
+    ]
+    if reverse:
+        commands.reverse()
+    (tmp_path / "pyproject.toml").write_text(f"[tool.pyfltr]\ncommand-timeout = 7\n{enabled}\n" + "".join(commands))
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert config["slow-timeout"] is (enabled != "slow-timeout = false")
+    assert pyfltr.config.model.resolve_command_timeout(config.values, "slow") == 7
+    assert ("slow" in config.commands) == (not local)
+    assert (_find_config_warning("衝突") is not None) == bool(local)
+
+
+def test_custom_timeout_does_not_use_impact_setting(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pyfltr]\ncommand-timeout = 7\npytest-impact-timeout = 15\n"
+        '[tool.pyfltr.custom-commands.pytest-impact]\ntype = "linter"\n'
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert pyfltr.config.model.resolve_pytest_impact_timeout(config.values) == 15
+    assert pyfltr.config.model.resolve_command_timeout(config.values, "pytest-impact") == 7
+
+
+@pytest.mark.parametrize("removed", sorted(pyfltr.tools.REMOVED_COMMANDS))
+@pytest.mark.parametrize("suffix", ["", "-check"])
+@pytest.mark.parametrize(
+    "top,local,expected",
+    [("41", "", 41), ("41", "timeout = 31", 41), ("0", "timeout = 31", None), ('"5"', "timeout = 31", 31)],
+)
+def test_timeout_for_custom_command_with_removed_prefix(
+    tmp_path: pathlib.Path, removed: str, suffix: str, top: str, local: str, expected: int | None
+) -> None:
+    name = removed + suffix
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pyfltr]\n{name}-timeout = {top}\n[tool.pyfltr.custom-commands.{name}]\ntype = "tester"\n{local}\n'
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert pyfltr.config.model.resolve_command_timeout(config.values, name) == expected
+    assert _find_config_warning("削除") is None
+    assert (_find_config_warning("型が不正") is not None) == (top == '"5"')
+
+
+def test_custom_command_preserves_global_timeout(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[tool.pyfltr.custom-commands.command]\ntype = "linter"\n')
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert "command" in config.commands
+    assert config["command-timeout"] == pyfltr.config.model.DEFAULT_CONFIG["command-timeout"]
+
+
+@pytest.mark.parametrize(
     "name,definition,needle",
     [
         ("mypy", 'type = "linter"\n', "衝突"),
@@ -296,6 +385,9 @@ fast = true
         ("foo", 'type = "linter"\npass-filenames = "yes"\n', "pass-filenames"),
         ("bad-linter", 'type = "linter"\nfix-args = "--fix"\n', "fix-args"),
         ("bad", 'type = "linter"\nseverity = "info"\n', "severity"),
+        ("bad", 'type = "linter"\ntimeout = "5"\n', "timeout"),
+        ("bad", 'type = "linter"\ntimeout = false\n', "timeout"),
+        ("command", 'type = "linter"\ntimeout = 1\n', "衝突"),
         ("bad", 'type = "linter"\nhints = [1]\n', "hints"),
         ("bad", 'type = "linter"\ntargets = 42\n', "targets"),
         ("mytool", 'type = "linter"\npath = "mytool"\nconfig-files = "foo"\n', "config-files"),

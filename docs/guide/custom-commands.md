@@ -51,6 +51,13 @@ fast = true
   判定はモノレポでも起点cwd直下のみを対象とし、サブプロジェクトのディレクトリでは行わない
 - `severity`: `"error"`（既定）または`"warning"`。
   詳細は[severityによる失敗の警告化](configuration.md#severity)を参照
+- `timeout`: このコマンドの実行時間の上限（秒単位の整数）。
+  `0`は無期限、省略時は`command-timeout`に従う。
+  `[tool.pyfltr]`の`{command}-timeout`も指定すると、そちらを優先する。
+  整数以外を指定すると、定義内の`timeout`ならコマンドの登録を、`{command}-timeout`ならその設定だけをスキップする。
+  `{command}-timeout`が既存の設定（`command-timeout`、`pytest-impact-timeout`）や別のカスタムコマンド名と重なると、
+  そのキーは従来の用途に使う。
+  この場合、定義内に`timeout`を書くと登録をスキップするため、個別に上限を指定するには名前を変える
 - `hints`: LLM向けの追加文言（文字列の配列、省略時は空）。
   詳細は[hintsによるLLM向け補足](configuration.md#hints)を参照
 

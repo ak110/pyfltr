@@ -188,8 +188,8 @@ pyfltr config list --all
 - jobs : linters/testersの最大並列数（既定: 8。CLIの`-j`オプションでも指定可能）。
   モノレポ検出時は同一ツールのサブプロジェクト実行を同時に開始する件数の算出にも使われる
 - command-timeout : コマンド単体のタイムアウト秒数のグローバル既定値（既定: 600秒。0で無効化）
-- {command}-timeout : per-toolのタイムアウト秒数。
-  未指定時は`command-timeout`のグローバル値にフォールバックする。
+- {command}-timeout : 組み込みツールと[カスタムコマンド](custom-commands.md)の個別のタイムアウト秒数。
+  未指定時はカスタムコマンドの定義内の`timeout`を使い、どちらも未指定なら`command-timeout`に従う。
   正の秒数を指定すると指定したコマンドのみその値で上書きし、`0`を指定すると同じコマンドのtimeoutのみ無効化する。
   内部的には負値を「未指定」のsentinelとして扱うため、誤って負値を設定した場合もグローバル値へフォールバックする
 - retry-on-oom : LinuxのOOM killer起因でツールが強制終了された場合に自動リトライするか（既定: `true`。後述）

@@ -24,9 +24,28 @@ def register_custom_commands(
             message="`custom-commands` はテーブルで指定してください: 例 [tool.pyfltr.custom-commands.svelte-check]",
         )
         return
+    custom_names = {name.replace("_", "-") for name in custom_commands}
     for name, definition in custom_commands.items():
         name = name.replace("_", "-")
-        register_custom_command(config, name, definition, emit_config_warning)
+        key = f"{name}-timeout"
+        reserved = key in DEFAULT_CONFIG or key in custom_names
+        register_custom_command(config, name, definition, emit_config_warning, timeout_reserved=reserved)
+        if reserved or key not in config.values or key not in tool_pyfltr:
+            continue
+        value = tool_pyfltr[key]
+        if not isinstance(value, bool) and extract_removed_command(key) is None:
+            continue
+        del tool_pyfltr[key]
+        if isinstance(value, int) and not isinstance(value, bool):
+            config.values[key] = value
+            continue
+        emit_config_warning(
+            key,
+            message=(
+                f"設定値 `{key}` の型が不正です: 期待 整数、実値 {japanese_type_label(value)}。"
+                "このキーは無視し、既定値で続行しました"
+            ),
+        )
 
 
 def normalize_config_values(
@@ -229,6 +248,8 @@ def register_custom_command(
     name: str,
     definition: dict[str, typing.Any],
     emit_config_warning: ConfigWarningEmitter,
+    *,
+    timeout_reserved: bool,
 ) -> None:
 
     def _skip_registration(message: str) -> None:
@@ -348,6 +369,15 @@ def register_custom_command(
         return
     severity: str = str(raw_severity)
 
+    timeout = definition.get("timeout", -1)
+    if isinstance(timeout, bool) or not isinstance(timeout, int):
+        _skip_registration(f"カスタムコマンド `{name}` の `timeout` は整数で指定してください")
+        return
+    timeout_key = f"{name}-timeout"
+    if timeout_reserved and "timeout" in definition:
+        _skip_registration(f"既存の設定 `{timeout_key}` と衝突するため、カスタムコマンド `{name}` を別名に変更してください")
+        return
+
     raw_hints: typing.Any = definition.get("hints", [])
     if not isinstance(raw_hints, list) or not all(isinstance(item, str) for item in raw_hints):
         _skip_registration(
@@ -372,6 +402,8 @@ def register_custom_command(
     config.values[f"{name}-fast"] = fast
     config.values[f"{name}-pass-filenames"] = pass_filenames
     config.values[f"{name}-severity"] = severity
+    if not timeout_reserved:
+        config.values[timeout_key] = timeout
     config.values[f"{name}-hints"] = hints
     config.values[f"{name}-subproject-aware"] = config.commands[name].subproject_aware
     if fix_args is not None:

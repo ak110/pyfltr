@@ -334,7 +334,15 @@ def default_global_config_path() -> pathlib.Path:
 
 
 def command_setting[SettingT](values: typing.Mapping[str, typing.Any], command: str, key: str, default: SettingT) -> SettingT:
-    return typing.cast(SettingT, values.get(f"{command}-{key}", default))
+    setting = f"{command}-{key}"
+    value = values.get(setting, default)
+    if (
+        key == "timeout"
+        and command not in pyfltr.tools.BUILTIN_COMMANDS
+        and (setting in DEFAULT_CONFIG or isinstance(value, bool))
+    ):
+        return default
+    return typing.cast(SettingT, value)
 
 
 def required_command_setting(values: typing.Mapping[str, typing.Any], command: str, key: str) -> typing.Any:
