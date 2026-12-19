@@ -44,6 +44,7 @@ def test_violation_guidance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
     for guidance in (
         "pyfltr: allow-comment",
         "--allow-pattern",
+        "MCPのrunでは渡せない引数を使うCLIの",
         'pyfltr run "sample.py" --commands=comment-check --enable=comment-check --comment-check-args=--init-baseline',
     ):
         assert guidance in output

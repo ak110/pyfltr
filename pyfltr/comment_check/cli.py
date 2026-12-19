@@ -12,7 +12,7 @@ _MESSAGE = (
     "許可されていないコメントです。不要なら削除し、意図はコード・型・lintで表してください。"
     "残す必要がある場合は、本文へ`pyfltr: allow-comment`を加えるか、"
     "`--allow-pattern`（pyfltr経由では`comment-check-extend-args`）の正規表現で許可してください。"
-    "導入前からあるコメントは"
+    "導入前からあるコメントは、MCPのrunでは渡せない引数を使うCLIの"
     '`pyfltr run "{file}" --commands=comment-check --enable=comment-check --comment-check-args=--init-baseline`で'
     "ベースラインへ登録できます。"
 )

@@ -348,13 +348,13 @@ pyfltrは原因と対処を1つの警告にまとめて表示し、そのキー�
 
 ```text
 設定キー `lychee` は認識できません。もしかして: lychee-args, lychee-runner, lychee-fast。
-有効なキー一覧は `pyfltr config list --all` で確認できます
+有効なキー一覧は `pyfltr config list --all`（MCPでは`config`ツールの`action="list", include_defaults=True`）で確認できます
 ```
 
 対処方法。
 
 - 表示されたサジェストの中に意図したキーがあればそれへ書き換える
-- サジェストが無い場合は`pyfltr config list --all`で全キー一覧を確認する。
+- サジェストが無い場合は`pyfltr config list --all`（MCPでは`config`ツールの`action="list", include_defaults=True`）で全キー一覧を確認する。
   一覧上で`(default)`の注記が付くキーは既定値で動作中であり、上書きしたい場合のみpyproject.tomlへ追記する
 - project側（`pyproject.toml`）とglobal設定（`~/.config/pyfltr/config.toml`）のどちらの未知キーも、
   停止せず警告して無視する。

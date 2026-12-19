@@ -27,6 +27,12 @@ def archive_failure_hint(*, can_disable: bool) -> str:
     return action + "MCPのrunでは実行アーカイブを無効化できません。"
 
 
+def _archive_readers(*, archive_required: bool) -> tuple[str, str, str]:
+    if archive_required:
+        return "`show_run`ツール", "`only_failed=True`", "`list_runs`ツール"
+    return "`show-run`", "`--only-failed`", "`list-runs`"
+
+
 def make_archive_hook(
     archive_store: pyfltr.state.archive.ArchiveStore,
     run_id: str,
@@ -48,11 +54,12 @@ def make_archive_hook(
         try:
             archive_store.write_tool_result(run_id, result)
         except OSError as e:
+            show_run, only_failed, _ = _archive_readers(archive_required=archive_required)
             pyfltr.warnings_.emit_warning(
                 source="archive",
                 message=(
                     f"{result.command} の結果を実行アーカイブへ書き込めませんでした: {e}。"
-                    "このコマンドの結果は `show-run` と `--only-failed` から参照できません"
+                    f"このコマンドの結果は {show_run} と {only_failed} から参照できません"
                 ),
                 hint=archive_failure_hint(can_disable=not archive_required),
             )
@@ -78,11 +85,12 @@ def make_slot_wait_hook(
             if warned:
                 return
             warned = True
+            show_run, _, _ = _archive_readers(archive_required=archive_required)
             pyfltr.warnings_.emit_warning(
                 source="archive",
                 message=(
                     f"実行枠の待機区間を実行アーカイブへ書き込めませんでした: {e}。"
-                    "このrunの待機時間は `show-run` から参照できません"
+                    f"このrunの待機時間は {show_run} から参照できません"
                 ),
                 hint=archive_failure_hint(can_disable=not archive_required),
             )
@@ -179,11 +187,12 @@ def initialize_archive(
         except OSError as e:
             if archive_store is not None and run_id is not None:
                 archive_store.release_run(run_id)
+            show_run, only_failed, _ = _archive_readers(archive_required=archive_required)
             pyfltr.warnings_.emit_warning(
                 source="archive",
                 message=(
                     f"実行アーカイブを初期化できないため、アーカイブ無しで続行しました: {e}。"
-                    "この実行にはrun_idが付かず、`show-run` と次回の `--only-failed` から参照できません"
+                    f"この実行にはrun_idが付かず、{show_run} と次回の {only_failed} から参照できません"
                 ),
                 hint=archive_failure_hint(can_disable=not archive_required),
             )
@@ -214,7 +223,7 @@ def initialize_cache(
                 ),
                 hint=(
                     "キャッシュディレクトリの書き込み権限と空き容量を確認してください。"
-                    "キャッシュが不要なら `--no-cache` を指定すると警告を抑止できます。"
+                    "キャッシュが不要なら `--no-cache`（MCPのrunでは`no_cache=True`）を指定すると警告を抑止できます。"
                 ),
             )
             cache_store = None
@@ -235,11 +244,12 @@ def finalize_archive(
         try:
             archive_store.finalize_run(run_id, exit_code=returncode, commands=commands, files=files)
         except OSError as e:
+            _, _, list_runs = _archive_readers(archive_required=archive_required)
             pyfltr.warnings_.emit_warning(
                 source="archive",
                 message=(
                     f"実行アーカイブの meta.json を更新できませんでした: {e}。"
-                    "`list-runs` にこの実行の終了コードと完了時刻が表示されません"
+                    f"{list_runs} にこの実行の終了コードと完了時刻が表示されません"
                 ),
                 hint=archive_failure_hint(can_disable=not archive_required),
             )

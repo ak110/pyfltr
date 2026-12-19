@@ -467,5 +467,8 @@ def format_unknown_key_message(key: str, candidates: typing.Iterable[str]) -> st
     parts = [f"設定キー `{key}` は認識できません"]
     if suggestions:
         parts.append(f"もしかして: {', '.join(suggestions)}")
-    parts.append("有効なキー一覧は `pyfltr config list --all` で確認できます")
+    parts.append(
+        "有効なキー一覧は `pyfltr config list --all`"
+        '（MCPでは`config`ツールの`action="list", include_defaults=True`）で確認できます'
+    )
     return "。".join(parts)

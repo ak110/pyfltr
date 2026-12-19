@@ -533,8 +533,9 @@ async def test_tool_config_rejects_invalid_parameter_combinations(
 async def test_tool_config_rejects_unknown_key(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "pyproject.toml").write_text("[tool.pyfltr]\n", encoding="utf-8")
-    with pytest.raises(_ToolError, match="認識できません"):
+    with pytest.raises(_ToolError, match="認識できません") as excinfo:
         await pyfltr.cli.mcp_server.tool_config(action="get", key="unknown-key")
+    assert '`config`ツールの`action="list", include_defaults=True`' in str(excinfo.value)
 
 
 @pytest.mark.asyncio
