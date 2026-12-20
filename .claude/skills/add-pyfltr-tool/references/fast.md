@@ -4,10 +4,10 @@
 
 ```bash
 # 少数ファイル（対象種別のファイルを1〜2個指定）
-uv run pyfltr run --output-format=jsonl <file1> [file2] 2>/dev/null
+uv run pyfltr run --output-format=jsonl --no-quiet --no-cache <file1> [file2] 2>/dev/null
 
 # 全ファイル（引数なしでリポジトリ全体を対象）
-uv run pyfltr run --output-format=jsonl 2>/dev/null
+uv run pyfltr run --output-format=jsonl --no-quiet --no-cache 2>/dev/null
 ```
 
 ## 参考計測値（2026-04-13、ウォーム状態）
