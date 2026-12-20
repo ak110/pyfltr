@@ -4,6 +4,7 @@ import os
 import pathlib
 import random
 import shlex
+import subprocess
 import tempfile
 import time
 import typing
@@ -450,6 +451,21 @@ def _prepare_execution_params(
         cache_commandline.extend(
             _original_file_argument(t, subproject_cwd=subproject_cwd, start_cwd=start_for_mask) for t in targets
         )
+
+        if (
+            os.name == "nt"
+            and command_info.builtin
+            and command in {"ty", "arid"}
+            and not args.targets
+            and args.changed_since is None
+            and not args.only_failed
+            and only_failed_targets is None
+            and len(subprocess.list2cmdline(commandline).encode("utf-16-le", "surrogatepass")) > 30_000 * 2
+        ):
+            commandline[-len(targets) :] = ["."]
+            cache_commandline = list(commandline)
+            if planned_unit is not None:
+                planned_unit = dataclasses.replace(planned_unit, file_arguments=[])
 
     via_mise = resolved.effective_runner == "mise" or resolved.executable == "mise"
 

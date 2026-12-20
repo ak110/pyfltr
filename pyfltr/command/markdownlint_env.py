@@ -9,7 +9,6 @@ import pathlib
 import shutil
 import stat
 import subprocess
-import tempfile
 import time
 import typing
 
@@ -17,6 +16,7 @@ import platformdirs
 import yaml
 
 import pyfltr.command.process
+import pyfltr.file_lock
 
 PATCH_PATH = pathlib.Path(__file__).with_name("braces-3.0.3.patch")
 PATCHED_DEPENDENCY = "braces@3.0.3"
@@ -62,6 +62,7 @@ def resolve_environment(cwd: pathlib.Path) -> MarkdownlintEnvironment:
         settings = _read_settings(cwd)
         definition = json.dumps(
             {
+                "install_in_place": True,
                 "package": MAIN_PACKAGE,
                 "settings": settings,
                 "workspace": INSTALL_DEFINITION,
@@ -145,50 +146,63 @@ def _check_cache_capacity(root: pathlib.Path) -> None:
 def ensure_environment(environment: MarkdownlintEnvironment, *, timeout: float | None) -> None:
     root = environment.root
     try:
-        root.parent.mkdir(parents=True, exist_ok=True)
-        if pathlib.Path(environment.executable).is_file():
-            if not _patch_is_recorded(root):
-                raise ValueError(f"{root}のpnpm lockfileにパッチ適用記録がありません。この環境を削除して再実行してください。")
-            root.touch()
-            _prune_environments(root)
-            return
-        _prune_environments(root)
-        with tempfile.TemporaryDirectory(prefix="install-", dir=root.parent) as temporary:
-            stage = pathlib.Path(temporary)
-            shutil.copyfile(PATCH_PATH, stage / PATCH_PATH.name)
-            manifest = {
-                "private": True,
-                "dependencies": {MAIN_PACKAGE: "latest"},
-                "pnpm": {"patchedDependencies": {PATCHED_DEPENDENCY: PATCH_PATH.name}},
-            }
-            (stage / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
-            (stage / "pnpm-workspace.yaml").write_text(json.dumps(INSTALL_DEFINITION), encoding="utf-8")
-            commandline = [
-                "pnpm",
-                *_setting_args(environment.settings),
-                "--dir",
-                str(stage),
-                "install",
-                "--config.frozen-lockfile=false",
-                "--config.enableGlobalVirtualStore=false",
-            ]
-            proc = pyfltr.command.process.run_process_loop(commandline, dict(os.environ), cwd=environment.cwd, timeout=timeout)
-            if proc.returncode != 0:
-                raise ValueError(f"pnpmによるmarkdownlintの導入に失敗しました: {proc.stdout}")
-            relative = pathlib.Path(environment.executable).relative_to(root)
-            if not (stage / relative).is_file():
-                raise ValueError("pnpmの導入後にmarkdownlint-cli2の実行ファイルが見つかりません。")
-            if not _patch_is_recorded(stage):
-                raise ValueError("pnpmがパッチを適用しませんでした。pnpmのpatchedDependencies設定を確認してください。")
-            _check_cache_capacity(root)
-            try:
-                stage.rename(root)
-            except OSError:
-                if not pathlib.Path(environment.executable).is_file() or not _patch_is_recorded(root):
-                    raise
-        root.touch()
-        _prune_environments(root)
+        lock = pyfltr.file_lock.FileLock(root.parent / ".install.lock")
+        started = time.monotonic()
+        while not lock.try_acquire():
+            if timeout is not None and time.monotonic() - started >= timeout:
+                raise ValueError("markdownlintの導入待ちがタイムアウトしました。")
+            time.sleep(0.1)
+        try:
+            _ensure_locked(environment, timeout=timeout)
+        finally:
+            lock.release()
     except (OSError, ValueError, yaml.YAMLError) as exc:
         raise ValueError(
             f"markdownlintの修正済み環境を準備できません: {exc}。pnpmの設定と導入出力を確認して再実行してください。"
         ) from exc
+
+
+def _ensure_locked(environment: MarkdownlintEnvironment, *, timeout: float | None) -> None:
+    root = environment.root
+    ready = root / ".ready"
+    if ready.is_file() and pathlib.Path(environment.executable).is_file():
+        if not _patch_is_recorded(root):
+            raise ValueError(f"{root}のpnpm lockfileにパッチ適用記録がありません。この環境を削除して再実行してください。")
+        root.touch()
+        _prune_environments(root)
+        return
+    _prune_environments(root)
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir()
+    try:
+        shutil.copyfile(PATCH_PATH, root / PATCH_PATH.name)
+        manifest = {
+            "private": True,
+            "dependencies": {MAIN_PACKAGE: "latest"},
+            "pnpm": {"patchedDependencies": {PATCHED_DEPENDENCY: PATCH_PATH.name}},
+        }
+        (root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (root / "pnpm-workspace.yaml").write_text(json.dumps(INSTALL_DEFINITION), encoding="utf-8")
+        commandline = [
+            "pnpm",
+            *_setting_args(environment.settings),
+            "--dir",
+            str(root),
+            "install",
+            "--config.frozen-lockfile=false",
+            "--config.enableGlobalVirtualStore=false",
+        ]
+        proc = pyfltr.command.process.run_process_loop(commandline, dict(os.environ), cwd=environment.cwd, timeout=timeout)
+        if proc.returncode != 0:
+            raise ValueError(f"pnpmによるmarkdownlintの導入に失敗しました: {proc.stdout}")
+        if not pathlib.Path(environment.executable).is_file():
+            raise ValueError("pnpmの導入後にmarkdownlint-cli2の実行ファイルが見つかりません。")
+        if not _patch_is_recorded(root):
+            raise ValueError("pnpmがパッチを適用しませんでした。pnpmのpatchedDependencies設定を確認してください。")
+        _check_cache_capacity(root)
+        ready.touch()
+    finally:
+        if not ready.is_file():
+            shutil.rmtree(root)
+    _prune_environments(root)

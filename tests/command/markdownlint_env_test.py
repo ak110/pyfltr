@@ -13,6 +13,7 @@ import pyfltr.cli.main
 import pyfltr.cli.mcp_run_tools
 import pyfltr.command.markdownlint_env
 import pyfltr.command.process
+import pyfltr.file_lock
 
 
 @pytest.fixture
@@ -49,6 +50,7 @@ def test_failed_install_is_retried_and_completed_install_is_reused(
         del env
         attempts.append(argv)
         stage = pathlib.Path(argv[argv.index("--dir") + 1])
+        assert stage == _environment.root
         failed_attempt = len(attempts) == 1
         assert kwargs["cwd"] == _environment.cwd
         assert (stage / "braces-3.0.3.patch").read_bytes() == pyfltr.command.markdownlint_env.PATCH_PATH.read_bytes()
@@ -174,6 +176,7 @@ def test_reuse_prunes_only_owned_environments_older_than_retention(
     executable.parent.mkdir(parents=True)
     executable.write_text("completed", encoding="utf-8")
     (_environment.root / "pnpm-lock.yaml").write_text("patchedDependencies:\n  braces@3.0.3: applied\n", encoding="utf-8")
+    (_environment.root / ".ready").touch()
     parent = _environment.root.parent
     cases = [
         ("a" * 64, 1, True),
@@ -273,3 +276,32 @@ async def test_acquisition_failure_reaches_cli_and_mcp_and_retry_succeeds(
         acquired = True
     assert calls and pathlib.Path(calls[-1][0]) == pathlib.Path(environment.executable)
     assert len(prepared) == 3
+
+
+def test_incomplete_install_is_not_reused_or_removed_while_locked(
+    _environment: pyfltr.command.markdownlint_env.MarkdownlintEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = pyfltr.command.markdownlint_env
+    executable = pathlib.Path(_environment.executable)
+    executable.parent.mkdir(parents=True)
+    executable.touch()
+    (_environment.root / "pnpm-lock.yaml").write_text("patchedDependencies:\n  braces@3.0.3: applied\n", encoding="utf-8")
+    lock = pyfltr.file_lock.FileLock(_environment.root.parent / ".install.lock")
+    assert lock.try_acquire()
+    try:
+        with pytest.raises(ValueError, match="タイムアウト"):
+            module.ensure_environment(_environment, timeout=0.001)
+        assert executable.is_file()
+    finally:
+        lock.release()
+
+    def install(
+        argv: list[str], *_args: typing.Any, **_kwargs: typing.Any
+    ) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
+        assert not executable.exists()
+        return pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=argv, returncode=1, stdout="retry")
+
+    monkeypatch.setattr(pyfltr.command.process, "run_process_loop", install)
+    with pytest.raises(ValueError, match="retry"):
+        module.ensure_environment(_environment, timeout=1)
+    assert not _environment.root.exists()

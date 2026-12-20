@@ -1000,3 +1000,34 @@ def test_execute_command_npx_env(npm_project: pathlib.Path, captured_calls: list
     assert result.status == "succeeded"
     assert captured_calls
     assert all("NPM_CONFIG_MINIMUM_RELEASE_AGE" not in call.env for call in captured_calls)
+
+
+@pytest.mark.parametrize("command", ["ty", "arid"])
+@pytest.mark.parametrize("scope", ["full", "explicit", "changed", "retry", "short"])
+def test_windows_large_project_arguments(command: str, scope: str, mocker, tmp_path: pathlib.Path) -> None:
+    mocker.patch.object(pyfltr.command.dispatcher, "os").name = "nt"
+    config = pyfltr.config.config.create_default_config()
+    config.values[f"{command}-path"] = command
+    files = [pathlib.Path(f"source dir/module{i}.py") for i in range(1 if scope == "short" else 3000)]
+    args = pyfltr.run_options.RunOptions(
+        ci=True,
+        targets=files if scope == "explicit" else [],
+        changed_since="HEAD" if scope == "changed" else None,
+        only_failed=scope == "retry",
+    )
+    ctx = _testconf.make_execution_context(config, files, start_cwd=tmp_path)
+    proc = pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=[command], returncode=0, stdout="")
+    run = mocker.patch("pyfltr.command.process.run_process", return_value=proc)
+    result = pyfltr.command.dispatcher.execute_command(command, args, ctx)
+    run.assert_called_once()
+    params = run.call_args.args[0].params
+    assert result.target_files == files
+    assert params.planned_unit is not None
+    if scope == "full":
+        assert len(subprocess.list2cmdline(params.commandline).encode("utf-16-le")) < 32767 * 2
+        assert not params.planned_unit.file_arguments
+        assert params.commandline[-1] == "."
+        assert not any(arg.endswith(".py") for arg in params.commandline)
+    else:
+        assert len(params.planned_unit.file_arguments) == len(files)
+        assert params.commandline[-len(files) :] == [str(path) for path in files]
