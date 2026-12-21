@@ -444,8 +444,13 @@ colloquial-check-hints = [
 [tool.pyfltr.custom-commands.my-tool]
 type = "linter"
 path = "uv"
-args = ["run", "--script", "~/dotfiles/scripts/my_tool.py"]
+args = ["run", "--no-frozen", "--script", "~/dotfiles/scripts/my_tool.py"]
 ```
+
+uv 0.14.0以降で`UV_FROZEN=1`を設定すると、インラインメタデータ付きのスクリプトはlockfileがないと実行に失敗する。
+この例ではlockfileなしで実行するために`--no-frozen`を付けている。
+依存バージョンを固定する場合は、`UV_FROZEN`を一時的に解除して`uv lock --script ~/dotfiles/scripts/my_tool.py`でlockfileを作成する。
+実行時は`UV_FROZEN=1`に戻し、`args`から`--no-frozen`を外す。
 
 展開規則は2点。
 要素先頭が`~`または`~user`の場合は`os.path.expanduser`で展開する。
