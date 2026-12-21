@@ -5,6 +5,7 @@ from __future__ import annotations
 __lazy_modules__ = ["pyfltr.output.ui", "pyfltr.verification_sync"]
 
 import argparse
+import contextlib
 import dataclasses
 import importlib.metadata
 import logging
@@ -109,6 +110,7 @@ def run_commands_with_cli(
     fail_fast: bool = False,
     only_failed_targets: dict[str, pyfltr.command.only_failed.ToolTargets] | None = None,
     heartbeat: pyfltr.output.heartbeat.HeartbeatMonitor | None = None,
+    on_progress: typing.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None,
 ) -> list[pyfltr.command.core_.CommandResult]:
 
     def execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
@@ -141,7 +143,11 @@ def run_commands_with_cli(
         slot_priority=args.slot_priority,
         slot_short=args.slot_short,
         callbacks=pyfltr.command.stage_runner.StageCallbacks(
-            archive=archive_hook, on_result=record, on_slot_wait=slot_wait_hook, on_slot_progress=_slot_progress_text_emit
+            archive=archive_hook,
+            on_result=record,
+            on_slot_wait=slot_wait_hook,
+            on_slot_progress=_slot_progress_text_emit,
+            on_progress=on_progress,
         ),
     )
 
@@ -199,30 +205,26 @@ def run_pipeline(
     force_text_on_stderr: bool = False,
     jsonl_warnings_reach_consumer: bool = True,
     archive_required: bool = False,
+    on_progress: typing.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None,
 ) -> PipelineOutcome:
-    """出力形式に応じた警告配送スコープを設定してパイプラインを実行する。"""
-    if (args.output_format or "text") == "jsonl":
-        with pyfltr.warnings_.defer_stderr():
-            return _run_pipeline(
-                args,
-                commands,
-                config,
-                start_cwd=start_cwd,
-                original_sys_args=original_sys_args,
-                force_text_on_stderr=force_text_on_stderr,
-                jsonl_warnings_reach_consumer=jsonl_warnings_reach_consumer,
-                archive_required=archive_required,
-            )
-    return _run_pipeline(
-        args,
-        commands,
-        config,
-        start_cwd=start_cwd,
-        original_sys_args=original_sys_args,
-        force_text_on_stderr=force_text_on_stderr,
-        jsonl_warnings_reach_consumer=jsonl_warnings_reach_consumer,
-        archive_required=archive_required,
-    )
+    """出力形式に応じた警告配送スコープを設定してパイプラインを実行する。 pyfltr: allow-comment
+
+    `on_progress`はコマンドの結果を1件記録するたびに結果・完了数・全体数を受け取る
+    （`pyfltr.command.stage_runner.StageCallbacks.on_progress`）。UIを使う実行では呼ばない。
+    """
+    scope = pyfltr.warnings_.defer_stderr() if (args.output_format or "text") == "jsonl" else contextlib.nullcontext()
+    with scope:
+        return _run_pipeline(
+            args,
+            commands,
+            config,
+            start_cwd=start_cwd,
+            original_sys_args=original_sys_args,
+            force_text_on_stderr=force_text_on_stderr,
+            jsonl_warnings_reach_consumer=jsonl_warnings_reach_consumer,
+            archive_required=archive_required,
+            on_progress=on_progress,
+        )
 
 
 def _run_pipeline(
@@ -235,6 +237,7 @@ def _run_pipeline(
     force_text_on_stderr: bool = False,
     jsonl_warnings_reach_consumer: bool = True,
     archive_required: bool = False,
+    on_progress: typing.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None,
 ) -> PipelineOutcome:
     start_cwd_path = start_cwd if start_cwd is not None else pathlib.Path.cwd()
     formatter, early_ctx, structured_stdout = _initialize_output(
@@ -309,6 +312,7 @@ def _run_pipeline(
             slot_wait_hook=slot_wait_hook,
             attach_retry_command=attach_retry_command,
             only_failed_targets=prepared.only_failed_targets,
+            on_progress=on_progress,
         )
         return _finish_pipeline(
             args,
@@ -462,6 +466,7 @@ def _execute_pipeline_commands(
     slot_wait_hook: pyfltr.command.execution_slot.WaitIntervalCallback | None,
     attach_retry_command: typing.Callable[[pyfltr.command.core_.CommandResult], None],
     only_failed_targets: dict[str, pyfltr.command.only_failed.ToolTargets] | None,
+    on_progress: typing.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None,
 ) -> tuple[
     list[pyfltr.command.core_.CommandResult],
     int,
@@ -518,6 +523,7 @@ def _execute_pipeline_commands(
                 fail_fast=fail_fast,
                 only_failed_targets=only_failed_targets,
                 heartbeat=heartbeat,
+                on_progress=on_progress,
             )
             returncode = 0
 

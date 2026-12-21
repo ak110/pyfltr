@@ -919,6 +919,9 @@ stdout占有が起きるのは`jsonl` / `sarif` / `code-quality`かつ`--output-
 MCPの`run`は要求固有のworkerプロセス内で`run_pipeline`を呼ぶ。
 `force_text_on_stderr=True`を渡してtextloggerをstderrに強制する。
 `jsonl_warnings_reach_consumer=False`で構造化出力を無効化し、stdoutを汚染しない。
+workerは処理中の標準出力を標準エラーへ向け、親への送信だけを元の標準出力へ種類付きのJSON行で書く。
+`run`ではコマンドの完了ごとの進捗の行（`type: progress`）を書き、最後に結果の行（`type: response`）を1行書く。
+進捗の出所は`StageCallbacks.on_progress`で、親の`mcp_transport._call_worker`が行ごとに読んで`Context.report_progress`へ中継する。
 
 ## 実行アーカイブとファイルhashキャッシュ {#archive-and-cache}
 

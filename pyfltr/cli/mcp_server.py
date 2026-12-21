@@ -298,7 +298,11 @@ def build_server() -> MCPServer:
         ),
     ):
         mcp.tool(name=name, title=title, description=description, annotations=tool_annotations)(
-            _mcp_transport.isolate_tool(handler, pyfltr.cli.mcp_errors.raise_mcp_error)
+            _mcp_transport.isolate_tool(
+                handler,
+                pyfltr.cli.mcp_errors.raise_mcp_error,
+                report_progress=handler is pyfltr.cli.mcp_run_tools.tool_run,
+            )
         )
 
     return mcp

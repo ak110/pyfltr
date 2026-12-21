@@ -413,6 +413,10 @@ claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp
 上書きする`--{tool}-args`も露出しない。
 CLIの直接呼び出しとは異なりJSONL出力がstdoutに流れず、
 MCPクライアントは結果を構造化データとして1件の応答で受け取れる。
+`run`は実行中、コマンドが1件終わるごとにMCPの進捗通知（`notifications/progress`）を送る。
+通知は完了数（`progress`）・全体のコマンド数（`total`）・終えたコマンド名と状態（`message`、例: `ruff-check: succeeded`）を持つ。
+スキップとキャッシュ命中も1件として数え、中断されずに終えた実行では最後の通知の完了数が全体数に一致する。
+クライアントが進捗の受け取り（`progressToken`）を指定しない要求には送らず、応答の内容は指定の有無で変わらない。
 ただし`pyfltr mcp`起動後は同一プロセスのstdin/stdoutがJSON-RPCに専有されるため、
 他のコマンドと組み合わせた場合に出力が混在する点に注意する
 （詳細は[トラブルシューティング](troubleshooting.md)を参照）。

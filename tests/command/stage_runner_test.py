@@ -206,6 +206,7 @@ def _run_fix_failure_stages(
     *,
     fail_fast: bool,
     normal_returncode: int | None,
+    progress: list[tuple[str, int, int]] | None = None,
 ) -> tuple[list[pyfltr.command.core_.CommandResult], list[str], list[str]]:
     (tmp_path / "pyproject.toml").write_text(
         """
@@ -247,9 +248,25 @@ targets = ["*.txt"]
         callbacks=pyfltr.command.stage_runner.StageCallbacks(
             archive=lambda result: archived.append(f"{result.command}:{result.status}"),
             on_result=lambda result: notified.append(f"{result.command}:{result.status}"),
+            on_progress=(
+                (lambda result, done, total: progress.append((f"{result.command}:{result.status}", done, total)))
+                if progress is not None
+                else None
+            ),
         ),
     )
     return results, notified, archived
+
+
+@pytest.mark.parametrize("fail_fast", [False, True])
+def test_run_stages_reports_progress_once_per_command(tmp_path: pathlib.Path, fail_fast: bool) -> None:
+    progress: list[tuple[str, int, int]] = []
+    _run_fix_failure_stages(tmp_path, fail_fast=fail_fast, normal_returncode=0, progress=progress)
+
+    assert [(done, total) for _, done, total in progress] == [(1, 2), (2, 2)]
+    assert sorted(label for label, _, _ in progress) == (
+        ["fixable:failed", "follow-up:skipped"] if fail_fast else ["fixable:failed", "follow-up:succeeded"]
+    )
 
 
 def test_run_stages_keeps_fix_failure_when_normal_stage_succeeds(tmp_path: pathlib.Path) -> None:

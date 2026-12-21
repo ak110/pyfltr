@@ -401,3 +401,30 @@ async def test_mcp_worker_uses_utf8_with_non_utf8_standard_streams(
             for content in failure.content
             if isinstance(content, mcp_types.TextContent)
         )
+
+
+@pytest.mark.asyncio
+async def test_run_reports_progress_per_completed_command(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "sample.txt").write_text("value\n", encoding="utf-8")
+    commands = {
+        name: {"type": "linter", "path": sys.executable, "args": ["-c", "pass"], "targets": "*.txt", "pass-filenames": False}
+        for name in ("first-check", "second-check", "third-check")
+    }
+    config = {"tool": {"pyfltr": {"respect-gitignore": False, "custom-commands": commands}}}
+    (tmp_path / "pyproject.toml").write_text(tomlkit.dumps(config), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    received: list[tuple[float, float | None, str | None]] = []
+
+    async def _on_progress(progress: float, total: float | None, message: str | None) -> None:
+        received.append((progress, total, message))
+
+    async with mcp.Client(pyfltr.cli.mcp_server.build_server()) as client:
+        arguments = {"paths": ["sample.txt"], "commands": list(commands), "work_dir": str(tmp_path), "no_cache": True}
+        result = await client.call_tool("run", arguments, progress_callback=_on_progress)
+        without_callback = await client.call_tool("run", arguments)
+
+    assert not result.is_error and not without_callback.is_error
+    assert result.structured_content is not None and without_callback.structured_content is not None
+    assert result.structured_content["exit_code"] == without_callback.structured_content["exit_code"] == 0
+    assert [(value, total) for value, total, _ in received] == [(1, 3), (2, 3), (3, 3)]
+    assert sorted(str(message) for _, _, message in received) == [f"{name}: succeeded" for name in sorted(commands)]

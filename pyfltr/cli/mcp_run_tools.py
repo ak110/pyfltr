@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import collections.abc
+import contextvars
 import pathlib
 import typing
 
@@ -18,6 +20,10 @@ from pyfltr.cli.mcp_models import (
     RunResult,
     RunWarningModel,
     SlowTestModel,
+)
+
+progress_sink: contextvars.ContextVar[collections.abc.Callable[[int, int, str], None] | None] = contextvars.ContextVar(
+    "pyfltr_mcp_progress_sink", default=None
 )
 
 
@@ -214,6 +220,7 @@ async def tool_run(
         except ValueError as exc:
             pyfltr.cli.mcp_errors.raise_mcp_error(pyfltr.config.config.format_config_error(exc, retry="`run`ツール"))
 
+        sink = progress_sink.get()
         outcome = pyfltr.cli.pipeline.run_pipeline(
             args,
             commands_list,
@@ -223,6 +230,11 @@ async def tool_run(
             force_text_on_stderr=True,
             jsonl_warnings_reach_consumer=False,
             archive_required=True,
+            on_progress=(
+                (lambda result, done, total: sink(done, total, f"{result.command}: {result.status}"))
+                if sink is not None
+                else None
+            ),
         )
 
         exit_code = outcome.exit_code
