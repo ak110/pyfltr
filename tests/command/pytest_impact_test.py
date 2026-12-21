@@ -14,8 +14,13 @@ import typing
 import psutil
 import pytest
 
+import pyfltr.command.dispatcher
 import pyfltr.command.process
+import pyfltr.config.config
+import pyfltr.run_options
+import pyfltr.warnings_
 from pyfltr.command import pytest_impact
+from tests import conftest as _testconf
 
 
 def test_select_files_preserves_scope_and_mandatory_targets(tmp_path: pathlib.Path) -> None:
@@ -354,3 +359,121 @@ def test_probe_timeout_limits_slow_selection(
         assert result.reason.startswith("影響選択の選定が時間切れ（経過")
         assert result.reason.endswith("秒、上限0.5秒）")
         assert not result.tests
+
+
+@pytest.mark.parametrize(("enabled", "has_history"), [(False, False), (True, False), (True, True)])
+def test_pytest_impact_preserves_explicit_scope(
+    tmp_path: pathlib.Path, mocker: typing.Any, *, enabled: bool, has_history: bool
+) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values.update({"pytest": True, "pytest-impact-selection": enabled, "respect-gitignore": False})
+    requested = pathlib.Path("requested_test.py")
+    other = pathlib.Path("other_test.py")
+    for target in (requested, other):
+        (tmp_path / target).touch()
+    probe = mocker.patch(
+        "pyfltr.command.pytest_impact.probe",
+        return_value=(
+            pytest_impact.Probe(tests=("other_test.py::test_other",), known=("requested_test.py::test_requested",))
+            if has_history
+            else pytest_impact.Probe(reason="履歴欠損")
+        ),
+    )
+    env = {"TESTSCOPE": "existing"}
+    mocker.patch("pyfltr.command.env.build_subprocess_env", return_value=env.copy())
+    mocker.patch("pyfltr.command.runner.shutil.which", return_value=str(tmp_path / "pytest"))
+    process = mocker.patch(
+        "pyfltr.command.process.run_process",
+        return_value=pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=["pytest"], returncode=0, stdout=""),
+    )
+    args = pyfltr.run_options.RunOptions(targets=[requested])
+    ctx = _testconf.make_execution_context(config, [requested], start_cwd=tmp_path)
+    result = pyfltr.command.dispatcher.execute_command("pytest", args, ctx)
+    assert not result.failed
+    assert probe.called is enabled
+    assert result.target_files == [requested]
+    request = process.call_args.args[0]
+    assert request.env["TESTSCOPE"] == ("off" if enabled else "existing")
+    assert "--testscope-record" not in request.params.commandline
+
+
+@pytest.mark.parametrize(
+    ("probe_result", "launched"),
+    [
+        pytest.param(
+            pytest_impact.Probe(known=("first_test.py::test_first", "second_test.py::test_second")),
+            False,
+            id="no-affected",
+        ),
+        pytest.param(pytest_impact.Probe(reason="全件実行の履歴なし"), True, id="no-history"),
+        pytest.param(
+            pytest_impact.Probe(reason="影響選択の選定が時間切れ（経過1.0秒、上限1秒）", timed_out=True),
+            True,
+            id="timed-out",
+        ),
+    ],
+)
+def test_pytest_impact_without_affected_tests_succeeds_without_pytest(
+    tmp_path: pathlib.Path, mocker: typing.Any, probe_result: pytest_impact.Probe, *, launched: bool
+) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values.update(
+        {"pytest": True, "pytest-impact-selection": True, "pytest-impact-timeout": 0, "respect-gitignore": False}
+    )
+    for name in ("first_test.py", "second_test.py", "README.md"):
+        (tmp_path / name).touch()
+    probe = mocker.patch("pyfltr.command.pytest_impact.probe", return_value=probe_result)
+    mocker.patch("pyfltr.command.runner.shutil.which", return_value=str(tmp_path / "pytest"))
+    process = mocker.patch(
+        "pyfltr.command.process.run_process",
+        return_value=pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=["pytest"], returncode=0, stdout=""),
+    )
+    args = pyfltr.run_options.RunOptions(changed_since="HEAD")
+    ctx = _testconf.make_execution_context(config, [pathlib.Path("README.md")], start_cwd=tmp_path)
+
+    result = pyfltr.command.dispatcher.execute_command("pytest", args, ctx)
+
+    assert probe.call_args.kwargs["timeout"] is None
+    assert process.called is launched
+    assert result.status == "succeeded"
+    warnings = [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "pytest-impact-selection"]
+    messages = [w["message"] for w in warnings]
+    hints = [w["hint"] for w in warnings]
+    if probe_result.timed_out:
+        assert sorted(str(t) for t in result.target_files) == ["first_test.py", "second_test.py"]
+        assert messages == [
+            "影響選択の選定が時間切れ（経過1.0秒、上限1秒）。選定を停止し、範囲内の全件（2ファイル）を実行します。"
+        ]
+        (hint,) = hints
+        assert "全件を実行して続行した" in hint
+        assert "`pytest-impact-timeout`" in hint
+        assert "`--pytest-impact-timeout=SECONDS`" in hint
+    elif launched:
+        assert sorted(str(t) for t in result.target_files) == ["first_test.py", "second_test.py"]
+        assert messages == ["全件実行の履歴なし。範囲内の全件（2ファイル）を実行します。"]
+        assert hints == ["対応不要"]
+    else:
+        assert hints == ["対応不要"]
+        assert result.files == 0
+        assert result.evaluated_without_launch
+        assert not result.not_applicable
+        assert result.target_files == []
+        assert messages == ["影響する試験がないため、範囲内の2ファイルを実行せずに成功とします（実行0件）。"]
+        assert "実行0件" in result.output
+
+
+def test_pytest_impact_interrupted_selection_does_not_start_pytest(tmp_path: pathlib.Path, mocker: typing.Any) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values.update({"pytest": True, "pytest-impact-selection": True, "respect-gitignore": False})
+    for name in ("first_test.py", "README.md"):
+        (tmp_path / name).touch()
+    mocker.patch("pyfltr.command.pytest_impact.probe", side_effect=pyfltr.command.process.InterruptedExecution)
+    mocker.patch("pyfltr.command.runner.shutil.which", return_value=str(tmp_path / "pytest"))
+    process = mocker.patch("pyfltr.command.process.run_process")
+    args = pyfltr.run_options.RunOptions(changed_since="HEAD")
+    ctx = _testconf.make_execution_context(config, [pathlib.Path("README.md")], start_cwd=tmp_path)
+
+    with pytest.raises(pyfltr.command.process.InterruptedExecution):
+        pyfltr.command.dispatcher.execute_command("pytest", args, ctx)
+
+    assert not process.called

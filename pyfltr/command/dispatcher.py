@@ -826,130 +826,6 @@ def _make_disabled_skip_result(command: str, ctx: ExecutionContext) -> CommandRe
     return result
 
 
-def _pytest_impact_scope(args: pyfltr.run_options.RunOptions, ctx: ExecutionContext) -> list[pathlib.Path] | None:
-    if (
-        ctx.config.values.get("pytest-impact-selection") is not True
-        or args.only_failed
-        or bool(args.tool_arguments("pytest"))
-        or ctx.only_failed_targets is not None
-        or args.allow_external_paths
-        or ctx.base.pytest_fast_targets_active
-        or args.subcommand == "fast"
-        or not pyfltr.config.model.command_setting(ctx.config.values, "pytest", "pass-filenames", True)
-    ):
-        return None
-    if args.targets:
-        return ctx.all_files
-    start = ctx.base.start_cwd
-    root_config = ctx.base.pytest_impact_root_config or ctx.config
-    full_files = pyfltr.command.targets.expand_all_files([], root_config, start_cwd=start)
-    if ctx.subproject_cwd is not None:
-        buckets, _ = pyfltr.command.subprojects.classify_files_by_subproject(full_files, ctx.base.subprojects, start)
-        full_files = buckets.get(ctx.effective_cwd.resolve(), [])
-    return _collect_targets(
-        "pytest",
-        args,
-        ctx.config,
-        full_files,
-        start_cwd=start,
-        pytest_fast_targets_active=False,
-        pytest_always_targets_active=not ctx.base.exclude_always_targets,
-    )
-
-
-def _run_pytest_impact(
-    request: pyfltr.command.core_.ExecutionRequest,
-    args: pyfltr.run_options.RunOptions,
-    mandatory: list[pathlib.Path],
-) -> CommandResult:
-    params = request.params
-    cwd = request.ctx.effective_cwd
-    start = request.ctx.base.start_cwd
-    argv = params.commandline[: -len(params.targets)]
-    signature_args = argv[len(params.commandline_prefix) :]
-    full = not args.targets and args.changed_since is None
-    env = {**request.env, "TESTSCOPE": "off"}
-
-    def run(targets: list[pathlib.Path], *, record: bool = False) -> CommandResult:
-        options = ["--testscope-record", f"--rootdir={cwd}"] if record else []
-        files = [_original_file_argument(t, subproject_cwd=request.ctx.subproject_cwd, start_cwd=start) for t in targets]
-        run_params = dataclasses.replace(params, targets=targets, commandline=[*argv, *options, *files])
-        run_env = {**env, "TESTSCOPE": "record"} if record else env
-        result = _run_plain_command(dataclasses.replace(request, params=run_params, env=run_env))
-        result.target_files = targets
-        return result
-
-    if any(arg.startswith("--testscope") for arg in signature_args):
-        return run(params.targets)
-
-    probe = pyfltr.command.pytest_impact.probe(
-        params.commandline_prefix,
-        params.effective_runner,
-        cwd,
-        env,
-        signature_args,
-        record=full,
-        timeout=pyfltr.config.model.resolve_pytest_impact_timeout(request.ctx.config.values),
-    )
-    if probe.timed_out:
-        _report_impact(
-            f"{probe.reason}。選定を停止し、範囲内の全件（{len(params.targets)}ファイル）を実行します。",
-            hint=(
-                "範囲内の全件を実行して続行したため、今回の結果に対する対応は不要です。"
-                "時間切れが繰り返す場合は、設定`pytest-impact-timeout`または`--pytest-impact-timeout=SECONDS`"
-                "（MCPでは`pytest_impact_timeout`）で上限の秒数を延ばすか、`0`で上限をなくしてください。"
-            ),
-        )
-    elif probe.reason:
-        _report_impact(f"{probe.reason}。範囲内の全件（{len(params.targets)}ファイル）を実行します。")
-    elif full:
-        with pyfltr.command.pytest_impact.recording(cwd, probe.signature, params.targets, start) as recording:
-            if recording is not None:
-                result = run(params.targets, record=True)
-                if result.returncode == 0 and not result.timeout_exceeded:
-                    recording.accept()
-                elif result.returncode == 4 and "unrecognized arguments: --testscope-record" in result.output:
-                    _report_impact("記録用プラグインが有効でないため、記録せずに全件を実行します。")
-                    return run(params.targets)
-                if recording.complete:
-                    _report_impact(f"全件（{len(params.targets)}ファイル）の履歴を記録しました。")
-                else:
-                    _report_impact("全件の履歴を更新できなかったため、以前の履歴を保持します。")
-                return result
-        _report_impact("履歴を書き込めないため、記録せずに全件を実行します。")
-    else:
-        selected = pyfltr.command.pytest_impact.select_files(params.targets, mandatory, probe, start_cwd=start, cwd=cwd)
-        if selected:
-            _report_impact(f"影響選択で範囲内の{len(params.targets)}ファイル中{len(selected)}ファイルを実行します。")
-            return run(selected)
-        message = f"影響する試験がないため、範囲内の{len(params.targets)}ファイルを実行せずに成功とします（実行0件）。"
-        _report_impact(message)
-        return _no_affected_tests_result(request, message)
-    return run(params.targets)
-
-
-def _no_affected_tests_result(request: pyfltr.command.core_.ExecutionRequest, message: str) -> CommandResult:
-    params = request.params
-    result = CommandResult.from_run(
-        command=request.command,
-        command_info=params.command_info,
-        commandline=[],
-        returncode=0,
-        output=message,
-        files=0,
-        elapsed=time.perf_counter() - request.start_time,
-    )
-    result.evaluated_without_launch = True
-    result.target_files = []
-    if params.planned_unit is not None:
-        result.execution_units = [params.planned_unit.finished("no_targets")]
-    return result
-
-
-def _report_impact(message: str, *, hint: str = "対応不要") -> None:
-    pyfltr.warnings_.emit_warning(source="pytest-impact-selection", message=message, hint=hint)
-
-
 def _dispatch_command(
     command: str,
     args: pyfltr.run_options.RunOptions,
@@ -958,24 +834,9 @@ def _dispatch_command(
     config = ctx.config
     all_files = ctx.all_files
 
-    impact_scope = _pytest_impact_scope(args, ctx) if command == "pytest" else None
-    mandatory = (
-        _collect_targets(
-            command,
-            args,
-            config,
-            all_files,
-            start_cwd=ctx.base.start_cwd,
-            pytest_fast_targets_active=False,
-            pytest_always_targets_active=ctx.base.pytest_always_targets_active,
-        )
-        if impact_scope is not None
-        else []
+    impact_scope, mandatory = (
+        pyfltr.command.pytest_impact.selection_scope(args, ctx, _collect_targets) if command == "pytest" else (None, [])
     )
-    if impact_scope is not None:
-        keys = {pyfltr.paths.to_match_key(t, start_cwd=ctx.base.start_cwd) for t in impact_scope}
-        if any(pyfltr.paths.to_match_key(t, start_cwd=ctx.base.start_cwd) not in keys for t in mandatory):
-            impact_scope = None
 
     params_or_error = _prepare_execution_params(
         command,
@@ -1046,8 +907,7 @@ def _dispatch_command(
             pyfltr.paths.to_match_key(path, start_cwd=root) for path in targets
         ):
             params = dataclasses.replace(params, observe_default_pytest_marker=True)
-        if config.values.get("pytest-impact-selection") is True:
-            env["TESTSCOPE"] = "off"
+        pyfltr.command.pytest_impact.disable_plugin_selection(config.values, env)
     if command == "mypy":
         params = pyfltr.command.mypy_cache.apply(params, env, cwd=ctx.effective_cwd)
 
@@ -1062,7 +922,16 @@ def _dispatch_command(
         nodeid_base_cwd=ctx.effective_cwd,
     )
     if impact_scope is not None:
-        return _with_targets(_run_pytest_impact(request, args, mandatory), preserve_targets=True)
+        return _with_targets(
+            pyfltr.command.pytest_impact.execute(
+                request,
+                args,
+                mandatory,
+                run_command=_run_plain_command,
+                file_argument=_original_file_argument,
+            ),
+            preserve_targets=True,
+        )
     kind = command_info.execution_kind
     if command_info.execution_enabled_key is not None and not config[command_info.execution_enabled_key]:
         kind = "plain"
