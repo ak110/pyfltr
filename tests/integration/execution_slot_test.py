@@ -236,7 +236,10 @@ def test_mcp_run_waits_for_cli(tmp_path: pathlib.Path) -> None:
             release.touch()
             assert run_a.wait() == 0, run_a.stderr
             assert worker.wait() == 0, worker.stderr
-    response = json.loads(worker.stdout)["result"]
+    messages = [json.loads(line) for line in worker.stdout.splitlines() if line.strip()]
+    responses = [message for message in messages if message.get("type") == "response"]
+    assert len(responses) == 1, worker.stdout
+    response = responses[0]["result"]
     assert response["run_id"] == run_id
     assert response["exit_code"] == 0
     assert [warning["source"] for warning in response["warnings"]] == ["execution-slot"]
