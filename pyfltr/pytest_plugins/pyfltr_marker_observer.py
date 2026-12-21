@@ -1,3 +1,6 @@
+# 利用者のpytest環境で読み込むため、注釈の`pluggy.Result`（pluggy 1.3以上）を実行時に評価しない。 pyfltr: allow-comment
+from __future__ import annotations
+
 import collections.abc
 import contextlib
 import os

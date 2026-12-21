@@ -234,6 +234,8 @@ class UIApp(App):
     def on_key(self, event) -> None:
         if event.key != "ctrl+c":
             return
+        # Textual既定の`help_quit`はctrl+qでの終了を案内し、この案内と矛盾するため止める。 pyfltr: allow-comment
+        event.prevent_default()
         action = self._press_ctrl_c(time.monotonic())
         if action == "prompt":
             self.notify("終了するには 1 秒以内にもう一度 Ctrl+C を押してください。")

@@ -82,6 +82,27 @@ async def test_closing_finished_ui_does_not_interrupt_run(monkeypatch: pytest.Mo
 
 
 @pytest.mark.asyncio
+async def test_ctrl_c_shows_only_pyfltr_guidance(monkeypatch: pytest.MonkeyPatch) -> None:
+    args = pyfltr.run_options.RunOptions.from_values({"keep_ui": True})
+    app = pyfltr.output.ui.UIApp(
+        [],
+        args,
+        pyfltr.command.core_.ExecutionBaseContext(
+            config=pyfltr.config.config.create_default_config(), all_files=[], cache_store=None, cache_run_id=None
+        ),
+    )
+    monkeypatch.setattr(pyfltr.command.stage_runner, "run_stages", unittest.mock.Mock())
+    notify = unittest.mock.Mock()
+    monkeypatch.setattr(app, "notify", notify)
+
+    async with app.run_test() as pilot:
+        await pilot.press("ctrl+c")
+        await pilot.pause()
+
+    notify.assert_called_once_with("終了するには 1 秒以内にもう一度 Ctrl+C を押してください。")
+
+
+@pytest.mark.asyncio
 async def test_quit_requests_stop_without_claiming_worker_finished(monkeypatch: pytest.MonkeyPatch) -> None:
     args = pyfltr.run_options.RunOptions.from_values({})
     app = pyfltr.output.ui.UIApp(
