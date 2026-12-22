@@ -49,16 +49,16 @@ paths:
   `--config`注入を担う
 - モノレポ構成: `subproject_loop.run_subproject_loop`で注入対象・素通し対象の追加実行と、除外対象ツールの警告発行を行う
 
-- `--config`明示注入: `config_arg_template`と`config_inject_candidates`を指定するツール
- （`markdownlint`・`textlint`）。
+- `--config`明示注入: `config_arg_template`と`config_inject_candidates`を指定するツールが対象である。
+  対象のツールと注入するオプションの形式は`pyfltr/tool_defs/`の定義で確かめる。
   起点cwd直下を`config_inject_candidates`順に走査し、最初に見つかった設定ファイルの絶対パスを
   `commandline_prefix`直後に挿入する
   - 内部パスのみの実行でも一律で注入処理を通す
   - 利用者が`{command}-args`・`{command}-extend-args`・CLI`--{command}-args`のいずれかで
-      `--config`を指定済みのときは注入をスキップする
+      `config_arg_template`の先頭のオプションを指定済みのときは注入をスキップする
   - `--config`明示注入と外部パス除外＋警告は排他ではなく、注入対象ツールが外部パスを扱えない場合は併用する
 - 外部パス除外＋警告: `allows_external_paths=False`を指定するツールが対象である。
-  該当するのは`markdownlint`・`textlint`・`pre-commit`・`prek`・`pytest`・`vitest`・`cargo-test`・`dotnet-test`・`gitleaks`・`semgrep`・依存の脆弱性監査の各ツール。
+  対象のツールは`pyfltr/tool_defs/`の定義で確かめる。
   対象から外部パスを除外し、各ファイルに`emit_warning` + `add_filtered_direct_file(reason="external")`を発行する
 - 既定（素通し）: 上記以外。
   各ツールの設定探索仕様に委ねる
