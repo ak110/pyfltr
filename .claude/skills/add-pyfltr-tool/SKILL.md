@@ -58,9 +58,8 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
   - 起点cwd直下の設定ファイルを外部パス指定時にも適用したいツールは
     `config_arg_template=["--config", "{path}"]` と `config_inject_candidates=[...]` を指定する
   - 上記以外は既定値（素通し）のままとする
-  - `allows_external_paths=False` を新規指定した場合は、
-    `tests/integration/external_paths_test.py::test_external_path_filtered_with_warning` の対象一覧へ
-    対象のツール名と境界確認用の対象パターンを1件追加する
+  - `allows_external_paths=False` を新規指定した場合は、対象のツール名と境界確認用の対象パターンを1件、試験の対象一覧へ追加する。
+    追加先は`tests/integration/external_paths_test.py::test_external_path_filtered_with_warning`とする
 - `error_parser` の正規表現には英単語を完全な形で書く
   - 単語の一部だけの文字列はtyposが既知の誤記と判定しpre-commitがブロックする
   - 前方一致が必要でも `(?:vulnerability|vulnerabilities)` のように単語を完結させる

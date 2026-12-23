@@ -146,9 +146,9 @@ TypeScript/JS用の`.pre-commit-config.yaml`の例を以下に示す。
   有効化される
 - `js-runner = "pnpm"`: pnpmワークスペース経由でJS系ツールを呼ぶ
     - `textlint-packages`は無視される
-- oxlintはeslintコアおよび主要eslintプラグイン由来のルールをRust実装で高速に実行する
+- oxlintはeslintコアおよび主要eslintプラグイン由来のルールをRust実装で高速に実行する。
       - 公式はeslintの置き換えを第一の推奨とし、併用する場合は`oxlint`を先に実行してから
-        `eslint`を実行する構成を案内している
+        `eslint`を実行する構成を案内している。
       - 両者はルールの多くを共有するため、併用時は`eslint-plugin-oxlint`で
         eslint側の重複ルールを無効化し、同一の指摘が二重に報告される状態を避ける
 - tsc: TypeScript型チェックを実行する

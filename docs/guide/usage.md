@@ -223,8 +223,8 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-det
   `latest`は作業ディレクトリによらず、このPCで最後に行われたrunを指す。
   前方一致で複数該当した場合は曖昧エラー（終了コード1）
 - 既定: `meta`（`run_id`・`started_at`・`finished_at`・`status`・`exit_code`・
-  `interruption_reason`・`files`・`commands`・`cwd`）、
-  経過時間の要約（`timing`）、ツール別サマリ（`status` / `diagnostics` / `elapsed`）を表示
+  `interruption_reason`・`files`・`commands`・`cwd`）を表示する。
+  続けて、経過時間の要約（`timing`）とツール別サマリ（`status` / `diagnostics` / `elapsed`）を表示する
 - `timing`は短い検証が長く終わらない理由を、他の検証の終了を待った時間とツール本体の処理時間に分けて調べるための要約である。
   `run_elapsed`はrun全体の経過秒数、`slot_waits`は[検証の実行枠](../development/architecture.md#execution-slot)を取得するまで待った区間
   （最初の取得の`initial`と、他の検証へ譲った後の取り直しの`reacquire`）、`slot_wait_total`は待機の合計秒数を表す。
@@ -760,7 +760,7 @@ VSCodeのターミナルからクリックして該当箇所にジャンプで�
 - `--no-gitignore`: `.gitignore`によるファイル除外を無効化する
 - `--allow-external-paths`: 起点ディレクトリ外の絶対パスをチェック対象へ含める。
   既定の設定では`markdownlint`・`textlint`・`prek`・`pre-commit`・`pytest`・`vitest`・`cargo-test`・
-  `dotnet-test`・`gitleaks`・`semgrep`・各種`*-audit`が起点外パスを除外して警告を発行するが、
+  `dotnet-test`・`gitleaks`・`semgrep`・各種`*-audit`が起点外パスを除外して警告を発行する。
   本オプション指定時は分類にかかわらず対象へ含める。
   `markdownlint`・`textlint`の設定ファイル（`.markdownlint-cli2.yaml`・`.textlintrc.yaml`等）は
   起点ディレクトリ直下から解決して`--config`で明示的に渡すため、起点外ファイルでも
@@ -1145,8 +1145,8 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
   workspace root・solution所在ディレクトリで一括実行する。
   ただし登録member・登録projectであっても、他のマーカー（`pyproject.toml`・
   登録csproj所在ディレクトリの`Cargo.toml`）を併有するディレクトリは、
-  そのディレクトリ固有の設定を尊重するため独立サブプロジェクトとして検出する
-  （この場合はworkspace・solution側の一括実行と重複し得る）
+  そのディレクトリ固有の設定を尊重するため独立サブプロジェクトとして検出する。
+  この場合はworkspace・solution側の一括実行と重複し得る
 - `package.json`は汎用ファイルのため単独ではサブプロジェクトとして検出しない
 - 適用範囲: プロジェクトローカル設定・モジュール解決・lockfileをcwd起点で読むツール
   （`mypy`・`pylint`・`pyright`・`pytest`・`textlint`・`eslint`など）はサブプロジェクト別に起動する。

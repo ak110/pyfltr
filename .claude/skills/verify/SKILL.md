@@ -28,9 +28,9 @@ description: 変更の検証を計画・実行するとき、診断を調べる�
       対象のテストファイル自体を変更していなくても対象へ含める
     - 例えば`mkdocs.yml`・`pyfltr/cli/parser.py`・`pyfltr/tools.py`のいずれかを
       変更した場合は、`tests/integration/llmstxt_test.py`を対象へ含める
-    - `docs/`配下と`README.md`を読む`tests/integration/cli_option_reference_test.py`（CLIオプションの参照）と
-      `tests/integration/documentation_test.py`（`docs/guide/`の一覧・説明と実装定義の一致）は、
-      `pyproject.toml`の`pytest-always-targets`により、pytestを含む実行では毎回対象へ加わる。
+    - `tests/integration/cli_option_reference_test.py`（CLIオプションの参照）は、`docs/`配下と`README.md`を読む。
+      `tests/integration/documentation_test.py`は、`docs/guide/`の一覧・説明と実装定義の一致を確かめる。
+      どちらも`pyproject.toml`の`pytest-always-targets`により、pytestを含む実行では毎回対象へ加わる。
       文書だけを変更した場合もpytestを含めて実行し（`--commands`で限定する場合は`pytest`を含める）、
       linterだけに限定した成功を両テストの成功とみなさない
   - テストだけを部分実行する場合も`uv run pyfltr run tests/warnings_test.py --commands=pytest`を使い、
@@ -67,8 +67,8 @@ description: 変更の検証を計画・実行するとき、診断を調べる�
       失敗時にのみ取得できる測定値は、失敗を再現させる前提で検証手順を組む
   - CIとローカルではmiseが解決する対応ツールのバージョンが異なる場合がある
     - CIでのみ再現した指摘を検証する場合は、`pyproject.toml`の`[tool.pyfltr]`へ
-        `{command}-version = "<バージョン>"`を一時的に指定して`uv run pyfltr run <path> --commands=<command>`を実行し、
-        確認後に設定を元へ戻す
+        `{command}-version = "<バージョン>"`を一時的に指定する。
+        `uv run pyfltr run <path> --commands=<command>`を実行し、確認後に設定を元へ戻す
     - この手順でもツールの実行ファイル・コンテナーイメージの直接起動は避け、pyfltr経由での実行を保つ
     - バージョンを指定できるのはbin-runner対応ツールに限られる
         （`docs/guide/configuration-tools.md`の「バージョン指定」を参照）

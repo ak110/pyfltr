@@ -19,8 +19,8 @@
 - `pyfltr/config/selection.py`の`is_command_enabled_anywhere`:
   実行対象コマンドの有効（ON/OFF）判定。
   モノレポでは起点と各サブプロジェクトの和集合で判定する。
-  `cli/pipeline_targets.py`の実行対象フィルタ・`command/executor.py`の`split_commands_for_execution`・
-  `config/selection.py`の`filter_fix_commands`・`output/ui.py`のタブ生成とサマリー行追加で共用する。
+  `cli/pipeline_targets.py`の実行対象フィルタと`command/executor.py`の`split_commands_for_execution`で使う。
+  `config/selection.py`の`filter_fix_commands`と`output/ui.py`のタブ生成・サマリー行追加でも共用する。
   これらの箇所で`config.values.get(cmd)`・`config[cmd]`を直接参照せず本関数を経由する
 - `pyfltr/command/runner.py`の`_BIN_TOOL_SPEC` / `build_commandline`:
   mise backend既定値・tool spec組み立て・active tools省略判定
@@ -32,9 +32,10 @@
   カスタムコマンドの仕様と事例。
   `README.md`特徴章・`docs/index.md`のカスタムチェック節・コンセプト節・`mkdocs.yml`内llmstxtとは人手同期
 - ツールの1行概要:
-  `README.md`冒頭・`docs/index.md`冒頭・`mkdocs.yml`の`site_description`とllmstxt内
-  `markdown_description`・`pyproject.toml`の`description`・`AGENTS.md`冒頭・
-  `pyfltr/cli/parser.py`の`description`を人手同期する。
+  次の記載を人手同期する。
+  文書は`README.md`冒頭・`docs/index.md`冒頭・`AGENTS.md`冒頭とする。
+  設定とコードは`mkdocs.yml`の`site_description`とllmstxt内`markdown_description`・
+  `pyproject.toml`の`description`・`pyfltr/cli/parser.py`の`description`とする。
   `site_description`は表示幅に収める短縮形を用いる
 - `mkdocs.yml`内llmstxtの`markdown_description`:
   全サブコマンド名・全ビルトインコマンド名の案内。

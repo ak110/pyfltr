@@ -82,10 +82,9 @@ description: >
   そのうえで`uv run pyfltr run <対象ファイル> --commands=comment-check --comment-check-args=--init-baseline`で対象ファイルの許可を登録し直す。
   `--init-baseline`は対象ファイルに残る全てのコメントを許可へ登録するため、確認を省くと新しいコメントまで許可される。
   許可の手段と対象の詳細は`docs/guide/configuration-tools.md`の「個別に許可するコメント」節を参照する
-- `.claude/skills/`配下のスキルが`description`の対象範囲を列挙する場合、および
-  `.claude/rules/`配下のルールファイルが`paths` frontmatterで連動更新先を列挙する場合、
-  スキル・ルール改訂・連動先リネーム・新規追加の各タイミングでスキル/ルール側の記述とリポジトリ実体の整合を
-  計画段階で検証する。
+- `.claude/skills/`配下のスキルが`description`で列挙する対象範囲と、
+  `.claude/rules/`配下のルールファイルが`paths` frontmatterで列挙する連動更新先は、リポジトリの実体と一致させる。
+  スキル・ルール改訂・連動先リネーム・新規追加の各タイミングで、両者の整合を計画段階で検証する。
   実在しないパスを残すと自動トリガーやロード条件として機能しない
 - モジュールパス参照を含むドキュメントはモジュール移動の際に追従更新が必要。
   主な対象は`docs/development/architecture.md`・`.claude/skills/`配下・`.claude/rules/`配下

@@ -1054,9 +1054,11 @@ ruffの`D`規則（pydocstyle）やpylintの`missing-*-docstring`のように、
 - Shebang、Pythonのエンコーディング宣言、PEP 723のスクリプトメタデータ（`# /// script`から`# ///`まで）、
   Userscriptのメタデータ（`// ==UserScript==`から`// ==/UserScript==`まで）
 - lint・型チェック・フォーマッター・カバレッジなどのディレクティブ。
-  例は`noqa`、`type: ignore`、`pyright: strict`、`mypy: disable-error-code=...`、`pylint: disable=...`、`isort: skip_file`、`fmt: off`、
-  `shellcheck disable=...`・`shellcheck source=...`、`eslint-disable-next-line`、`biome-ignore`、`@ts-expect-error`、
-  `/// <reference ... />`、`svelte-ignore`、`#Requires`、`nosec`、`nosemgrep`、`gitleaks:allow`、`test-copy-contract:`
+  主な例は次のとおり。
+    - Python: `noqa`、`type: ignore`、`pyright: strict`、`mypy: disable-error-code=...`、`pylint: disable=...`、`isort: skip_file`、`fmt: off`、`nosec`
+    - シェル・PowerShell: `shellcheck disable=...`、`shellcheck source=...`、`#Requires`
+    - JavaScript・TypeScript・Svelte: `eslint-disable-next-line`、`biome-ignore`、`@ts-expect-error`、`/// <reference ... />`、`svelte-ignore`
+    - 言語共通: `nosemgrep`、`gitleaks:allow`、`test-copy-contract:`
 - `SAFETY:`、`Copyright`、`SPDX-License-Identifier:`などの安全性の根拠と法的表記
 
 これらの免除は`#`・`//`などのコメントにだけ適用し、Pythonのdocstringには適用しない。

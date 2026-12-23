@@ -65,7 +65,8 @@ description: >
   対象の集合を`all_files`と交差させる処理を持たせる
 - `subproject_aware=True`ツールは複数のサブプロジェクトで同時に起動されうる。
   ツールを追加・変更するときは、同時起動したプロセス間で共有されうる永続状態（キャッシュ、データベース、設定の書込み先）を
-  同時に使えるかを確かめ、使えないツールは保存先をサブプロジェクトごとに分けるか、
+  同時に使えるかを確かめる。
+  使えないツールは保存先をサブプロジェクトごとに分けるか、
   `pyfltr/command/mypy_cache.py`のように保存先ごとの排他で同時利用を防ぐ
 - subprocess・git・mise・ファイル走査などcwd依存処理はプロセスのcwdに依存しない実装にする。
   `subprocess.Popen(cwd=...)`の引数、または`start_cwd`・`base_cwd`・`cwd`等の
@@ -131,9 +132,10 @@ description: >
 
 実環境を試験から隔離し、Windowsだけで起きる退行も検出する。
 
-- pyfltrがユーザー単位の保存先に持つ永続状態（`PYFLTR_CACHE_DIR`配下の実行アーカイブ・結果キャッシュ・置換履歴と、
-  `PYFLTR_GLOBAL_CONFIG`のグローバル設定）は、`tests/conftest.py`のautouseフィクスチャ
-  （`_isolate_cache_root`・`_isolate_global_config`）が上書き用の環境変数を試験用一時領域へ固定し、全試験を隔離する。
+- pyfltrがユーザー単位の保存先に持つ永続状態は、`PYFLTR_CACHE_DIR`配下の実行アーカイブ・結果キャッシュ・置換履歴と、
+  `PYFLTR_GLOBAL_CONFIG`のグローバル設定である。
+  `tests/conftest.py`のautouseフィクスチャ（`_isolate_cache_root`・`_isolate_global_config`）が
+  上書き用の環境変数を試験用一時領域へ固定し、全試験を隔離する。
   試験と、試験から子プロセスとして起動したpyfltrは、試験作成者が隔離を選ばなくても開発者の実環境の状態を読み書きしない。
   隔離が欠けると、試験の実行が開発者の実行アーカイブを自動削除の上限まで埋めて過去の記録を失わせ、
   `--only-failed`が参照する直前runも取り違えさせる
@@ -143,8 +145,8 @@ description: >
   予期せず設定されているとjsonl既定へ切り替わる。
   `tests/conftest.py`のautouseフィクスチャ`_isolate_output_format_envs`で一律に未設定化する。
   値を設定するテストでのみ`monkeypatch.setenv`で個別に上書きする
-- テストで`pyfltr.config.config.load_config()`経由の設定値を差し替えたい場合は、
-  `monkeypatch.setattr(pyfltr.config.config, "load_config", lambda **_kw: <test_config>)`の形で関数自体を置換する。
+- テストで`pyfltr.config.config.load_config()`経由の設定値を差し替えたい場合は、関数自体を置換する。
+  `monkeypatch.setattr(pyfltr.config.config, "load_config", lambda **_kw: <test_config>)`の形で書く。
   autouseフィクスチャ`_isolate_global_config`は`PYFLTR_GLOBAL_CONFIG`をtmpパスへ固定するのみで
   cwdの`pyproject.toml`は依然として読み込まれるため、`load_config`自体の差し替えが必要
 - `os.path.expanduser`の`~`展開先をテストで固定する場合は、
@@ -159,8 +161,8 @@ description: >
   `pathlib.Path`同士の比較はWindowsで区切りの差を吸収するため、契約からの退行を検出できない。
   公開する`file`値の区切り表現は`docs/development/architecture.md`が定める。
   ただしテストで使うパス自体がWindows区切りを含む場合（`pathlib.Path(r"nested\x.py")`のようなテスト入力）は、
-  POSIX環境で`as_posix()`が対象の区切りをファイル名の一部として扱い正規化しないため、
   期待値を`pyfltr.paths.normalize_separators()`で生成する。
+  POSIX環境では`as_posix()`が対象の区切りをファイル名の一部として扱い、正規化しないためである。
   この場合は実装と同じ関数を用いるため、対象の関数自体の退行は`tests/paths_test.py`が担保する
 - 公開値の生成処理を変更する場合、対象の値を検証している既存テストを実装側から逆引きで洗い出し、
   期待値の表現を追随させる。
@@ -175,15 +177,15 @@ description: >
   設置しないと同一ファイルがトップレベル名とパッケージ配下名の双方へ割り当たりチェックが停止する。
   `[tool.pytest.ini_options]`の`pythonpath`は型チェッカーが参照しないため代替にならない
 - テストコードからの実装参照には2系統があり、リファクタリング時は両方を漏れなく追従させる。
-  `import`文・`from ... import ...`は静的解析で検出できるが、
-  `monkeypatch.setattr("pyfltr.command.xxx....")` / `mocker.patch("pyfltr.command.xxx....")` /
+  `import`文・`from ... import ...`は静的解析で検出できる。
+  一方、`monkeypatch.setattr("pyfltr.command.xxx....")` / `mocker.patch("pyfltr.command.xxx....")` /
   `caplog`等のlogger名指定の文字列引数は静的解析で検出できない。
   サブパッケージ移動・リネームのたびに`grep -rn 'pyfltr\.<旧パス>'`で全文検索して網羅置換する
 - monkeypatchの個別事例は`tests/command/runner_test.py`等の該当テストコード内コメントに集約する。
   対象は`lru_cache`付き判定関数の差し替え方法・`shutil.which`mockのモジュールパス指定・
   `run_subprocess_with_timeout`戻り値型の構築・副作用検証2段呼び出しヘルパー再利用などである
-- bin-runnerの可用性判定（`ensure_mise_available`が起動する`mise exec <tool spec> -- <bin> --version`）は
-  `tests/conftest.py`のautouseフィクスチャ`_default_mise_exec_check_success`が既定値として成功へ固定する。
+- bin-runnerの可用性判定は、`ensure_mise_available`が`mise exec <tool spec> -- <bin> --version`を起動して行う。
+  この判定は`tests/conftest.py`のautouseフィクスチャ`_default_mise_exec_check_success`が既定値として成功へ固定する。
   同判定は`pyfltr.command.process.run_subprocess`を通らないため`run_subprocess`のモックでは抑止できず、
   既定モックが無い状態では実行環境のツール導入状態とネットワークへ依存して所要時間が変動する
   - miseの解決処理の実挙動を検証するテストは`@pytest.mark.real_mise_subprocess`を付けて既定モックを外す。
@@ -191,7 +193,8 @@ description: >
   - 集約フィルターなど言語非依存の動作は、既存テストで検証済みの言語（現状は`cargo`系統合テスト）1件で
     代表検証し、他言語は`discover_subprojects`単体テストで検証する
 - pyfltrテストで`pyfltr.cli.main.run([subcmd, <target>])`のスモークテストを`--commands`未指定で書く場合、
-  `<target>`と`--work-dir`にリポジトリルートを渡さず`tests/conftest.py`の`_isolated_target`フィクスチャの`tmp_path`を使う。
+  `<target>`と`--work-dir`にリポジトリルートを渡さない。
+  代わりに`tests/conftest.py`の`_isolated_target`フィクスチャの`tmp_path`を使う。
   外側`uvx --from pyfltr2 pyfltr ci`のdogfoodingと同一のリポジトリツリーへ実I/Oでアクセスする構造条件をテストが持たない形に保つため
 - pytest全体の`--timeout`（`pyproject.toml`の`addopts`で指定）より長い実行を要するテストは、
   `@pytest.mark.timeout`で個別に上限を指定する。

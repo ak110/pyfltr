@@ -944,8 +944,8 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
    末尾には見出しを付けず、利用者向け文書の検証手順と証明一覧（`https://github.com/OWNER/REPO/attestations`）へのリンクを1行にまとめる。
    配備したイメージのdigestなど、リリースごとに決まり文書にあらかじめ書けない値だけは、末尾にもう1行加えてよい。
    検証手順は利用者向け文書の1か所にまとめる。
-   GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）、証明のソースコミットと公開タグの関係、
-   `gh attestation verify`に`--repo OWNER/REPO`と`--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した検証コマンドを載せる。
+   GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）と、証明のソースコミットと公開タグの関係を載せる。
+   検証コマンドは、`gh attestation verify`に`--repo OWNER/REPO`と`--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した形で載せる。
    再利用ワークフローが署名した場合は、そのワークフローを指定する。
    イメージの案内には`oci://`で始まるバージョンタグを使い、公開後の検収では実際にpushしたdigestと期待するコミット（`--source-digest`）を指定する。
    既存Releaseを補完する際にも案内がなければ加え、過去に公開した他のバージョンのReleaseは書き換えない。
