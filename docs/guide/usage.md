@@ -55,7 +55,7 @@ Formattersによるファイル変更があっても終了コードは0になる
 
 - Formatters: `prettier` `ruff-format` `uv-sort` `shfmt` `taplo` `cargo-fmt` `dotnet-format`
 - Linters（言語非依存）: `ec` `shellcheck` `typos` `actionlint` `pinact` `yamllint` `hadolint` `colloquial-check`
-- Linters（言語・記法別）: `ruff-check` `ty` `arid` `markdownlint` `textlint` `markdown-structure` `biome` `oxlint` `cargo-clippy`
+- Linters（言語・記法別）: `ruff-check` `ty` `arid` `markdownlint` `textlint` `markdown-structure` `comment-check` `biome` `oxlint` `cargo-clippy`
 - その他: `pre-commit`・`prek`（`.pre-commit-config.yaml`のhookを統合実行）
 
 含まれるコマンドは各コマンドの`{command}-fast`設定で制御できる（[設定](configuration.md)を参照）。

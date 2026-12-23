@@ -205,7 +205,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "comment-check-path": sys.executable,
             "comment-check-args": ["-m", "pyfltr.comment_check"],
             "comment-check-runner": "direct",
-            "comment-check-fast": False,
+            "comment-check-fast": True,
         },
     ),
 }

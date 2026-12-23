@@ -1040,6 +1040,13 @@ TS/TSXとRustでは`// test-copy-contract: <理由>`を使う。
 コード・型・lintで表せない情報だけをコメントとして残す運用を、許可していないコメントを不合格にする形で保つ。
 推奨設定での導入手順は[推奨設定例](recommended.md#comment-check)を参照。
 
+有効にすると`pyfltr fast`でも動く。
+コミット時のフックで`pyfltr fast`を呼ぶプロジェクトでは、許可していないコメントを含むコミットが止まる。
+フックに`types_or`を指定している場合は、プロジェクトにある対象ファイルの種別を加える。
+例えばシェルは`shell`、PowerShellは`powershell`、CSSは`css`、HTMLは`html`である。
+種別が欠けていると、その種別だけを変更したコミットではフックが起動せず、コメントが見つからない。
+`pyfltr run`や`pyfltr ci`だけでチェックする場合は、`comment-check-fast = false`を指定する。
+
 対象の拡張子は`.py`・`.pyi`・`.ts`・`.tsx`・`.js`・`.jsx`・`.mjs`・`.cjs`・`.svelte`・`.css`・`.html`・`.rs`・`.cs`・`.sh`・`.bash`・`.ps1`・`.psm1`・`.psd1`である。
 Pythonでは`#`のコメントに加え、式文として置いた文字列リテラルを検出する。
 モジュール・クラス・関数の先頭のdocstring、属性の直後に置く属性docstring、関数の途中に置いた文字列が該当する。
