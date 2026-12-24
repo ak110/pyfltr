@@ -93,6 +93,32 @@ def test_failed_install_is_retried_and_completed_install_is_reused(
     assert attempts[-1][-2:] == ["--config.frozen-lockfile=false", "--config.enableGlobalVirtualStore=false"]
 
 
+@pytest.mark.skipif(os.name != "nt", reason="ジャンクションはWindowsだけにある")
+def test_broken_junction_left_in_another_environment_does_not_block_install(
+    _environment: pyfltr.command.markdownlint_env.MarkdownlintEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    leftover = _environment.root.parent / ("a" * 64)
+    leftover.mkdir(parents=True)
+    moved = leftover / "moved"
+    moved.mkdir()
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(leftover / "linked"), str(moved)], check=True, capture_output=True)
+    moved.rmdir()
+
+    def install(argv: list[str], *_args: typing.Any, **_kwargs: typing.Any) -> typing.Any:
+        (_environment.root / "pnpm-lock.yaml").write_text(
+            "patchedDependencies:\n  braces@3.0.3:\n    hash: applied\n", encoding="utf-8"
+        )
+        executable = pathlib.Path(_environment.executable)
+        executable.parent.mkdir(parents=True)
+        executable.touch()
+        return pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=argv, returncode=0, stdout="")
+
+    monkeypatch.setattr(pyfltr.command.process, "run_process_loop", install)
+    pyfltr.command.markdownlint_env.ensure_environment(_environment, timeout=30)
+
+    assert pathlib.Path(_environment.executable).is_file()
+
+
 def _fake_pnpm_path(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

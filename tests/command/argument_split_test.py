@@ -26,9 +26,11 @@ def _prepare(
     launched: list[list[str]] = []
 
     def run(
-        commandline: list[str], *_args: typing.Any, **_kwargs: typing.Any
+        commandline: list[str], *_args: typing.Any, **kwargs: typing.Any
     ) -> pyfltr.command.process.CompletedProcessWithTimeoutInfo:
         launched.append(commandline)
+        if kwargs["on_subprocess_start"] is not None:
+            kwargs["on_subprocess_start"]()
         found = bad is not None and bad in commandline
         message = {"ruleId": "example", "message": "違反", "line": 1, "column": 1, "severity": 2}
         report = [{"filePath": bad, "messages": [message]}] if found else []

@@ -129,7 +129,9 @@ def _check_cache_capacity(root: pathlib.Path) -> None:
 
     total = 0
     for candidate in _cache_directories(root):
-        for directory, _subdirs, files in os.walk(candidate, onerror=raise_scan_error):
+        for directory, subdirs, files in os.walk(candidate, onerror=raise_scan_error):
+            # os.walkはジャンクションをたどり、過去の版が残したリンク切れで失敗する。 pyfltr: allow-comment
+            subdirs[:] = [name for name in subdirs if not os.path.isjunction(os.path.join(directory, name))]
             for name in files:
                 try:
                     metadata = (pathlib.Path(directory) / name).lstat()
