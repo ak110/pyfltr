@@ -123,5 +123,5 @@ pnpmの通常導入と`patchedDependencies`で構築した専用の取得環境�
 
 利用者ホームディレクトリ依存のパス（例: `~/dotfiles/.../tool.py`）を設定値として記述できるよう、
 パス以外の値を変えないよう、対象のper-toolキーに`~`展開を適用する。
-対象キー範囲・適用タイミング・展開規則のSSOTは`pyfltr/config/model.py`の
-`EXPAND_USER_KEY_SUFFIXES`定数のdocstringに集約する。
+対象キー範囲・適用タイミング・展開規則を変える時は、`pyfltr/config/model.py`の
+`EXPAND_USER_KEY_SUFFIXES`定数とそのdocstringを直し、ここへは書き写さない。

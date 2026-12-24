@@ -26,7 +26,8 @@ linter/tester群の実行順はLPT並列（推定実行時間の降順スケジ�
 この登録を参照し、別の登録表を更新しない。
 表示順の算出は`command_index()`を共用する。
 
-`resolve_aliases()`が`command_names.index`で再ソートするため実行順への影響は無いが、SSOT観点で揃える。
+`resolve_aliases()`が`command_names.index`で再ソートするため実行順への影響は無いが、
+`aliases`などのコマンド名の並びは、上の登録の順に合わせる。
 新しい領域を設ける場合は「領域別の末尾追加方針」へ配置順も追記する。
 
 ## formatter群

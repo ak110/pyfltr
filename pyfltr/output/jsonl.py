@@ -28,8 +28,8 @@ def build_command_lines(
     通常ステージは同じ`command`名で別`CommandResult`として渡されるため、
     片方のアーカイブ書き込み失敗が他方の切り詰め可否に影響しない。
 
-    `quiet=True`のときは以下の全条件を満たす成功時commandレコードを出力しない
-    （SSOT: 本docstring）。
+    `quiet=True`のときは以下の全条件を満たす成功時commandレコードを出力しない。
+    条件を変える時は、`_should_suppress_command_record`の判定とこの一覧を一緒に直す。
 
     - `result.status`が`succeeded`・`formatted`・`skipped`のいずれか
     - `diagnostic_records`が空

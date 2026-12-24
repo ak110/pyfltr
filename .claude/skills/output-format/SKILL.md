@@ -70,7 +70,8 @@ JSONLの出力処理は`pyfltr/output/jsonl_emit.py`の公開ヘルパー（`emi
   取得できることや内部で保持していることは、エージェントへ露出する理由にならない
 - JSONL `command.status` 語彙のSSOTは`pyfltr/command/core_.py`の`CommandResult.status`プロパティのdocstring。
   新規status値追加時は対象のdocstringと判定分岐を併せて更新する
-- `summary`レコードのフィールド順序仕様のSSOTは`pyfltr/output/jsonl_records.py`の`build_summary_record`のdocstring
+- `summary`レコードのフィールド順序は、`pyfltr/output/jsonl_records.py`の`build_summary_record`のdocstringを直して変える。
+  ここへは順序を書き写さない
 - 対象到達と実行完了の判定（`completion`ほか）のSSOTは`pyfltr/command/completion.py`の`evaluate_completion`とする。
   MCP `run`とCLI JSONLの`summary`は`run_pipeline`が導出した同じ値を返し、出力側で判定条件を書かない。
   エージェントが主に使う呼び出し手段はMCP `run`とし、CLI JSONLはシェルしか使えない消費側向けの代替手段とする。
@@ -85,7 +86,8 @@ JSONLの出力処理は`pyfltr/output/jsonl_emit.py`の公開ヘルパー（`emi
   通常時の解決状況の確認は`pyfltr command-info`サブコマンドの責務とする
 - `--quiet`は成功時commandレコード省略・headerレコード縮約・
   precommitガイダンス（stderr）抑止をまとめて制御する。
-  commandレコードの抑止条件のSSOTは`pyfltr/output/jsonl.py`の`build_command_lines`のdocstring。
+  commandレコードの抑止条件を変える時は、`pyfltr/output/jsonl.py`の`build_command_lines`のdocstringと判定を一緒に直し、
+  ここへは条件を書き写さない。
   headerレコードは`pyfltr/output/jsonl_records.py`の`build_header_record`が縮約し、
   `kind`・`run_id`（渡された場合のみ）・`commands`・`files`だけを残す
   - 既定値は`pyfltr/cli/command_selection.py`の`apply_subcommand_defaults`が解決する。

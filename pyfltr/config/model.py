@@ -57,8 +57,8 @@ EXPAND_USER_KEY_SUFFIXES: tuple[str, ...] = (
 
 利用者ホームディレクトリ依存のパス（例: `~/dotfiles/.../tool.py`）を設定値として
 記述できるようにするため、特定のper-toolキーに限り `~` 展開を適用する。
-本集合は対象サフィックスのSSOTで、`ruff-format-check-args` のような固定名キーも
-`-check-args` サフィックスで吸収する。
+対象のサフィックスを増やす時は、この集合へ加える。
+`ruff-format-check-args` のような固定名キーも `-check-args` サフィックスで吸収する。
 
 `config-files` / `targets` / `{command}-extend-targets` 等のglobパターン用キーは
 glob内チルダの意図しない展開を防ぐため対象外とする。
