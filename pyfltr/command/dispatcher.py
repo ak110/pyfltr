@@ -11,6 +11,7 @@ import typing
 
 import natsort
 
+import pyfltr.command.argument_split
 import pyfltr.command.cache_policy
 import pyfltr.command.core_
 import pyfltr.command.env
@@ -937,7 +938,9 @@ def _dispatch_command(
         kind = "plain"
     if fix_args is not None and command_info.type != "formatter":
         kind = command_info.fix_execution_kind
-    result = _execute_with_details(kind, request)
+    result = CommandResult.merge(
+        [_execute_with_details(kind, chunk) for chunk in pyfltr.command.argument_split.split_request(request)]
+    )
     return _with_targets(result, preserve_targets=kind == "textlint-fix")
 
 
