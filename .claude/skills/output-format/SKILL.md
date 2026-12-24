@@ -70,7 +70,8 @@ JSONLの出力処理は`pyfltr/output/jsonl_emit.py`の公開ヘルパー（`emi
   取得できることや内部で保持していることは、エージェントへ露出する理由にならない
 - JSONL `command.status` 語彙のSSOTは`pyfltr/command/core_.py`の`CommandResult.status`プロパティのdocstring。
   新規status値追加時は対象のdocstringと判定分岐を併せて更新する
-- `summary`レコードのフィールド順序は、`pyfltr/output/jsonl_records.py`の`build_summary_record`のdocstringを直して変える。
+- `summary`レコードのフィールド順序は、`pyfltr/output/jsonl_records.py`の`build_summary_record`のdocstringと、
+  キーを加える処理の順を一緒に直して変える。
   ここへは順序を書き写さない
 - 対象到達と実行完了の判定（`completion`ほか）のSSOTは`pyfltr/command/completion.py`の`evaluate_completion`とする。
   MCP `run`とCLI JSONLの`summary`は`run_pipeline`が導出した同じ値を返し、出力側で判定条件を書かない。
