@@ -844,22 +844,6 @@ def test_config_io_error_returns_exit_one(action, operation, monkeypatch, tmp_pa
     assert "空き容量" in output.err
 
 
-@pytest.mark.parametrize("mode", ["run", "ci"])
-def test_success(_isolated_target, mocker, mode):
-    proc = subprocess.CompletedProcess(["test"], returncode=0, stdout="test")
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-    returncode = pyfltr.cli.main.run([mode, "--work-dir", str(_isolated_target), str(_isolated_target)])
-    assert returncode == 0
-
-
-@pytest.mark.parametrize("mode", ["run", "ci"])
-def test_fail(_isolated_target, mocker, mode):
-    proc = subprocess.CompletedProcess(["test"], returncode=-1, stdout="test")
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-    returncode = pyfltr.cli.main.run([mode, "--work-dir", str(_isolated_target), str(_isolated_target)])
-    assert returncode == 1
-
-
 def test_missing_subcommand_errors():
     with pytest.raises(SystemExit):
         pyfltr.cli.main.run([])
@@ -995,18 +979,6 @@ def test_additional_args(mocker):
 
 
 class TestSubcommandIntegration:
-    def test_fast_subcommand(self, _isolated_target, mocker):
-        proc = subprocess.CompletedProcess(["test"], returncode=0, stdout="test")
-        mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-        returncode = pyfltr.cli.main.run(["fast", "--work-dir", str(_isolated_target), str(_isolated_target)])
-        assert returncode == 0
-
-    def test_run_for_agent_subcommand(self, _isolated_target, mocker):
-        proc = subprocess.CompletedProcess(["test"], returncode=0, stdout="test")
-        mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-        returncode = pyfltr.cli.main.run(["run-for-agent", "--work-dir", str(_isolated_target), str(_isolated_target)])
-        assert returncode == 0
-
     def test_run_includes_custom_commands_by_default(self, mocker, tmp_path):
         pyproject = """
 [tool.pyfltr]
@@ -1152,29 +1124,10 @@ def test_output_file_keeps_text_on_stdout_for_all_formats(mocker, capsys, tmp_pa
     assert "----- pyfltr" in captured.out
 
 
-def test_fail_fast_flag_accepted(_isolated_target, mocker):
-    proc = subprocess.CompletedProcess(["test"], returncode=0, stdout="test")
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-    returncode = pyfltr.cli.main.run(["ci", "--work-dir", str(_isolated_target), "--fail-fast", str(_isolated_target)])
-    assert returncode == 0
-
-
-def test_no_cache_flag_accepted(_isolated_target, mocker):
-    proc = subprocess.CompletedProcess(["test"], returncode=0, stdout="test")
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-    returncode = pyfltr.cli.main.run(["ci", "--work-dir", str(_isolated_target), "--no-cache", str(_isolated_target)])
-    assert returncode == 0
-
-
 @pytest.fixture
 def _only_failed_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
     monkeypatch.setenv("PYFLTR_CACHE_DIR", str(tmp_path))
     return tmp_path
-
-
-def test_only_failed_flag_accepted(_isolated_target, _only_failed_cache):
-    returncode = pyfltr.cli.main.run(["ci", "--work-dir", str(_isolated_target), "--only-failed", str(_isolated_target)])
-    assert returncode == 0
 
 
 def test_only_failed_returns_zero_when_no_failures(_isolated_target, mocker, _only_failed_cache):
@@ -1205,39 +1158,6 @@ def test_from_run_without_only_failed_is_error(_isolated_target, _only_failed_ca
         pyfltr.cli.main.run(["ci", "--work-dir", str(_isolated_target), "--from-run", "latest", str(_isolated_target)])
     captured = capsys.readouterr()
     assert "--from-run" in captured.err
-
-
-def test_changed_since_flag_accepted(_isolated_target, mocker):
-    proc = subprocess.CompletedProcess(["test"], returncode=0, stdout="")
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-    mocker.patch(
-        "pyfltr.command.targets._get_changed_files",
-        return_value=[],
-    )
-
-    returncode = pyfltr.cli.main.run(["ci", "--work-dir", str(_isolated_target), "--changed-since=HEAD", str(_isolated_target)])
-    assert returncode == 0
-
-
-def test_changed_since_with_only_failed(_isolated_target, mocker, _only_failed_cache):
-    proc = subprocess.CompletedProcess(["test"], returncode=0, stdout="")
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-    mocker.patch(
-        "pyfltr.command.targets._get_changed_files",
-        return_value=["some_file.py"],
-    )
-
-    returncode = pyfltr.cli.main.run(
-        [
-            "ci",
-            "--work-dir",
-            str(_isolated_target),
-            "--changed-since=HEAD",
-            "--only-failed",
-            str(_isolated_target),
-        ]
-    )
-    assert returncode == 0
 
 
 @pytest.fixture

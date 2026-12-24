@@ -272,3 +272,29 @@ def test_run_mise_with_trust_decodes_utf8_output(tmp_path: pathlib.Path) -> None
     assert returncode == 0
     assert stdout == r"日本語の出力\xff"
     assert not trust_failed
+
+
+@pytest.mark.real_mise_subprocess
+@pytest.mark.skipif(os.name == "nt", reason="偽のmiseをシェルスクリプトで用意する")
+def test_run_mise_with_trust_trusts_config_of_target_directory(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "mise"
+    script.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = trust ]; then : > trusted; exit 0; fi\n'
+        "if [ -f trusted ]; then echo ready; exit 0; fi\n"
+        "echo 'mise ERROR Config files are not trusted.' >&2\nexit 1\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.chdir(tmp_path)
+    config = pyfltr.config.config.create_default_config()
+    result = pyfltr.command.mise.run_mise_with_trust(
+        ["mise", "exec", "--", "tool"], dict(os.environ), config, allow_side_effects=True, cwd=project
+    )
+    assert result == (0, "ready\n", "", False)
+    assert not (tmp_path / "trusted").exists()

@@ -137,3 +137,23 @@ def test_undo_partial_write_reports_file_and_allows_forced_retry(
     assert [file.read_bytes() for file in files] == [b"bar\r\n", b"f"]
     assert _undo(mode, replace_id, capsys, force=True)[0] == 0
     assert [file.read_bytes() for file in files] == [b"foo\r\n", b"foo\r\n"]
+
+
+@pytest.mark.parametrize("mode", ["cli", "mcp"])
+def test_replace_keeps_edit_made_while_saving_history(
+    mode: str, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / "a.txt"
+    target.write_bytes(b"foo\n")
+    original_write = pathlib.Path.write_text
+
+    def _edit_then_write(path: pathlib.Path, *args: typing.Any, **kwargs: typing.Any) -> int:
+        if path.name == "meta.json":
+            target.write_bytes(b"edited foo\n")
+        return original_write(path, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "write_text", _edit_then_write)
+    rc, _, error = _replace(mode, [target], capsys)
+    assert rc == 1
+    assert "別の編集が入った" in error
+    assert target.read_bytes() == b"edited foo\n"

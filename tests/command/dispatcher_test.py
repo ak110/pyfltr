@@ -4,6 +4,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import threading
 import typing
 
@@ -910,3 +911,16 @@ def test_windows_large_project_arguments(command: str, scope: str, mocker, tmp_p
     else:
         assert len(params.planned_unit.file_arguments) == len(files)
         assert params.commandline[-len(files) :] == [str(path) for path in files]
+
+
+def test_execute_command_does_not_start_tool_after_interruption(tmp_path: pathlib.Path) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values["ruff-check-path"] = sys.executable
+    config.values["ruff-check-args"] = ["-c", "open('started', 'w').close()"]
+    ctx = _testconf.make_execution_context(config, [pathlib.Path("target.py")], start_cwd=tmp_path)
+    ctx = dataclasses.replace(ctx, is_interrupted=lambda: True)
+
+    result = pyfltr.command.dispatcher.execute_command("ruff-check", _testconf.make_args(), ctx)
+
+    assert result.execution_interrupted
+    assert not (tmp_path / "started").exists()

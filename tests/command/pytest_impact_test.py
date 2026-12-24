@@ -477,3 +477,65 @@ def test_pytest_impact_interrupted_selection_does_not_start_pytest(tmp_path: pat
         pyfltr.command.dispatcher.execute_command("pytest", args, ctx)
 
     assert not process.called
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="選択処理はPython 3.12以上だけで動く")
+def test_full_run_records_history_used_by_next_selection(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project, env = _fake_testscope(tmp_path)
+    monkeypatch.setenv("PYTHONPATH", env["PYTHONPATH"])
+    for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
+        monkeypatch.delenv(name, raising=False)
+    (project / "conftest.py").write_text(
+        textwrap.dedent(
+            """
+            import json, os, pathlib, sys
+
+            def pytest_addoption(parser):
+                parser.addoption("--testscope-record", action="store_true")
+
+            def pytest_runtest_logreport(report):
+                if report.when == "call":
+                    with open("ran.txt", "a") as stream:
+                        stream.write(report.nodeid + "\\n")
+
+            def pytest_sessionfinish(session):
+                if os.environ["TESTSCOPE"] != "record":
+                    return
+                mapping = {
+                    "version": 2,
+                    "python": sys.version.split()[0],
+                    "deps": ["f:src/pkg/mod.py::func", "f:other.py::func"],
+                    "tests": {item.nodeid: [int("other" in item.nodeid)] for item in session.items},
+                }
+                pathlib.Path(".testscope/map.json").write_text(json.dumps(mapping))
+            """
+        ),
+        encoding="utf-8",
+    )
+    files = [pathlib.Path("mod_test.py"), pathlib.Path("other_test.py")]
+    for file in files:
+        (project / file).write_text("def test_it():\n    pass\n", encoding="utf-8")
+    config = pyfltr.config.config.create_default_config()
+    pytest_path = pathlib.Path(sys.executable).parent / ("pytest.exe" if os.name == "nt" else "pytest")
+    config.values.update(
+        {
+            "pytest": True,
+            "pytest-path": str(pytest_path),
+            "pytest-args": [],
+            "pytest-impact-selection": True,
+            "respect-gitignore": False,
+        }
+    )
+    changed_run = pyfltr.run_options.RunOptions(changed_since="HEAD")
+
+    for args, candidates in ((pyfltr.run_options.RunOptions(), files), (changed_run, [pathlib.Path("README.md")])):
+        ctx = _testconf.make_execution_context(config, candidates, start_cwd=project)
+        result = pyfltr.command.dispatcher.execute_command("pytest", args, ctx)
+        assert result.status == "succeeded", result.output
+
+    messages = [warning["message"] for warning in pyfltr.warnings_.collected_warnings()]
+    assert (project / "ran.txt").read_text(encoding="utf-8").splitlines() == [
+        "mod_test.py::test_it",
+        "other_test.py::test_it",
+        "mod_test.py::test_it",
+    ], messages

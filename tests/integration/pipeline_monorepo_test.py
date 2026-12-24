@@ -692,3 +692,19 @@ def test_monorepo_subproject_diagnostics_round_trip_to_only_failed(
     mypy_calls = [call for call in mock_run.call_args_list if "mypy" in " ".join(call.args[0])]
     assert len(mypy_calls) == 1
     assert mypy_calls[0].args[0][-1] == "x.py"
+
+
+def test_monorepo_member_uses_uv_lock_of_workspace_root(tmp_path: pathlib.Path, mocker) -> None:
+    (tmp_path / "uv.lock").touch()
+    for name in ("pkg_a", "pkg_b"):
+        _write_pyproject(tmp_path / name, name, pytest_on=True)
+        (tmp_path / name / f"{name}_test.py").write_text("def test_ok(): pass\n", encoding="utf-8")
+    _write_pyproject(tmp_path, "root", pytest_on=True, extra='[tool.uv.workspace]\nmembers = ["pkg_*"]\n')
+    mocker.patch("pyfltr.command.runner.ensure_uv_available", return_value=True)
+    proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
+
+    pyfltr.cli.main.run(["ci", "--work-dir", str(tmp_path), "--commands=pytest", "--no-gitignore", "--no-archive"])
+
+    assert _pytest_cwds(mock_run) == {tmp_path / "pkg_a", tmp_path / "pkg_b"}
+    assert {tuple(call.args[0][:4]) for call in mock_run.call_args_list} == {("uv", "run", "--frozen", "pytest")}
