@@ -656,10 +656,10 @@ def test_grep_text_preserves_newline_started_match_origin(
 def test_grep_reads_requested_encoding_and_skips_large_files(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (tmp_path / "small.txt").write_bytes("検索語\n".encode("cp932"))
-    (tmp_path / "large.txt").write_bytes("検索語\n".encode("cp932") * 100)
+    (tmp_path / "small.txt").write_bytes("検索語\n".encode("utf-16"))
+    (tmp_path / "large.txt").write_bytes("検索語\n".encode("utf-16") * 100)
     monkeypatch.chdir(tmp_path)
-    args = ["grep", "検索語", "--encoding=cp932", "--max-filesize=100", "--output-format=jsonl", "."]
+    args = ["grep", "検索語", "--encoding=utf-16", "--max-filesize=100", "--output-format=jsonl", "."]
     assert pyfltr.cli.main.run(args) == 0
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [record["file"] for record in records if record["kind"] == "match"] == ["small.txt"]
