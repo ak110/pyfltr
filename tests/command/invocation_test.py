@@ -5,7 +5,6 @@ import pyfltr.command.dispatcher
 import pyfltr.command.env
 import pyfltr.command.glab
 import pyfltr.command.invocation
-import pyfltr.command.markdownlint_env
 import pyfltr.command.mise
 import pyfltr.command.only_failed
 import pyfltr.command.process

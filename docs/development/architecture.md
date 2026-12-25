@@ -367,40 +367,6 @@ Windowsで`js-runner`系の値（`direct`を除く）に解決されたツール
 `command-timeout`は起動ごとに適用する。
 `pass-filenames = false`のツールは分けない。
 
-### markdownlintのpnpx取得環境
-
-`command/markdownlint_env.py`が取得定義と`command/braces-3.0.3.patch`を所有する。
-両資源はwheelとsource distributionへ含める。
-bracesのcompile・expand・stringifyのAST処理、expandのappend、utilsのflattenを反復処理へ置き換える。
-パッチを更新する場合は、distribution-checkとスモークテストで実際に選ばれたbracesのコードと浅い公開API・AST入力を確認する。
-
-`runner.build_commandline`がpnpxに解決されたmarkdownlintへ専用環境を割り当て、
-`dispatcher._prepare_execution_params`が実行前に導入完了を確認する。
-`command-info --check`も同じ導入を通る。
-公開設定と`effective_runner`はpnpxのままとし、取得はpnpmの通常導入と`patchedDependencies`で行う。
-pnpmの設定は呼び出し元のcwdで解決し、値を導入プロセスへ渡す。
-認証情報を含みうる設定値はキャッシュへ複製しない。
-
-導入先はパッチ・取得パッケージ・実効設定・UTC日付に対応して区別する。
-解決のたびに設定と日付を読み直し、MCP等の長寿命プロセスでも次の実行へ変更を反映する。
-実効設定が同じプロジェクトは環境を共有し、実行cwdは呼び出し元のものを使う。
-Windowsのラッパーとジャンクションが参照する絶対パスを保つため、確定したディレクトリで導入する。
-導入・再利用の判定と回収は同じロックで排他し、検証後に完了印の`.ready`を置く。
-完了印のない環境は次回の導入時に作り直す。
-環境の再利用時に最終使用時刻を更新する。
-導入前と成功・再利用時に、同じ親の下の現行以外の環境と
-残留した`install-*`のうち7日間使われていないものを回収する。
-当日・前日に使った環境は保持する。
-容量は導入中の領域を含む通常ファイルの論理サイズで数え、新規公開前に1 GiBを超えた場合は
-導入を失敗として未完成の環境を回収する。
-ジャンクションの先はたどらない（3.37.5以前の版が残した環境のジャンクションは、存在しない導入元を指す）。
-最近の他環境は保持し、不要な環境の削除を案内する。
-既存環境の再利用は容量を増やさないため継続できる。
-導入中は一時的に上限を超える場合がある。
-既存のdlxキャッシュとは配置を分け、失敗した導入は次回作り直す。
-取得やパッチ適用の失敗は`resolution_failed`へ渡す。
-文書lintのcwd・設定・対象ファイルは既存の実行要求を使い、明示pathとローカルrunnerはその所有先の依存を使う。
-
 ### モノレポ対応
 
 起点cwd配下に複数のマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`）を検出した場合、

@@ -501,12 +501,6 @@
   "tests/command/invocation_test.py": {
     "Windowsの`ntpath.expanduser`は`USERPROFILE`を優先するため両方上書きする。": 2
   },
-  "tests/command/linter_fix_test.py": {
-    "fixture互換で受け取るのみ": 1
-  },
-  "tests/command/markdownlint_env_test.py": {
-    "Windowsで裸の名前を起動できないため、PATH上の実体を絶対パスで渡す。": 1
-  },
   "tests/command/process_test.py": {
     "POSIX限定の経路（呼出元の試験はWindowsでskipする）。型チェッカーの誤検知は局所コメントで抑止する。": 1,
     "Popen互換の追加引数を受け取るのみ": 1,

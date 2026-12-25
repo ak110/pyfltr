@@ -156,17 +156,6 @@ jobs:
           python-version: "3.14"
           enable-cache: true
 
-      # 配布物検査はmarkdownlintの修正済み依存をpnpmで取得するため、CIのdistributionジョブ（公式イメージ）と同じくNode.jsとpnpmを用意する。
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "lts/*"
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: latest
-
       # タグ作成前に候補版を指定してビルドし、検査した同じ配布物を公開する。
       # 本リポジトリ固有の配布工程であり、利用者向けCI設定例には含めない。
       - name: Build release candidates

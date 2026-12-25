@@ -18,7 +18,6 @@ import pyfltr.command.glab
 import pyfltr.command.invocation
 import pyfltr.command.linter_fix
 import pyfltr.command.lychee
-import pyfltr.command.markdownlint_env
 import pyfltr.command.mypy_cache
 import pyfltr.command.only_failed
 import pyfltr.command.precommit
@@ -305,7 +304,13 @@ def plan_static_checks(command: str, args: pyfltr.run_options.RunOptions, ctx: E
             else ([], [], None)
         )
         unit = _describe_invocation(
-            command, args, sub_ctx, sorted(targets, key=pyfltr.paths.natural_sort_key), arguments, config_path, extra
+            command,
+            args,
+            sub_ctx,
+            sorted(targets, key=pyfltr.paths.natural_sort_key),
+            arguments,
+            config_path,
+            extra,
         )
         assert unit is not None
         units.append(unit if targets else unit.finished("no_targets"))
@@ -380,11 +385,6 @@ def _prepare_execution_params(
             uv_workspace_root=uv_workspace_root,
         )
         resolved = pyfltr.command.runner.ensure_mise_available(resolved, config, command=command, cwd=cwd)
-        if resolved.markdownlint_environment is not None:
-            pyfltr.command.markdownlint_env.ensure_environment(
-                resolved.markdownlint_environment,
-                timeout=pyfltr.config.model.resolve_command_timeout(config.values, command),
-            )
         pyfltr.command.tool_version.ensure_package_manager_version(resolved, config, command, cwd=cwd)
     except (ValueError, FileNotFoundError) as e:
         hint = e.hint if isinstance(e, pyfltr.command.runner.RunnerMismatchError) else None
