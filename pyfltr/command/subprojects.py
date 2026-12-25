@@ -7,7 +7,6 @@ import re
 import subprocess
 import typing
 
-import natsort
 import tomlkit
 import tomlkit.exceptions
 
@@ -185,7 +184,7 @@ def discover_subprojects(
         workspace_root = workspace_members.get(cwd)
         subprojects.append(Subproject(cwd=cwd, relative=rel_str, uv_workspace_root=workspace_root))
 
-    subprojects = natsort.natsorted(subprojects, key=lambda s: s.relative)
+    subprojects = sorted(subprojects, key=lambda s: pyfltr.paths.natural_sort_key(s.relative))
     return subprojects
 
 

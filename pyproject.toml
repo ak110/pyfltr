@@ -23,7 +23,6 @@ dependencies = [
     # 対象のインターフェースを検証済みのバージョンを下限とする。
     "arid>=2.2.2",
     "bandit>=1.7",
-    "dill>=0.3",
     # 内蔵linter`markdown-structure`（`pyfltr/markdown_structure`）がCommonMarkの構造の判定に用いる。
     # 開発用のカスタムコマンドdoc-codeblock-check（`scripts/check_doc_codeblocks.py`）もフェンスの抽出に用いる。
     "markdown-it-py>=3.0.0",
@@ -34,7 +33,6 @@ dependencies = [
     # いずれも2.0.0が包含するため、対象の下限指定は不要になった。
     "mcp>=2.0.0",
     "mypy>=1.0",
-    "natsort>=8.0",
     "platformdirs>=4.0",
     "pre-commit>=4.0",
     "prek>=0.4.11",

@@ -141,3 +141,9 @@ def test_is_same_location_absorbs_notation_differences(tmp_path: pathlib.Path) -
 
 def test_is_same_location_distinguishes_other_directory(tmp_path: pathlib.Path) -> None:
     assert not pyfltr.paths.is_same_location(tmp_path / "proj", tmp_path / "proj2")
+
+
+def test_natural_sort_key_compares_digits_as_numbers() -> None:
+    names = ["file10.py", "a.py", "file2.py", "①.py", "10.py", "9.py"]
+
+    assert sorted(names, key=pyfltr.paths.natural_sort_key) == ["①.py", "9.py", "10.py", "a.py", "file2.py", "file10.py"]

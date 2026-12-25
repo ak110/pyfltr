@@ -9,8 +9,6 @@ import tempfile
 import time
 import typing
 
-import natsort
-
 import pyfltr.command.argument_split
 import pyfltr.command.cache_policy
 import pyfltr.command.core_
@@ -306,7 +304,9 @@ def plan_static_checks(command: str, args: pyfltr.run_options.RunOptions, ctx: E
             if targets
             else ([], [], None)
         )
-        unit = _describe_invocation(command, args, sub_ctx, natsort.natsorted(targets, key=str), arguments, config_path, extra)
+        unit = _describe_invocation(
+            command, args, sub_ctx, sorted(targets, key=pyfltr.paths.natural_sort_key), arguments, config_path, extra
+        )
         assert unit is not None
         units.append(unit if targets else unit.finished("no_targets"))
     return units
@@ -344,7 +344,7 @@ def _prepare_execution_params(
     if args.shuffle and not fix_stage:
         random.shuffle(targets)
     else:
-        targets = natsort.natsorted(targets, key=str)
+        targets = sorted(targets, key=pyfltr.paths.natural_sort_key)
 
     fix_mode = fix_stage
     fix_args: list[str] | None = None

@@ -1,5 +1,21 @@
 import os
 import pathlib
+import re
+import unicodedata
+
+
+def natural_sort_key(path: str | pathlib.Path) -> tuple[str | int, ...]:
+    key: list[str | int] = [""]
+    for run in re.findall(r"\d+|\D", unicodedata.normalize("NFD", str(path))):
+        if run.isdigit():
+            if isinstance(key[-1], int):
+                key.append("")
+            key.append(int(run) if run.isdecimal() else unicodedata.digit(run))
+        elif isinstance(key[-1], str):
+            key[-1] += run
+        else:
+            key.append(run)
+    return tuple(key)
 
 
 def normalize_separators(path: str | pathlib.Path) -> str:

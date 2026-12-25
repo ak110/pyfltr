@@ -71,7 +71,7 @@ flowchart LR
 
 本体へ同梱する各チェックツールを除き、基盤の必須依存は次の役割に限定する。
 
-- 骨組み: `textual`（TUI）・`natsort`（自然順ソート）・`pyyaml`（pre-commit・prek設定）
+- 骨組み: `textual`（TUI）・`pyyaml`（pre-commit・prek設定）
 - run_id生成: `python-ulid`
 - MCP同梱: `mcp`・`platformdirs`
 - プロセス判定: `psutil`（`git commit`経由起動を親系列で検出し、formatterの修正がワークツリーには書き込まれる一方でindexには反映されない状態、すなわちMM状態の案内を出力する用途）
