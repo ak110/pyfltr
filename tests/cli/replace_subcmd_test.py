@@ -1029,3 +1029,24 @@ def test_replace_undo_reports_missing_file_without_force(
     assert result.exit_code == 1
     assert result.warnings == warnings
     assert (source / "a.txt").read_bytes() == b"bar\n"
+
+
+def test_replace_undo_after_deleted_file_is_put_back(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = [tmp_path / "a.txt", tmp_path / "b.txt"]
+    for path in files:
+        path.write_bytes(b"foo\n")
+    monkeypatch.chdir(tmp_path)
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--output-format=jsonl", "a.txt", "b.txt"]) == 0
+    replace_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    files[0].unlink()
+
+    assert pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=jsonl"]) == 1
+    warning = json.loads(capsys.readouterr().out.splitlines()[0])
+    assert "削除した場合" in warning["hint"]
+    assert files[1].read_bytes() == b"bar\n"
+
+    files[0].write_bytes(b"bar\n")
+    assert pyfltr.cli.main.run(["replace", "--undo", replace_id]) == 0
+    assert [path.read_bytes() for path in files] == [b"foo\n", b"foo\n"]
