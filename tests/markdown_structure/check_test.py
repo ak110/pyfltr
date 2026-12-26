@@ -37,7 +37,7 @@ def test_nested_parenthesis_is_reported_within_block() -> None:
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("1. 1。乙。\n", "1. 1。\n   乙。\n"),
+        ("1. 1\n   甲。乙。\n", "1. 1\n   甲。\n   乙。\n"),
         ("1. 1。乙。\n   丙。\n", "1. 1。\n   乙。\n   丙。\n"),
         ("- 甲。乙。\n", "- 甲。\n  乙。\n"),
     ],
