@@ -44,17 +44,20 @@ def detect_pyfltr_hooks(config_dir: pathlib.Path) -> list[str]:
     if not config_path.exists():
         return []
 
-    with config_path.open(encoding="utf-8") as f:
-        data = yaml.safe_load(f)
+    # 読めない設定の誤りは、この後に起動するprek・pre-commitが報告する。 pyfltr: allow-comment
+    try:
+        data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return []
 
     if not isinstance(data, dict):
         return []
 
     hook_ids: list[str] = []
-    for repo in data.get("repos", []):
+    for repo in _as_list(data.get("repos")):
         if not isinstance(repo, dict):
             continue
-        for hook in repo.get("hooks", []):
+        for hook in _as_list(repo.get("hooks")):
             if not isinstance(hook, dict):
                 continue
             entry = hook.get("entry", "")
@@ -63,6 +66,10 @@ def detect_pyfltr_hooks(config_dir: pathlib.Path) -> list[str]:
                 if hook_id:
                     hook_ids.append(hook_id)
     return hook_ids
+
+
+def _as_list(value: typing.Any) -> list[typing.Any]:
+    return value if isinstance(value, list) else []
 
 
 def build_skip_value(

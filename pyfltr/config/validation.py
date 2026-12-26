@@ -4,6 +4,7 @@ import pathlib
 import re
 import typing
 
+import pyfltr.config.presets
 import pyfltr.parsing.common
 import pyfltr.tool_types
 import pyfltr.tools
@@ -146,6 +147,9 @@ def normalize_config_values(
                 ),
             )
             continue
+        if key == "aliases":
+            _merge_aliases(config, value, emit_config_warning)
+            continue
         config.values[key] = value
 
     for cmd_name, new_targets in targets_overrides.items():
@@ -160,13 +164,41 @@ def normalize_config_values(
         config.commands[cmd_name] = dataclasses.replace(config.commands[cmd_name], targets=existing)
 
 
+def _merge_aliases(config: Config, aliases: dict[str, typing.Any], emit_config_warning: ConfigWarningEmitter) -> None:
+    for name, commands in aliases.items():
+        if not isinstance(commands, list) or not all(isinstance(command, str) for command in commands):
+            emit_config_warning(
+                "aliases",
+                message=(
+                    f'`aliases` の `{name}` は文字列のリストで指定してください: 例 {name} = ["ruff-check"]、実値 {commands!r}。'
+                    "この別名は無視しました"
+                ),
+            )
+            continue
+        config.values["aliases"][name] = commands
+
+
+_RUNNER_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "python-runner": pyfltr.tools.PYTHON_RUNNERS,
+    "js-runner": pyfltr.tools.JS_RUNNERS,
+    "bin-runner": pyfltr.tools.BIN_RUNNERS,
+}
+
+
+def allowed_values(key: str) -> tuple[str, ...] | None:
+    if key in _RUNNER_CATEGORIES:
+        return _RUNNER_CATEGORIES[key]
+    if key.endswith("-runner"):
+        return tuple(pyfltr.tools.COMMAND_RUNNERS)
+    if key.endswith("-severity"):
+        return tuple(SEVERITY_VALUES)
+    if key == "preset":
+        return ("", *pyfltr.config.presets.preset_names())
+    return None
+
+
 def validate_config(config: Config, emit_config_warning: ConfigWarningEmitter) -> None:
-    _global_runner_specs: tuple[tuple[str, tuple[str, ...]], ...] = (
-        ("python-runner", pyfltr.tools.PYTHON_RUNNERS),
-        ("js-runner", pyfltr.tools.JS_RUNNERS),
-        ("bin-runner", pyfltr.tools.BIN_RUNNERS),
-    )
-    for runner_key, allowed in _global_runner_specs:
+    for runner_key, allowed in _RUNNER_CATEGORIES.items():
         runner_value = config.values[runner_key]
         if runner_value not in allowed:
             emit_config_warning(
@@ -178,9 +210,8 @@ def validate_config(config: Config, emit_config_warning: ConfigWarningEmitter) -
             )
             config.values[runner_key] = DEFAULT_CONFIG[runner_key]
 
-    _global_runner_keys = frozenset(key for key, _ in _global_runner_specs)
     for key, value in list(config.values.items()):
-        if not key.endswith("-runner") or key in _global_runner_keys:
+        if not key.endswith("-runner") or key in _RUNNER_CATEGORIES:
             continue
         if value not in pyfltr.tools.COMMAND_RUNNERS:
             fallback = DEFAULT_CONFIG.get(key, "direct")

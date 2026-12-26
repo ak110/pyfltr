@@ -4,22 +4,16 @@ import typing
 import tomlkit
 import tomlkit.exceptions
 
-from pyfltr.config.config import read_config_text, unwrap_tomlkit
+from pyfltr.config.config import normalize_key, read_config_text, unwrap_tomlkit
 from pyfltr.config.model import DEFAULT_CONFIG
-from pyfltr.config.validation import format_unknown_key_message
+from pyfltr.config.validation import allowed_values, format_unknown_key_message
 
 
 def read_config_values(path: pathlib.Path) -> dict[str, typing.Any]:
     if not path.exists():
         return {}
-    try:
-        text = read_config_text(path)
-        data = tomlkit.parse(text)
-    except tomlkit.exceptions.TOMLKitError as e:
-        raise ValueError(f"設定ファイルのTOML構文が不正です: {path}: {e}") from e
-    raw = data.get("tool", {})
-    raw = raw.get("pyfltr", {}) if isinstance(raw, dict) else {}
-    return unwrap_tomlkit(raw) if isinstance(raw, dict) else {}
+    table = _pyfltr_table(_parse_document(path, read_config_text(path)), path)
+    return {normalize_key(key): value for key, value in unwrap_tomlkit(table).items()} if table is not None else {}
 
 
 def set_config_value(
@@ -29,50 +23,75 @@ def set_config_value(
     *,
     create_if_missing: bool = False,
 ) -> None:
+    text = ""
     if path.exists():
-        text = read_config_text(path)
-        try:
-            doc = tomlkit.parse(text)
-        except tomlkit.exceptions.TOMLKitError as e:
-            raise ValueError(f"設定ファイルのTOML構文が不正です: {path}: {e}") from e
-    else:
-        if not create_if_missing:
-            raise FileNotFoundError(f"設定ファイルが存在しません: {path}")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        doc = tomlkit.document()
-
-    tool_table = doc.get("tool")
-    if tool_table is None:
-        tool_table = tomlkit.table()
-        doc["tool"] = tool_table
-    pyfltr_table = tool_table.get("pyfltr")
+        text = path.read_bytes().decode("utf-8")
+    elif not create_if_missing:
+        raise FileNotFoundError(f"設定ファイルが存在しません: {path}")
+    doc = _parse_document(path, text)
+    pyfltr_table = _pyfltr_table(doc, path)
     if pyfltr_table is None:
+        tool_table = doc.get("tool")
+        if tool_table is None:
+            tool_table = tomlkit.table()
+            doc["tool"] = tool_table
         pyfltr_table = tomlkit.table()
         tool_table["pyfltr"] = pyfltr_table
 
-    pyfltr_table[key] = value
-    path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    written = _written_keys(pyfltr_table, key)
+    pyfltr_table[written[-1] if written else key] = value
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_document(path, doc, original=text)
 
 
 def delete_config_value(path: pathlib.Path, key: str) -> bool:
     if not path.exists():
         return False
-    text = read_config_text(path)
+    text = path.read_bytes().decode("utf-8")
+    doc = _parse_document(path, text)
+    pyfltr_table = _pyfltr_table(doc, path)
+    written = _written_keys(pyfltr_table, key) if pyfltr_table is not None else []
+    if pyfltr_table is None or not written:
+        return False
+    for name in written:
+        del pyfltr_table[name]
+    _write_document(path, doc, original=text)
+    return True
+
+
+def _parse_document(path: pathlib.Path, text: str) -> tomlkit.TOMLDocument:
     try:
-        doc = tomlkit.parse(text)
+        return tomlkit.parse(text)
     except tomlkit.exceptions.TOMLKitError as e:
         raise ValueError(f"設定ファイルのTOML構文が不正です: {path}: {e}") from e
-    tool_table = doc.get("tool")
-    if tool_table is None:
-        return False
-    pyfltr_table = tool_table.get("pyfltr")
-    if pyfltr_table is None:
-        return False
-    if key not in pyfltr_table:
-        return False
-    del pyfltr_table[key]
-    path.write_text(tomlkit.dumps(doc), encoding="utf-8")
-    return True
+
+
+def _pyfltr_table(doc: tomlkit.TOMLDocument, path: pathlib.Path) -> typing.Any:
+    table: typing.Any = doc
+    for depth, name in enumerate(("tool", "pyfltr"), start=1):
+        table = table.get(name)
+        if table is None:
+            return None
+        if not isinstance(table, dict):
+            dotted = ".".join(("tool", "pyfltr")[:depth])
+            raise ValueError(
+                f"設定ファイルの `{dotted}` がテーブルではありません: {path}。"
+                f"`{dotted}` への値の指定を消し、`[tool.pyfltr]` のテーブルに設定を書いてください"
+            )
+    return table
+
+
+def _written_keys(table: typing.Any, key: str) -> list[str]:
+    return [name for name in table if normalize_key(name) == key]
+
+
+def _write_document(path: pathlib.Path, doc: tomlkit.TOMLDocument, *, original: str) -> None:
+    text = tomlkit.dumps(doc)
+    if "\r\n" in original and "\n" not in original.replace("\r\n", ""):
+        # tomlkitは、足した行をLFで終える。 pyfltr: allow-comment
+        text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+    with path.open("w", encoding="utf-8", newline="") as file:
+        file.write(text)
 
 
 def parse_config_value(key: str, raw: str) -> typing.Any:
@@ -92,6 +111,9 @@ def parse_config_value(key: str, raw: str) -> typing.Any:
         except ValueError as e:
             raise ValueError(f"`{key}` には整数を指定してください: 実値 {raw!r}") from e
     if isinstance(default, str):
+        choices = allowed_values(key)
+        if choices is not None and raw not in choices:
+            raise ValueError(f"`{key}` の値が不正です: {raw!r}（許容値: {', '.join(repr(choice) for choice in choices)}）")
         return raw
     if isinstance(default, list):
         return raw.split(",") if raw else []

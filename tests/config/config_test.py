@@ -3,6 +3,7 @@ import typing
 
 import pytest
 
+import pyfltr.cli.main
 import pyfltr.command.core_
 import pyfltr.command.dispatcher
 import pyfltr.command.env
@@ -2155,3 +2156,71 @@ def test_prek_invocation_pins_config_path() -> None:
     config = pyfltr.config.config.create_default_config()
     args = pyfltr.command.invocation.build_invocation_argv("prek", config, ["prek"], [], fix_stage=False)
     assert "--config=.pre-commit-config.yaml" in args
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_config_edit_changes_only_target_line(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, newline: str) -> None:
+    path = tmp_path / "pyproject.toml"
+    lines = ["[project]", 'name = "x"', "", "[tool.pyfltr]", "mypy = true  # 注", "", "[tool.other]", "a = 1", ""]
+    original = newline.join(lines)
+    path.write_bytes(original.encode())
+    monkeypatch.chdir(tmp_path)
+    assert pyfltr.cli.main.run(["config", "set", "jobs", "4"]) == 0
+    added = path.read_bytes().decode()
+    assert added.replace(f"jobs = 4{newline}", "") == original
+    assert pyfltr.cli.main.run(["config", "delete", "jobs"]) == 0
+    assert path.read_bytes().decode() == original
+
+
+def test_config_edit_treats_underscore_key_as_same_key(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[tool.pyfltr]\npython_runner = "direct"\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert pyfltr.cli.main.run(["config", "get", "python-runner"]) == 0
+    assert capsys.readouterr().out == "direct\n"
+    assert pyfltr.cli.main.run(["config", "set", "python-runner", "uvx"]) == 0
+    assert path.read_text(encoding="utf-8") == '[tool.pyfltr]\npython_runner = "uvx"\n'
+    assert pyfltr.cli.main.run(["config", "delete", "python-runner"]) == 0
+    assert "runner" not in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("key", ["python-runner", "mypy-runner", "ruff-check-severity", "preset"])
+def test_config_set_rejects_unavailable_choice(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], key: str
+) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text("[tool.pyfltr]\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert pyfltr.cli.main.run(["config", "set", key, "nosuch"]) == 1
+    assert "許容値" in capsys.readouterr().err
+    assert path.read_text(encoding="utf-8") == "[tool.pyfltr]\n"
+
+
+@pytest.mark.parametrize("content", ["tool = 1\n", "[tool]\npyfltr = 1\n"])
+@pytest.mark.parametrize("arguments", [["set", "jobs", "4"], ["delete", "jobs"], ["get", "jobs"], ["list"]])
+def test_config_operation_reports_non_table(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str,
+    arguments: list[str],
+) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text(content, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert pyfltr.cli.main.run(["config", *arguments]) == 1
+    assert "テーブルではありません" in capsys.readouterr().err
+    assert path.read_text(encoding="utf-8") == content
+
+
+def test_aliases_extend_builtin_and_ignore_invalid_values(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pyfltr.aliases]\nmine = ["ruff-check"]\ntext = "ruff-check"\nnumber = 1\n', encoding="utf-8"
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert pyfltr.config.selection.resolve_aliases(["mine"], config) == ["ruff-check"]
+    assert "mypy" in pyfltr.config.selection.resolve_aliases(["lint"], config)
+    assert "text" not in config["aliases"] and "number" not in config["aliases"]
+    assert _find_config_warning("`text`") is not None and _find_config_warning("`number`") is not None

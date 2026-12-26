@@ -99,12 +99,16 @@ def unwrap_tomlkit(value: typing.Any) -> typing.Any:
     return value
 
 
+def normalize_key(key: str) -> str:
+    return key.replace("_", "-")
+
+
 def merge_global_and_project(
     global_data: dict[str, typing.Any],
     project_data: dict[str, typing.Any],
 ) -> tuple[dict[str, typing.Any], dict[str, set[str]]]:
-    normalized_global = {key.replace("_", "-"): value for key, value in global_data.items()}
-    normalized_project = {key.replace("_", "-"): value for key, value in project_data.items()}
+    normalized_global = {normalize_key(key): value for key, value in global_data.items()}
+    normalized_project = {normalize_key(key): value for key, value in project_data.items()}
 
     key_sources: dict[str, set[str]] = {}
     for key in normalized_global:

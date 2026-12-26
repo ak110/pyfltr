@@ -38,7 +38,7 @@ def execute(request: ConfigRequest) -> ConfigResult:
     result = ConfigResult()
     try:
         result.path_existed = request.path.exists()
-        key = request.key
+        key = pyfltr.config.config.normalize_key(request.key) if request.key is not None else None
         if request.action == "set" and not request.use_global and not result.path_existed:
             result.error_stage = "missing"
             raise ValueError(pyfltr.config.config.format_project_config_missing(request.path, use_global=request.global_option))
