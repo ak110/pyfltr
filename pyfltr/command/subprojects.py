@@ -117,9 +117,9 @@ def _read_dotnet_solution_projects(path: pathlib.Path) -> set[pathlib.Path]:
         else:
             projects = _DOTNET_SLN_PROJECT_LINE.findall(text)
         for project in projects:
-            project_path = (path / project.replace("\\", "/")).resolve()
-            result.add(project_path.parent)
-    return result
+            result.add((path / project.replace("\\", "/")).resolve().parent)
+    # ソリューション自身の所在は、登録したプロジェクトが同じ場所にあっても起動先として残す。 pyfltr: allow-comment
+    return result - {path.resolve()}
 
 
 def _filter_aggregate_children(candidates: set[pathlib.Path]) -> set[pathlib.Path]:

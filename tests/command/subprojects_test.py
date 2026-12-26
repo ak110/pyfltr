@@ -261,3 +261,22 @@ def test_dotnet_tools_target_slnx(command: str) -> None:
     config = pyfltr.config.config.create_default_config()
     targets = pyfltr.command.targets.filter_by_globs([pathlib.Path("App.slnx")], config.commands[command].target_globs())
     assert targets == [pathlib.Path("App.slnx")]
+
+
+@pytest.mark.parametrize("name", ["App.sln", "App.slnx"])
+def test_discover_subprojects_keeps_solution_beside_registered_project(tmp_path: pathlib.Path, name: str) -> None:
+    _make_pyproject(tmp_path)
+    solution = tmp_path / "dotnet"
+    (solution / "lib").mkdir(parents=True)
+    (solution / "App.csproj").touch()
+    (solution / "lib" / "Lib.csproj").touch()
+    guid = "{11111111-1111-1111-1111-111111111111}"
+    projects = ("App.csproj", "lib/Lib.csproj")
+    contents = {
+        "App.sln": "".join(f'Project("{guid}") = "P", "{project}", "{guid}"\nEndProject\n' for project in projects),
+        "App.slnx": "".join(f'<Project Path="{project}" />\n' for project in projects),
+    }
+    (solution / name).write_text(contents[name], encoding="utf-8")
+    config = pyfltr.config.config.create_default_config()
+    subs = pyfltr.command.subprojects.discover_subprojects(tmp_path, config, git_check_ignore=lambda _start, _candidates: set())
+    assert {s.relative for s in subs} == {".", "dotnet"}

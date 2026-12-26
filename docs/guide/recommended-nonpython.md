@@ -340,14 +340,15 @@ extend-exclude = [
       - id: pyfltr
         name: pyfltr
         entry: uvx --from pyfltr2 pyfltr fast
-        types_or: [c#, csproj, sln, slnx, msbuild, editorconfig, markdown, toml, yaml]
+        types_or: [c#, csproj, sln, msbuild, editorconfig, markdown, toml, yaml]
         require_serial: true
         language: system
 ```
 
 ポイント:
 
-- `types_or`にC#関連のタグ（`c#`、`csproj`、`sln`、`slnx`、`msbuild`、`editorconfig`）を含める
+- `types_or`にC#関連のタグ（`c#`、`csproj`、`sln`、`msbuild`、`editorconfig`）を含める。
+  `.slnx`は`msbuild`に含まれる
     - dotnet系コマンドは`pass-filenames = false`でプロジェクト全体をチェックするが、
     pre-commitはtypes_orに一致するファイルがコミットに含まれないとhook自体を起動しない
     - identifyライブラリのタグ名は`csharp`ではなく`c#`であることに注意
