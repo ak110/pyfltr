@@ -49,7 +49,7 @@ def _compile(pattern: str) -> re.Pattern[str]:
 
 
 def _check(args: argparse.Namespace) -> int:
-    root = Path.cwd()
+    root = Path.cwd().resolve()
     path = args.baseline
     for file in args.files:
         if file.is_dir() and not (file.is_symlink() or (file / ".git").exists() or not any(file.iterdir())):

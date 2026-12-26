@@ -21,3 +21,30 @@ def test_independent_blocks_do_not_require_full_parse_per_break(monkeypatch: pyt
     issues, insertions = check.inspect(source)
     assert len(issues) == len(insertions) == 400
     assert sum(parsed_lengths) < 6 * len(source)
+
+
+@pytest.mark.parametrize("unclosed", ["閉じ忘れ（注", "# 見出し（注", "| 列（注 |\n| --- |\n| 値 |", "- 項目（注"])
+def test_unclosed_parenthesis_does_not_affect_following_blocks(unclosed: str) -> None:
+    issues, _ = check.inspect(f"{unclosed}\n\n通常の文（注）\n")
+    assert not issues
+
+
+def test_nested_parenthesis_is_reported_within_block() -> None:
+    issues, _ = check.inspect("外側（内側（注））\n")
+    assert [issue.offset for issue in issues] == [5]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("1. 1。乙。\n", "1. 1。\n   乙。\n"),
+        ("1. 1。乙。\n   丙。\n", "1. 1。\n   乙。\n   丙。\n"),
+        ("- 甲。乙。\n", "- 甲。\n  乙。\n"),
+    ],
+)
+def test_break_in_list_keeps_continuation_indent(source: str, expected: str) -> None:
+    _, insertions = check.inspect(source, fix=True)
+    fixed = source
+    for position, indent in sorted(insertions.items(), reverse=True):
+        fixed = f"{fixed[:position]}\n{indent}{fixed[position:]}"
+    assert fixed == expected

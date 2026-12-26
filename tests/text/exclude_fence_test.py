@@ -87,3 +87,20 @@ def test_markdownlint_diagnostic_file_is_restored_from_temporary_path(
     assert len(errors) == 1
     assert errors[0].file == original_path.as_posix()
     assert errors[0].rule == "MD001"
+
+
+@pytest.mark.parametrize(("opening", "closing"), [("```markdown", "```"), ("~~~", "  ~~~"), ("  ```", "```")])
+def test_mask_fenced_blocks_ignores_headings_inside_other_sections(opening: str, closing: str) -> None:
+    text = f"## 対象外\n\n{opening}\n## 背景\n{closing}\n\n本文。\n\n## 背景\n\n```\nmask\n```\n\n後の本文。\n"
+
+    masked = pyfltr.text.exclude_fence.mask_fenced_blocks_under_headings(text, ["## 背景"])
+
+    assert masked == text.replace("mask\n", "\n")
+
+
+def test_mask_fenced_blocks_does_not_open_at_inline_code() -> None:
+    text = "## 対象外\n\n```code``` の説明。\n\n## 背景\n\n```\nmask\n```\n\n後の本文。\n"
+
+    masked = pyfltr.text.exclude_fence.mask_fenced_blocks_under_headings(text, ["## 背景"])
+
+    assert masked == text.replace("mask\n", "\n")

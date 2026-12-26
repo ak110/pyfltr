@@ -209,7 +209,6 @@ def inspect(text: str, *, fix: bool = False) -> tuple[list[Issue], dict[int, str
     paragraph = False
     in_table = False
     lists: list[str] = []
-    depth = 0
     for token in tokens:
         if token.type == "blockquote_open":
             quote_depth += 1
@@ -237,6 +236,7 @@ def inspect(text: str, *, fix: bool = False) -> tuple[list[Issue], dict[int, str
         start, stop = token.map
         raw = "".join(lines[start:stop])
         masked = _mask(raw)
+        depth = 0
         for index, char in enumerate(masked):
             if char == "（":
                 if depth:
@@ -247,7 +247,7 @@ def inspect(text: str, *, fix: bool = False) -> tuple[list[Issue], dict[int, str
         if token.type != "inline" or not paragraph or token.content.lstrip().startswith("逐語引用:"):
             continue
         first_content = token.content.split("\n", maxsplit=1)[0]
-        content_column = lines[start].find(first_content)
+        content_column = lines[start].rfind(first_content)
         indent = " " * content_column if lists and content_column >= 0 else (lists[-1] if lists else "")
         for end in _sentence_breaks(raw):
             position = offsets[start] + end

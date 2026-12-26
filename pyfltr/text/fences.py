@@ -1,7 +1,7 @@
 import re
 
 _H2_HEADING_RE = re.compile(r"^##\s+")
-_FENCE_LINE_RE = re.compile(r"^(`{3,}|~{3,})")
+_FENCE_LINE_RE = re.compile(r"^ {0,3}(`{3,}(?!.*`)|~{3,})")
 
 
 def mask_fenced_blocks(
@@ -25,18 +25,20 @@ def mask_fenced_blocks(
             in_target_section = body.strip() in heading_set
         if not in_fence:
             match = _FENCE_LINE_RE.match(body)
-            if in_target_section and match is not None:
+            if match is not None:
                 marker = match.group(1)
                 in_fence = True
                 fence_char = marker[0]
                 fence_len = len(marker)
             out.append(line)
             continue
-        close = re.match(rf"^{re.escape(fence_char)}{{{fence_len},}}\s*$", body)
+        close = re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}\s*$", body)
         if close is not None:
             in_fence = False
             fence_char = ""
             fence_len = 0
+            out.append(line)
+        elif not in_target_section:
             out.append(line)
         elif preserve_columns:
             out.append(" " * len(body) + tail)

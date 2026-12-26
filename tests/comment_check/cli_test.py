@@ -101,3 +101,19 @@ def test_fatal_errors(
     error = capsys.readouterr().err
     assert expected in error
     assert "直して" in error or "指定するか" in error
+
+
+def test_baseline_under_symlinked_working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(project, target_is_directory=True)
+    monkeypatch.chdir(link)
+    # Linuxの作業ディレクトリは実体のパスで返るため、リンクのパスで返るOSを模す。 pyfltr: allow-comment
+    monkeypatch.setattr(Path, "cwd", lambda: link)
+    Path("sample.py").write_text("# external constraint\n", encoding="utf-8")
+
+    assert main(["--init-baseline", "sample.py"]) == 0
+    assert list(json.loads(Path(".pyfltr-comment-baseline.json").read_text(encoding="utf-8"))) == ["sample.py"]
+    assert main(["sample.py"]) == 0
+    assert main(["--update-baseline", str(link / "sample.py")]) == 0
