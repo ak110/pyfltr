@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import pathlib
 import subprocess
@@ -171,3 +172,20 @@ def test_vitest_suite_load_failure_becomes_file_diagnostic(mocker, tmp_path: pat
     )
     assert result.failed
     assert [(error.file, error.line, error.message) for error in result.errors] == [("sample.test.ts", 1, "sample failure")]
+
+
+def test_vitest_passes_targets_relative_to_subproject(mocker, tmp_path: pathlib.Path) -> None:
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "a.test.ts").write_text("// vitest target\n")
+    target = pathlib.Path("web/a.test.ts")
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=_capture_outputfile_paths([]))
+    config = pyfltr.config.config.create_default_config()
+    context = _testconf.make_execution_context(config, [target], start_cwd=tmp_path)
+    context = dataclasses.replace(
+        context, base=dataclasses.replace(context.base, subproject_files={web: [target]}), subproject_cwd=web
+    )
+    pyfltr.command.dispatcher.execute_command("vitest", _testconf.make_args(), context)
+    cmdline = mock_run.call_args_list[0][0][0]
+    assert "a.test.ts" in cmdline
+    assert "web/a.test.ts" not in cmdline

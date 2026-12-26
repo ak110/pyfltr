@@ -12,7 +12,6 @@ import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.tools
 from pyfltr.command.core_ import CommandResult
-from pyfltr.command.invocation import build_invocation_argv
 
 logger = __import__("logging").getLogger(__name__)
 
@@ -41,17 +40,8 @@ def execute_vitest(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.com
             "--reporter=json",
             f"--outputFile.json={json_path}",
         ]
-        argv = build_invocation_argv(
-            request.command,
-            request.ctx.config,
-            request.params.commandline_prefix,
-            request.params.additional_args,
-            fix_stage=False,
-        )
-        argv.extend(injection_args)
-        if pyfltr.config.model.command_setting(request.ctx.config.values, request.command, "pass-filenames", True):
-            argv.extend(str(t) for t in request.params.targets)
-        return _run_vitest_subprocess(request, commandline=argv, json_output_path=json_path)
+        commandline = [*request.params.commandline, *injection_args]
+        return _run_vitest_subprocess(request, commandline=commandline, json_output_path=json_path)
     finally:
         json_path.unlink(missing_ok=True)
 
