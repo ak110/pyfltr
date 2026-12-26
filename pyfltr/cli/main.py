@@ -18,6 +18,7 @@ import pyfltr.cli.replace_subcmd
 import pyfltr.cli.runs
 import pyfltr.cli.shell_completion
 import pyfltr.command.env
+import pyfltr.output.logging_
 import pyfltr.state.runs
 
 logger = logging.getLogger(__name__)
@@ -43,7 +44,12 @@ def main() -> typing.NoReturn:
     """
     _reconfigure_stdio_to_utf8()
     pyfltr.command.env.dedupe_environ_path(os.environ)
-    exit_code = run()
+    try:
+        exit_code = run()
+    except pyfltr.output.logging_.OutputPipeClosed as exc:
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), exc.stream.fileno())
+        sys.exit(1)
     logger.debug(f"{exit_code=}")
     sys.exit(exit_code)
 
