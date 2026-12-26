@@ -257,9 +257,10 @@ def _run_pipeline(
         formatter.on_finish(early_ctx, [], returncode, pyfltr.warnings_.collected_warnings())
         return PipelineOutcome(returncode, None, completion)
 
-    effective_sys_args = list(original_sys_args) if original_sys_args is not None else list(sys.argv[1:])
     launcher_prefix = pyfltr.state.retry.detect_launcher_prefix()
-    retry_args_template = pyfltr.state.retry.build_retry_args_template(effective_sys_args)
+    retry_args_template = pyfltr.state.retry.build_retry_args_template(
+        original_sys_args if original_sys_args is not None else args.retry_arguments()
+    )
     archive_store, run_id = pyfltr.cli.run_storage.initialize_archive(
         args, config, prepared.commands, prepared.all_files, start_cwd_path, archive_required=archive_required
     )
@@ -798,6 +799,5 @@ def run_impl(
         commands,
         config,
         start_cwd=start_cwd,
-        original_sys_args=options.retry_arguments(),
     )
     return outcome.exit_code

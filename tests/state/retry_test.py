@@ -1,107 +1,65 @@
+import argparse
 import importlib.machinery
 import io
 import pathlib
+import shlex
 import shutil
 import sys
 import types
 
 import pytest
 
+import pyfltr.cli.parser
+import pyfltr.run_options
 import pyfltr.state.retry
 from tests.conftest import make_command_result as _make_result
 from tests.conftest import make_error_location as _make_error
 
-
-def test_build_retry_args_template_preserves_options():
-    args = [
-        "run",
-        "--no-fix",
-        "--output-format",
-        "jsonl",
-        "--commands=ruff-check",
-        "src/foo.py",
-    ]
-    template = pyfltr.state.retry.build_retry_args_template(args)
-    assert "--no-fix" in template
-    assert "--output-format" in template
-    assert "--commands=" in template
+_VALUE_ACTIONS = [
+    action
+    for action in pyfltr.cli.parser.make_common_parent()._actions  # pylint: disable=protected-access
+    if action.option_strings and action.nargs != 0 and action.dest not in {"commands", "from_run"}
+]
 
 
-def test_build_retry_args_template_removes_only_failed():
-    args = ["run", "--only-failed", "--commands=ruff-check", "src/foo.py"]
-    template = pyfltr.state.retry.build_retry_args_template(args)
-    assert "--only-failed" not in template
-    assert "--commands" in " ".join(template)
+def _parse(argv: list[str]) -> argparse.Namespace:
+    return pyfltr.cli.parser.build_parser().parse_args(argv)
 
 
-def test_build_retry_args_template_removes_from_run_space_separated():
-    args = ["run", "--only-failed", "--from-run", "01ABCDEF", "--commands=ruff-check"]
-    template = pyfltr.state.retry.build_retry_args_template(args)
-    assert "--from-run" not in template
-    assert "01ABCDEF" not in template
-    assert "--only-failed" not in template
-
-
-def test_build_retry_args_template_removes_from_run_equals_separated():
-    args = ["run", "--only-failed", "--from-run=01ABCDEF", "--commands=ruff-check"]
-    template = pyfltr.state.retry.build_retry_args_template(args)
-    assert "--from-run" not in " ".join(template)
-    assert "01ABCDEF" not in template
-    assert "--only-failed" not in template
-
-
-def test_build_retry_args_template_only_failed_not_in_retry_command(tmp_path):
-    args = ["run", "--only-failed", "--commands=ruff-check", "src/foo.py"]
-    template = pyfltr.state.retry.build_retry_args_template(args)
+def _retry_from_cli(argv: list[str], tmp_path: pathlib.Path) -> argparse.Namespace:
+    options = pyfltr.run_options.RunOptions.from_values(vars(_parse(argv)))
     retry = pyfltr.state.retry.build_retry_command(
-        template,
-        ["pyfltr"],
-        tool="ruff-check",
-        target_files=[],
-        target_base_cwd=str(tmp_path),
-    )
-    assert "--only-failed" not in retry
-
-
-def test_build_retry_args_template_from_run_not_in_retry_command(tmp_path):
-    args = ["run", "--only-failed", "--from-run", "01ABCDEF", "--commands=ruff-check"]
-    template = pyfltr.state.retry.build_retry_args_template(args)
-    retry = pyfltr.state.retry.build_retry_command(
-        template,
-        ["pyfltr"],
-        tool="ruff-check",
-        target_files=[],
-        target_base_cwd=str(tmp_path),
-    )
-    assert "--from-run" not in retry
-    assert "01ABCDEF" not in retry
-
-
-def test_build_retry_command_replaces_commands_and_targets(tmp_path):
-    template = pyfltr.state.retry.build_retry_args_template(["run", "--no-fix", "--commands", "ruff-check", "src/foo.py"])
-    retry = pyfltr.state.retry.build_retry_command(
-        template,
+        pyfltr.state.retry.build_retry_args_template(options.retry_arguments()),
         ["pyfltr"],
         tool="mypy",
-        target_files=[pathlib.Path("pkg/bar.py")],
+        target_files=[pathlib.Path("failed.py")],
         target_base_cwd=str(tmp_path),
     )
-    assert " mypy " in f" {retry} "
-    assert "--no-fix" in retry
-    assert str(tmp_path) in retry
+    return _parse(shlex.split(retry)[1:])
 
 
-def test_build_retry_command_missing_commands_inserts(tmp_path):
-    template = pyfltr.state.retry.build_retry_args_template(["run", "src/"])
-    retry = pyfltr.state.retry.build_retry_command(
-        template,
-        ["pyfltr"],
-        tool="mypy",
-        target_files=[],
-        target_base_cwd=str(tmp_path),
-    )
-    assert "--commands" in retry
-    assert "mypy" in retry
+@pytest.mark.parametrize("action", _VALUE_ACTIONS, ids=lambda action: action.dest)
+def test_retry_command_keeps_every_value_option(action: argparse.Action, tmp_path: pathlib.Path) -> None:
+    value = next(iter(action.choices)) if action.choices else "5"
+    argv = ["run", action.option_strings[0], value, "src"]
+
+    retried = _retry_from_cli(argv, tmp_path)
+
+    assert getattr(retried, action.dest) == getattr(_parse(argv), action.dest)
+    assert retried.commands == ["mypy"]
+    assert retried.targets == [(tmp_path / "failed.py").resolve()]
+
+
+@pytest.mark.parametrize("commands", [[], ["--commands", "ruff-check,mypy"], ["--commands=ruff-check", "--commands=mypy"]])
+def test_retry_command_selects_failed_tool_without_archive_reference(commands: list[str], tmp_path: pathlib.Path) -> None:
+    retried = _retry_from_cli(["ci", *commands, "--only-failed", "--from-run", "01ABCDEF", "--no-exclude", "src"], tmp_path)
+
+    assert retried.subcommand == "ci"
+    assert retried.commands == ["mypy"]
+    assert retried.no_exclude
+    assert not retried.only_failed
+    assert retried.from_run is None
+    assert retried.targets == [(tmp_path / "failed.py").resolve()]
 
 
 def test_filter_failed_files_empty_errors_returns_empty():
@@ -163,7 +121,7 @@ def test_populate_retry_command_uses_filtered_files(tmp_path):
         errors=errors,
         target_files=[pathlib.Path("src/a.py"), pathlib.Path("src/b.py")],
     )
-    template = pyfltr.state.retry.build_retry_args_template(["run", "--commands", "mypy"])
+    template = pyfltr.state.retry.build_retry_args_template(["run", "--commands=mypy"])
     pyfltr.state.retry.populate_retry_command(
         result,
         retry_args_template=template,
@@ -178,7 +136,7 @@ def test_populate_retry_command_uses_filtered_files(tmp_path):
 @pytest.mark.parametrize("cached", [True, False])
 def test_populate_retry_command_skips_for_cached(tmp_path, cached):
     result = _make_result("mypy", returncode=1, cached=cached, cached_from="01ABC" if cached else None)
-    template = pyfltr.state.retry.build_retry_args_template(["run", "--commands", "mypy"])
+    template = pyfltr.state.retry.build_retry_args_template(["run", "--commands=mypy"])
     pyfltr.state.retry.populate_retry_command(
         result,
         retry_args_template=template,
@@ -190,7 +148,7 @@ def test_populate_retry_command_skips_for_cached(tmp_path, cached):
 
 def test_populate_retry_command_skips_for_success(tmp_path):
     result = _make_result("mypy", returncode=0)
-    template = pyfltr.state.retry.build_retry_args_template(["run", "--commands", "mypy"])
+    template = pyfltr.state.retry.build_retry_args_template(["run", "--commands=mypy"])
     pyfltr.state.retry.populate_retry_command(
         result,
         retry_args_template=template,
@@ -202,7 +160,7 @@ def test_populate_retry_command_skips_for_success(tmp_path):
 
 def test_populate_retry_command_skips_for_formatted(tmp_path):
     result = _make_result("ruff-format", returncode=1, formatter_failed=False, command_type="formatter")
-    template = pyfltr.state.retry.build_retry_args_template(["run", "--commands", "ruff-format"])
+    template = pyfltr.state.retry.build_retry_args_template(["run", "--commands=ruff-format"])
     pyfltr.state.retry.populate_retry_command(
         result,
         retry_args_template=template,
@@ -278,27 +236,3 @@ def test_detect_module_launcher_prefix(monkeypatch: pytest.MonkeyPatch, on_path:
     monkeypatch.setitem(sys.modules, "__main__", main)
     monkeypatch.setattr(shutil, "which", lambda _: sys.executable if on_path else None)
     assert pyfltr.state.retry.detect_launcher_prefix() == [sys.executable, "-m", "pyfltr"]
-
-
-@pytest.mark.parametrize(
-    ("args", "expected_absent"),
-    [
-        (
-            ["run", "--only-failed", "--from-run", "abc123", "--no-fix"],
-            ["--only-failed", "--from-run", "abc123"],
-        ),
-        (
-            ["run", "--only-failed", "--from-run=abc123", "--no-fix"],
-            ["--only-failed", "--from-run", "abc123"],
-        ),
-        (
-            ["ci", "--only-failed"],
-            ["--only-failed"],
-        ),
-    ],
-)
-def test_build_retry_args_template_removes_archive_flags(args, expected_absent):
-    template = pyfltr.state.retry.build_retry_args_template(args)
-    joined = " ".join(template)
-    for token in expected_absent:
-        assert token not in joined

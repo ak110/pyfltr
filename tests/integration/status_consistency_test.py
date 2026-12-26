@@ -111,7 +111,7 @@ def test_status_consumers_are_consistent(
 
     pyfltr.state.retry.populate_retry_command(
         result,
-        retry_args_template=["ci", "--commands", ""],
+        retry_args_template=["ci"],
         launcher_prefix=["pyfltr"],
         target_base_cwd=".",
     )
@@ -245,7 +245,7 @@ def test_formatted_result_keeps_no_rerun() -> None:
     result = _make_result("ruff-format", command_type="formatter", returncode=1)
     pyfltr.state.retry.populate_retry_command(
         result,
-        retry_args_template=["ci", "--commands", ""],
+        retry_args_template=["ci"],
         launcher_prefix=["pyfltr"],
         target_base_cwd=".",
     )
@@ -260,7 +260,7 @@ def test_warning_severity_emits_retry_command_without_failing() -> None:
     result = dataclasses.replace(_make_result("mypy", returncode=1), severity="warning")
     pyfltr.state.retry.populate_retry_command(
         result,
-        retry_args_template=["ci", "--commands", ""],
+        retry_args_template=["ci"],
         launcher_prefix=["pyfltr"],
         target_base_cwd=".",
     )

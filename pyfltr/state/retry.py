@@ -9,19 +9,6 @@ import pyfltr.paths
 
 logger = logging.getLogger(__name__)
 
-_VALUE_OPTIONS: frozenset[str] = frozenset(
-    {
-        "--commands",
-        "--from-run",
-        "--output-format",
-        "--output-file",
-        "--work-dir",
-        "-j",
-        "--jobs",
-    }
-)
-
-
 _UVX_PREFIX: tuple[str, ...] = ("uvx", "--from", "pyfltr2", "pyfltr")
 """uvx経由の起動前置き。 pyfltr: allow-comment
 
@@ -66,31 +53,8 @@ def detect_launcher_prefix() -> list[str]:
     return fallback
 
 
-def build_retry_args_template(sys_args: list[str]) -> list[str]:
-    result: list[str] = []
-    i = 0
-    while i < len(sys_args):
-        arg = sys_args[i]
-        if arg == "--commands":
-            result.extend([arg, ""])
-            i += 2
-            continue
-        if arg.startswith("--commands="):
-            result.append("--commands=")
-            i += 1
-            continue
-        if arg == "--only-failed":
-            i += 1
-            continue
-        if arg == "--from-run":
-            i += 2
-            continue
-        if arg.startswith("--from-run="):
-            i += 1
-            continue
-        result.append(arg)
-        i += 1
-    return result
+def build_retry_args_template(retry_arguments: list[str]) -> list[str]:
+    return [arg for arg in retry_arguments if arg != "--only-failed" and not arg.startswith("--from-run=")]
 
 
 def build_retry_command(
@@ -101,58 +65,13 @@ def build_retry_command(
     target_files: list[pathlib.Path],
     target_base_cwd: str,
 ) -> str:
+    # 引数は`RunOptions.retry_arguments`が作り、オプションの値を必ず等号で繋いだ1要素で渡す。 pyfltr: allow-comment
     cwd_path = pathlib.Path(target_base_cwd)
-    filtered: list[str] = []
-    seen_subcommand = False
-    i = 0
-    while i < len(args_template):
-        arg = args_template[i]
-        if arg.startswith("-"):
-            filtered.append(arg)
-            if "=" not in arg and i + 1 < len(args_template):
-                next_arg = args_template[i + 1]
-                if not next_arg.startswith("-") and _option_takes_value(arg):
-                    filtered.append(next_arg)
-                    i += 2
-                    continue
-            i += 1
-            continue
-        if not seen_subcommand:
-            filtered.append(arg)
-            seen_subcommand = True
-            i += 1
-            continue
-        i += 1
-
-    replaced: list[str] = []
-    j = 0
-    commands_replaced = False
-    while j < len(filtered):
-        arg = filtered[j]
-        if arg == "--commands":
-            replaced.extend(["--commands", tool])
-            commands_replaced = True
-            j += 2 if j + 1 < len(filtered) else 1
-            continue
-        if arg == "--commands=":
-            replaced.append(f"--commands={tool}")
-            commands_replaced = True
-            j += 1
-            continue
-        if arg.startswith("--commands="):
-            replaced.append(f"--commands={tool}")
-            commands_replaced = True
-            j += 1
-            continue
-        replaced.append(arg)
-        j += 1
-    if not commands_replaced:
-        insert_at = 0
-        for k, tok in enumerate(replaced):
-            if not tok.startswith("-"):
-                insert_at = k + 1
-                break
-        replaced[insert_at:insert_at] = ["--commands", tool]
+    subcommand, *rest = args_template
+    commands_option = f"--commands={tool}"
+    options = [commands_option if arg.startswith("--commands=") else arg for arg in rest if arg.startswith("-")]
+    if commands_option not in options:
+        options.insert(0, commands_option)
 
     target_strs: list[str] = []
     for target in target_files:
@@ -161,7 +80,7 @@ def build_retry_command(
         else:
             target_strs.append(str((cwd_path / target).resolve(strict=False)))
 
-    parts: list[str] = [*launcher_prefix, *replaced, *target_strs]
+    parts: list[str] = [*launcher_prefix, subcommand, *options, *target_strs]
     return pyfltr.launch_command.format_command(parts)
 
 
@@ -193,9 +112,3 @@ def filter_failed_files(result: pyfltr.command.core_.CommandResult, *, start_cwd
     if not failed_keys:
         return []
     return [target for target in result.target_files if pyfltr.paths.to_match_key(target, start_cwd=start_cwd) in failed_keys]
-
-
-def _option_takes_value(opt: str) -> bool:
-    if opt.endswith("-args"):
-        return True
-    return opt in _VALUE_OPTIONS
