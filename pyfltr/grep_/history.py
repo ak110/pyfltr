@@ -49,11 +49,20 @@ def format_replace_id_not_found(replace_id: str, *, list_history: str) -> str:
     return f"replace_id が見つかりません: {replace_id}。{list_history} で有効な replace_id を確認できます。"
 
 
-def format_undo_skipped(count: int, *, force: str) -> str:
-    return (
-        f"undo で {count} 件のファイルが手動編集後の状態のためスキップされました。"
-        f"手動編集を破棄してよい場合は {force} で強制復元できます。"
-    )
+def describe_undo_skipped(skipped: list[pathlib.Path], *, force: str) -> dict[str, str]:
+    missing = [pyfltr.paths.normalize_separators(path) for path in skipped if not path.exists()]
+    if missing:
+        return {
+            "message": f"対象ファイルが見つからないため、undo を中断し、全ファイルをそのまま残しました: {'、'.join(missing)}",
+            "hint": (
+                "ファイルを移動・改名した場合は元の場所と名前へ戻し、"
+                "置換した時と別のディレクトリにいる場合は置換したディレクトリへ移って、取り消しを再実行してください。"
+            ),
+        }
+    return {
+        "message": f"undo で {len(skipped)} 件のファイルが手動編集後の状態のためスキップされました。",
+        "hint": f"対象ファイルの変更を確認し、手動編集を破棄してよい場合は {force} を指定して再実行してください。",
+    }
 
 
 def format_history_unreadable(replace_id: str, history_dir: pathlib.Path, exc: Exception) -> str:

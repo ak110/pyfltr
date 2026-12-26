@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import pathlib
@@ -5,11 +6,13 @@ import pathlib
 import pytest
 
 import pyfltr.cli.main
+import pyfltr.cli.mcp_grep_tools
 import pyfltr.cli.replace_subcmd
 import pyfltr.grep_.history
 import pyfltr.grep_.operations
 import pyfltr.grep_.replacer
 import pyfltr.grep_.types
+import pyfltr.warnings_
 
 
 @pytest.fixture(autouse=True)
@@ -418,7 +421,8 @@ def test_replace_undo_warns_when_manually_edited(
     captured = capsys.readouterr()
     records = [json.loads(line) for line in captured.out.splitlines() if line.strip()]
     warning = next(record for record in records if record["kind"] == "warning")
-    assert "--force" in warning["msg"]
+    assert "手動編集" in warning["msg"]
+    assert "--force" in warning["hint"]
     assert "--force" not in captured.err
     assert target.read_text(encoding="utf-8") == "manually edited\n"
 
@@ -983,3 +987,45 @@ def test_replace_undo_from_another_directory(
 
     assert target.read_bytes() == b"foo\r\n"
     assert not list((other / "a").iterdir())
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_replace_undo_reports_missing_file_without_force(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    edited: bool,
+) -> None:
+    source = tmp_path / "src"
+    other = tmp_path / "other"
+    source.mkdir()
+    other.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (source / name).write_bytes(b"foo\n")
+    monkeypatch.chdir(source)
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--output-format=jsonl", "a.txt", "b.txt"]) == 0
+    replace_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    meta_path = pyfltr.grep_.history.default_history_root() / replace_id / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    del meta["cwd"]
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    if edited:
+        (other / "b.txt").write_bytes(b"edited\n")
+    monkeypatch.chdir(other)
+
+    assert pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=jsonl"]) == 1
+
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    warnings = [pyfltr.warnings_.format_warning_text({**r, "message": r["msg"]}) for r in records if r["kind"] == "warning"]
+    assert len(warnings) == 1
+    assert "見つから" in warnings[0]
+    assert "a.txt" in warnings[0]
+    assert ("b.txt" in warnings[0]) is not edited
+    assert "手動編集" not in warnings[0]
+    assert "force" not in warnings[0]
+
+    result = asyncio.run(pyfltr.cli.mcp_grep_tools.tool_replace_undo(replace_id))
+    assert result.exit_code == 1
+    assert result.warnings == warnings
+    assert (source / "a.txt").read_bytes() == b"bar\n"

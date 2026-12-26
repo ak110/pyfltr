@@ -51,25 +51,7 @@ def filter_files_by_type(files: list[pathlib.Path], types: list[str]) -> list[pa
 def filter_by_globs(files: list[pathlib.Path], globs: list[str]) -> list[pathlib.Path]:
     if not globs:
         return list(files)
-    return [f for f in files if any(_match_glob(f, g) for g in globs)]
-
-
-def _match_glob(file: pathlib.Path, glob: str) -> bool:
-    pattern = pathlib.PurePath(glob)
-    if "**" not in pattern.parts:
-        return file.match(glob)
-    prefix = () if pattern.is_absolute() else ("**",)
-    return _match_parts(file.parts, (*prefix, *pattern.parts))
-
-
-def _match_parts(parts: tuple[str, ...], patterns: tuple[str, ...]) -> bool:
-    if not patterns:
-        return not parts
-    if patterns == ("**",):
-        return bool(parts)
-    if patterns[0] == "**":
-        return any(_match_parts(parts[start:], patterns[1:]) for start in range(len(parts) + 1))
-    return bool(parts) and pathlib.PurePath(parts[0]).match(patterns[0]) and _match_parts(parts[1:], patterns[1:])
+    return [f for f in files if any(pyfltr.paths.match_glob(f, g) for g in globs)]
 
 
 def scan_files(

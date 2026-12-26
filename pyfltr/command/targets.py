@@ -445,7 +445,7 @@ def _filter_by_gitignore(paths: list[pathlib.Path], *, cwd: pathlib.Path | None 
 
 
 def filter_by_globs(all_files: list[pathlib.Path], globs: list[str]) -> list[pathlib.Path]:
-    return [f for f in all_files if any(f.match(glob) for glob in globs)]
+    return [f for f in all_files if any(pyfltr.paths.match_glob(f, glob) for glob in globs)]
 
 
 def filter_by_changed_since(all_files: list[pathlib.Path], ref: str, *, cwd: pathlib.Path | None = None) -> list[pathlib.Path]:
@@ -545,7 +545,7 @@ def _make_exclude_matcher(patterns: tuple[str, ...], *, base_dir: pathlib.Path) 
     @functools.cache
     def _match(path: pathlib.Path) -> str | None:
         for glob in patterns:
-            if path.match(glob):
+            if pyfltr.paths.match_glob(path, glob):
                 return glob
         parent = path.parent
         if parent == path or str(parent) == ".":

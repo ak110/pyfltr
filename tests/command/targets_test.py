@@ -913,6 +913,37 @@ def test_filter_by_globs() -> None:
     assert pyfltr.command.targets.filter_by_globs(files, ["*.rs"]) == []
 
 
+@pytest.mark.parametrize(
+    ("glob", "expected"),
+    [
+        ("src/**/*.py", {"src/m.py", "src/a/x.py", "src/a/b/y.py"}),
+        ("src/*.py", {"src/m.py"}),
+    ],
+)
+def test_recursive_glob_in_custom_command_targets_and_exclude(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, glob: str, expected: set[str]
+) -> None:
+    names = {"top.py", "src/m.py", "src/a/x.py", "src/a/b/y.py"}
+    for name in names:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pyfltr.custom-commands.check]\ntype = "linter"\npath = "check"\ntargets = "{glob}"\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    config = pyfltr.config.config.load_config()
+    config.values["respect-gitignore"] = False
+
+    all_files = pyfltr.command.targets.expand_all_files([pathlib.Path("src"), pathlib.Path("top.py")], config)
+    selected = pyfltr.command.targets.filter_by_globs(all_files, config.commands["check"].target_globs())
+    assert {path.as_posix() for path in selected} == expected
+
+    config.values["extend-exclude"] = [glob]
+    remaining = pyfltr.command.targets.expand_all_files([pathlib.Path("src"), pathlib.Path("top.py")], config)
+    assert {path.as_posix() for path in remaining} == names - expected
+
+
 def test_pick_targets_none_when_targets_is_none() -> None:
     result = pyfltr.command.targets.pick_targets(None, "ruff-check")
     assert result is None

@@ -80,6 +80,26 @@ def to_match_key(path: str | pathlib.Path, *, start_cwd: pathlib.Path) -> str:
     return to_start_relative(path, path_base=start_cwd, start_cwd=start_cwd)
 
 
+def match_glob(file: pathlib.Path, glob: str) -> bool:
+    if "**" not in glob:
+        return file.match(glob)
+    pattern = pathlib.PurePath(glob)
+    if "**" not in pattern.parts:
+        return file.match(glob)
+    prefix = () if pattern.is_absolute() else ("**",)
+    return _match_glob_parts(file.parts, (*prefix, *pattern.parts))
+
+
+def _match_glob_parts(parts: tuple[str, ...], patterns: tuple[str, ...]) -> bool:
+    if not patterns:
+        return not parts
+    if patterns == ("**",):
+        return bool(parts)
+    if patterns[0] == "**":
+        return any(_match_glob_parts(parts[start:], patterns[1:]) for start in range(len(parts) + 1))
+    return bool(parts) and pathlib.PurePath(parts[0]).match(patterns[0]) and _match_glob_parts(parts[1:], patterns[1:])
+
+
 def is_same_location(left: str | pathlib.Path, right: str | pathlib.Path) -> bool:
     return _comparable_location(left) == _comparable_location(right)
 

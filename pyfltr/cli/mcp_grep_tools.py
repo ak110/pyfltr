@@ -431,7 +431,8 @@ async def tool_replace_undo(
 
     exit_code = 1 if skipped else 0
     if skipped:
-        warnings = [*warnings, pyfltr.grep_.history.format_undo_skipped(len(skipped), force="`force=True`")]
+        notice = pyfltr.grep_.history.describe_undo_skipped(skipped, force="`force=True`")
+        warnings = [*warnings, pyfltr.warnings_.format_warning_text(notice)]
     return ReplaceUndoModel(
         replace_id=replace_id,
         restored=[pyfltr.paths.normalize_separators(p) for p in restored],

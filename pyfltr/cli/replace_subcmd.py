@@ -415,11 +415,8 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
             source="replace-undo", message=warning, hint="`git diff`で復元後の内容と改行を確認してください。"
         )
     if skipped:
-        pyfltr.warnings_.emit_warning(
-            source="replace-undo",
-            message=pyfltr.grep_.history.format_undo_skipped(len(skipped), force="--force"),
-            hint="対象ファイルの変更を確認し、手動変更を上書きしてよい場合に --force を指定して再実行してください。",
-        )
+        notice = pyfltr.grep_.history.describe_undo_skipped(skipped, force="--force")
+        pyfltr.warnings_.emit_warning(source="replace-undo", message=notice["message"], hint=notice["hint"])
 
     if output_format == "jsonl":
         warning_entries = pyfltr.warnings_.collected_warnings()
