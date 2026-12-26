@@ -82,7 +82,7 @@ JSONLの出力処理は`pyfltr/output/jsonl_emit.py`の公開ヘルパー（`emi
   件数は対象のレコードの生成元と同一の入力から導出し、
   summaryの値とレコード件数を構造的に一致させる
 - JSONL commandレコードの`effective_runner`・`runner_source`・`runner_fallback`は
- 「期待した解決先と実際の解決先が乖離した場合」に限り出力する（fallback検出用）。
+ 「期待した解決先と実際の解決先が乖離した場合」に限り出力する（フォールバック検出用）。
   通常の解決では3フィールドとも省略してLLM入力のトークン消費を抑える方針。
   通常時の解決状況の確認は`pyfltr command-info`サブコマンドの責務とする
 - `--quiet`は成功時commandレコード省略・headerレコード縮約・

@@ -56,7 +56,7 @@ _CASES: dict[str, _Case] = {
     "部分到達（全除外対象あり）": _Case(
         [_make_result("mypy", returncode=0)], 1, "incomplete", ["mypy"], [], excluded=("b.py",)
     ),
-    "一部コマンドの中断によるskip": _Case(
+    "一部コマンドの中断によるスキップ": _Case(
         [_make_result("mypy", returncode=0), _make_result("pytest", returncode=None, files=0)],
         1,
         "incomplete",
@@ -70,10 +70,10 @@ _CASES: dict[str, _Case] = {
         ["mypy"],
         ["textlint"],
     ),
-    "明示していないコマンドの対象なしskipは数えない": _Case(
+    "明示していないコマンドの対象なしスキップは数えない": _Case(
         [_make_result("mypy", returncode=0), _no_target("textlint")], 1, "completed", ["mypy"], []
     ),
-    "明示したコマンドの対象なしskipは未完了": _Case(
+    "明示したコマンドの対象なしスキップは未完了": _Case(
         [_make_result("mypy", returncode=0), _no_target("textlint")],
         1,
         "incomplete",
@@ -101,7 +101,7 @@ _CASES: dict[str, _Case] = {
     "全コマンドが対象なし（拡張子の不一致）": _Case([_no_target("textlint")], 1, "not_reached", [], []),
     "時間上限超過だけでも開始済みならincomplete": _Case([_timeout("pytest")], 1, "incomplete", [], ["pytest"]),
     "無効化コマンドの指定": _Case([_make_result("mypy", returncode=0)], 1, "incomplete", ["mypy"], ["ec"], unmet=("ec",)),
-    "全コマンドskip": _Case(
+    "全コマンドスキップ": _Case(
         [_make_result("mypy", returncode=None, files=0), _make_result("pylint", returncode=None, files=0)],
         0,
         "not_reached",

@@ -123,8 +123,8 @@ RUN curl -fsSL https://mise.run | sh \
     && mv /root/.local/bin/mise /usr/local/bin/mise
 
 # 非 root ユーザーを作成し、キャッシュ・pnpm ホームの所有権を移譲する。
-# UID 1001 は GitHub Actions の runner ユーザーと一致させるため固定する。
-# ``container:`` 配下で動かす際、runner が用意する ``/__w/_temp`` 等のホストマウント領域は
+# UID 1001 は GitHub Actions の ``runner`` ユーザーと一致させるため固定する。
+# ``container:`` 配下で動かす際、ランナーが用意する ``/__w/_temp`` 等のホストマウント領域は
 # UID 1001 所有で作成されるため、コンテナー側ユーザーが UID 1001 でないと
 # ``actions/checkout`` 等が ``EACCES`` で失敗する。
 # pnpm 11 系は global bin を ``PNPM_HOME/bin`` に配置するため、その bin ディレクトリも先に作成する。
@@ -135,7 +135,7 @@ RUN useradd --create-home --shell /bin/bash --uid 1001 pyfltr \
 # Node.js を mise で先に導入し、その npm 経由で pnpm をシステム共通領域に配置する。
 # pnpm スタンドアロンバイナリは libatomic 等のシステムライブラリ依存があるため、
 # JS 実装の pnpm を npm 経由で導入することで依存範囲を広げない。
-# mise の global 設定は ``MISE_GLOBAL_CONFIG_FILE`` で /cache/mise/config.toml に集約しており、
+# mise のグローバル設定は ``MISE_GLOBAL_CONFIG_FILE`` で /cache/mise/config.toml に集約しており、
 # root の解決結果を後段の pyfltr ユーザーがそのまま参照できる。
 # 所有者の変更を後の RUN へ分けると、導入した全ファイルが新しいレイヤーへ複製される。
 # このため、導入と同じ RUN で pyfltr へ移す。導入後に使わない取得物の控えも、同じ RUN で消す。

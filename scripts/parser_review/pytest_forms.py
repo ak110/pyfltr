@@ -420,7 +420,7 @@ FORMS: tuple[Form, ...] = (
     ),
     _child_form(
         "pytest-07-child-timeout",
-        "子プロセスが終了集計行を欠く形（subprocess.runのtimeout打ち切り）",
+        "子プロセスが終了集計行を欠く形（subprocess.runのタイムアウト打ち切り）",
         {"child/child_cases.py": _CHILD_SLEEP},
         '    print(run_child("--tb=short", "child/child_cases.py", timeout=5))\n',
     ),
@@ -459,7 +459,7 @@ FORMS: tuple[Form, ...] = (
     ),
     _child_form(
         "pytest-07-child-quiet-error-parent-no-summary-list",
-        "親が失敗一覧を持たず（-rN）、子を静音モード（-q）で起動した形（子の結果はfixtureの例外によるERROR）",
+        "親が失敗一覧を持たず（-rN）、子を静音モード（-q）で起動した形（子の結果はフィクスチャの例外によるERROR）",
         {"child/child_cases.py": _CHILD_SETUP_ERROR},
         '    print(run_child("-q", "--tb=short", "child/child_cases.py"))\n',
         settings={"pytest-args": ["-rN"]},

@@ -474,7 +474,7 @@ def _notify_slot_wait(owner: pyfltr.command.execution_slot.SlotOwner | None) -> 
         source="execution-slot",
         message=(
             f"同じOSアカウントの別の検証が実行枠を保持しているため（{describe_slot_owners(owners)}）、"
-            "その解放を待ってからツールを実行します。待機時間はツールのtimeoutに含めません。"
+            "その解放を待ってからツールを実行します。待機時間はツールのタイムアウトに含めません。"
             f"{describe_slot_owner_records(owners)}"
         ),
         hint=("対応不要です。待機をやめる場合は実行を中断してください（端末ではCtrl+C、MCPでは要求の取り消し）。"),

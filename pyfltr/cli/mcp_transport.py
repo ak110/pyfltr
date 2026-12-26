@@ -25,9 +25,9 @@ def isolate_tool(
     *,
     report_progress: bool = False,
 ) -> collections.abc.Callable[..., collections.abc.Awaitable[typing.Any]]:
-    """ツールをworkerの子プロセスで動かす関数へ包む。 pyfltr: allow-comment
+    """ツールをワーカーの子プロセスで動かす関数へ包む。 pyfltr: allow-comment
 
-    `report_progress`がTrueなら、workerが送る進捗を`Context.report_progress`でクライアントへ中継する。
+    `report_progress`がTrueなら、ワーカーが送る進捗を`Context.report_progress`でクライアントへ中継する。
     SDKは型注釈で`Context`の引数を見つけて注入し、入力スキーマから除くため、公開する引数一覧は変わらない。
     """
     signature = inspect.signature(handler, eval_str=True)

@@ -26,7 +26,7 @@ MiseActiveToolsStatus = typing.Literal[
 
 - `ok`: 取得成功（dictは空でも `mise.toml` 記述が無いだけの場合は `ok`）
 - `mise-not-found`: `mise` がPATH上に存在しない
-- `untrusted-no-side-effects`: 未信頼config由来エラーで副作用OFFのためtrust試行を行わなかった
+- `untrusted-no-side-effects`: 未信頼の設定ファイル由来エラーで副作用OFFのためtrust試行を行わなかった
 - `trust-failed`: trust試行が拒否された
 - `exec-error`: その他のmise実行エラー（`OSError` 含む）
 - `json-parse-error`: stdoutのJSONパースに失敗した

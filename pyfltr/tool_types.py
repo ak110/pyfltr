@@ -139,7 +139,7 @@ class CommandInfo:
     （`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を検出した時に、
     対象ファイルをサブプロジェクト別に分類してそれぞれのcwdでツールを起動する。
     Python系・JS系・Rust系・.NET系・各種linter/formatter/testerなど、
-    プロジェクトローカル設定・モジュール解決・lockfileをcwd起点で読むツールが該当する。
+    プロジェクトローカル設定・モジュール解決・ロックファイルをcwd起点で読むツールが該当する。
 
     `False` の場合、サブプロジェクトを区別せず起点 cwd で1回起動する。
     `typos`・`shellcheck`・`shfmt`・`pre-commit` 等、リポジトリ単位で動作する

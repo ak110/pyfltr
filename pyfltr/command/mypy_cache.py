@@ -472,7 +472,7 @@ def _notify_wait(target: pathlib.Path, owner_path: pathlib.Path) -> None:
         source="mypy-cache-lock",
         message=(
             f"同じmypyのキャッシュ保存先（{target}）を別のプロセスのmypyが使用中のため（{_describe_owner(owner_path)}）、"
-            "その終了を待ってからmypyを実行します。待機時間はmypyのtimeoutに含めません。"
+            "その終了を待ってからmypyを実行します。待機時間はmypyのタイムアウトに含めません。"
         ),
         hint=(
             "対応不要です。待機をやめる場合は実行を中断してください（端末ではCtrl+C、MCPでは要求の取り消し）。"

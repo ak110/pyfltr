@@ -228,7 +228,7 @@ def _ordinary_directory_entry_file(entry: os.DirEntry[str]) -> bool:
 def _prunable_git_dirs(directories: set[pathlib.Path], *, cwd: pathlib.Path) -> set[str]:
     if not directories:
         return set()
-    # indexを使うcheck-ignoreは、追跡済みの子を持つディレクトリを無視しない。 pyfltr: allow-comment
+    # インデックスを使うcheck-ignoreは、追跡済みの子を持つディレクトリを無視しない。 pyfltr: allow-comment
     paths = {os.fsencode(path.as_posix() + "/") for path in directories}
     try:
         confirmed = subprocess.run(

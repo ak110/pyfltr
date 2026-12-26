@@ -79,13 +79,13 @@ runnerの許容値は`pyfltr/tools.py`の`COMMAND_RUNNERS`・`PYTHON_RUNNERS`・
 ツール解決の追跡情報は次の3系統で確認できる。
 
 - JSONL header（`uv.lock`・`uv.available`・`uv.x_available`）: プロセス全体でuvを用いて起動するための前提条件
-- JSONL commandレコード: fallback発生時のみ`effective_runner`・`runner_source`・`runner_fallback`を出力する。
+- JSONL commandレコード: フォールバック発生時のみ`effective_runner`・`runner_source`・`runner_fallback`を出力する。
   通常の解決では省略しトークン消費を抑える
 - `pyfltr command-info <command>`: 通常の解決を含む詳細な解決状態（runner・effective_runner・mise/uv診断）を取得する。
   `--check`指定時は実行時と同じ事前確認を実施し、成功した場合は実行時のバージョンを取得して`check_installed_version`として返す。
   設定値の`version`（`{command}-version`）とは別のフィールドである
 
-JSONLレコードでfallbackを能動通知し、必要時にcommand-infoで詳細確認するという責務分担とする。
+JSONLレコードでフォールバックを能動通知し、必要時にcommand-infoで詳細確認するという責務分担とする。
 JSONLフィールドの追加・名称変更は`output-format`に従う。
 
 ### パッケージマネージャーのサブコマンドを呼ぶツール

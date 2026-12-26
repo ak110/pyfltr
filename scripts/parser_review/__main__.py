@@ -67,10 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     forms_parser.add_argument("--timeout", type=float, default=300.0, help="採取1件の時間上限秒数")
     forms_parser.add_argument("--total-timeout", type=float, default=3600.0, help="採取全体の時間上限秒数")
 
-    compare_parser = subparsers.add_parser("compare", help="基準commitと作業ツリーの解析結果を比較する")
+    compare_parser = subparsers.add_parser("compare", help="基準コミットと作業ツリーの解析結果を比較する")
     compare_parser.add_argument("--input", required=True, type=pathlib.Path, help="collectまたはpytest-formsの出力ディレクトリ")
     compare_parser.add_argument("--output", required=True, type=pathlib.Path, help="比較結果JSONの出力先")
-    compare_parser.add_argument("--base", default="HEAD", help="基準commit（既定: HEAD）")
+    compare_parser.add_argument("--base", default="HEAD", help="基準コミット（既定: HEAD）")
 
     args = parser.parse_args(argv)
     try:

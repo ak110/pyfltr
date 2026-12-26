@@ -36,16 +36,16 @@ TypeScript/JS・Rust・.NETプロジェクト向けの推奨構成例。
 たとえばRustでは、変更担当者が関連するクレートをテストし、統合後にCIがワークスペース全体をテストする。
 公開担当者は配布前に、公開するバイナリが起動することをリリース工程で確かめる。
 
-pyfltrでは、担当者が関連検証を済ませた変更群を`master`へ直接pushし、push後に全体CIが実行される。
+pyfltrでは、担当者が関連検証を済ませた変更群を`master`へ直接プッシュし、プッシュ後に全体CIが実行される。
 PRやブランチ同期が不要な一方、`master`の更新前に全体CIの成功を要求しない。
-公開担当者が必要に応じて起動するリリースworkflowは、対象SHAのCI成功と配布候補を確認してから公開する。
+公開担当者が必要に応じて起動するリリースワークフローは、対象SHAのCI成功と配布候補を確認してから公開する。
 安定ブランチの一時的なCI失敗を許容し、配布前の確認で必要な品質を満たす場合に向く。
-dotfilesは作業レーンを`develop`へ集約し、push時の全体CIと`master`向けPRの必須チェックを経てマージする。
+dotfilesは作業レーンを`develop`へ集約し、プッシュ時の全体CIと`master`向けPRの必須チェックを経てマージする。
 安定ブランチの更新前に品質を確かめたい場合に向くが、PRと同期の操作が増える。
 statuslineの配布は、マージ後の`master`のCI成功を契機とする。
 
 重複するチェックは削除するか統合後に集約し、同じ内容・環境・範囲で必要なジョブが実行されて成功した結果だけを再利用する。
-同じ変更群がすべて公開されるまでの時間、runnerの合計実行時間、人の操作、移行と保守の費用を比べる。
+同じ変更群がすべて公開されるまでの時間、ランナーの合計実行時間、人の操作、移行と保守の費用を比べる。
 測った結果と見込みは分けて扱う。
 構成名を変えるか同じチェックを移すだけでは、仕事は減らない。
 各方式とCI結果の再利用条件の詳細は[検証と公開の分担](recommended.md#ci-release-design)を参照。
@@ -82,7 +82,7 @@ symlink_bins = true
 
 この構成でCI定義へ工程を足すかどうかは、イメージ側が同じ設定で導入しているかで決まる。
 イメージ側が同じ設定で導入している場合は、供給の時点で配置がそろうため何も足さない。
-イメージ側がその設定を持たない場合だけ、checkoutの後に`mise install --force <ツール名>`を実行する工程をCI定義へ置く。
+イメージ側がその設定を持たない場合だけ、チェックアウトの後に`mise install --force <ツール名>`を実行する工程をCI定義へ置く。
 `ghcr.io/ak110/pyfltr`イメージは前者に当たり、actionlintを`symlink_bins`付きで導入する。
 
 イメージを配布する側は、導入の時点で同じ設定を適用する。
@@ -220,7 +220,7 @@ cargo系をmise経由で固定バージョン・固定コンポーネントで�
 [tools]
 # rust backend経由でcargo fmt / cargo clippyを確実に解決するためcomponentsを明示する
 rust = { version = "1.83.0", components = "rustfmt,clippy" }
-# cargo-denyはmise core registry非収録のためaquaレジストリ経由で取得する
+# cargo-denyはmise coreレジストリ非収録のためaquaレジストリ経由で取得する
 "aqua:EmbarkStudios/cargo-deny" = "latest"
 ```
 
@@ -350,7 +350,7 @@ extend-exclude = [
 - `types_or`にC#関連のタグ（`c#`、`csproj`、`sln`、`msbuild`、`editorconfig`）を含める。
   `.slnx`は`msbuild`に含まれる
     - dotnet系コマンドは`pass-filenames = false`でプロジェクト全体をチェックするが、
-    pre-commitはtypes_orに一致するファイルがコミットに含まれないとhook自体を起動しない
+    pre-commitはtypes_orに一致するファイルがコミットに含まれないとフック自体を起動しない
     - identifyライブラリのタグ名は`csharp`ではなく`c#`であることに注意
 - `dotnet-build`: ビルドエラーをlint段階で検出するためlinterとして分類している
 - `dotnet-format`: formatterとして常時書き込みモードで動作する

@@ -24,6 +24,6 @@ paths:
   指定は`encoding="utf-8"` / `errors="backslashreplace"`で揃え、
   実装は`pyfltr/command/process.py`の`run_subprocess`と`pyfltr/command/mise.py`の
   `run_mise_with_trust`に集約する
-- subprocess経過時間ベースのtimeout監視は`threading.Timer`分離方式で組む。
+- subprocess経過時間ベースのタイムアウト監視は`threading.Timer`分離方式で組む。
   本体ループの非ブロック化は不要、停止後はEOF到達で解放される標準パターンに揃える。
   実装パターンは`pyfltr/command/process.py`の`run_subprocess` / `_on_timeout` / `_kill_process_tree`を参照する

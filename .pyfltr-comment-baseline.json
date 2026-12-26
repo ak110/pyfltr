@@ -116,9 +116,9 @@
     "対応シェル。": 1
   },
   "pyfltr/command/completion.py": {
-    "1件以上の対象を評価し、skip・ツール解決失敗・時間上限超過ではない最終結果を返したコマンド名。": 1,
+    "1件以上の対象を評価し、スキップ・ツール解決失敗・時間上限超過ではない最終結果を返したコマンド名。": 1,
     "完了区分。導出条件は`evaluate_completion`が定める。": 1,
-    "対象のチェックを完了しなかったコマンド名。 skip・ツール解決失敗・時間上限超過の結果に加え、 `--commands`で指定したが設定で無効化されて実行しなかったコマンドを含む。 対象0件のskipは、`--commands`でコマンド名を明示した場合だけ含める。": 1,
+    "対象のチェックを完了しなかったコマンド名。 スキップ・ツール解決失敗・時間上限超過の結果に加え、 `--commands`で指定したが設定で無効化されて実行しなかったコマンドを含む。 対象0件のスキップは、`--commands`でコマンド名を明示した場合だけ含める。": 1,
     "対象解決後に実行文脈へ残ったファイル数。実行文脈を組み立てる前に打ち切った場合は0。": 1,
     "直接指定したが存在しなかった対象。": 1,
     "直接指定したが除外設定・`.gitignore`で全て対象外になった対象。": 1
@@ -138,7 +138,7 @@
     "formatter型の非ゼロ終了が書き換えではなく失敗であることを示す。 linter・testerでは`status`が終了コードから失敗を導出するため設定しない。": 1,
     "pytestだけへ使う実行基盤。`None` の場合はpytestも本コンテキストで実行する。 fast選択時に`pytest-fast-targets`を持つ設定と、`pytest-always-targets`を持つ設定（起点または 各サブプロジェクト）について、位置引数・差分指定に依らずプロジェクト全域から選んだファイルを `all_files`・`subproject_files`へ反映したもの。 `run_pipeline`が構築し、`dispatcher.execute_command`がpytestの実行時に差し替える。": 1,
     "このコマンドが `mise exec` 経由で起動されるか。 `ensure_mise_available` 通過後の `ResolvedCommandline` から判定する （mise不在時にdirectへフォールバックされたケースを除外するため、 `build_commandline` 直後の値ではなく事後の値で判断する）。 `build_subprocess_env` でのmise toolパス除外適用判断に使う。": 1,
-    "この実行に対象が無いため起動しなかったか。 対象ファイルが0件だった場合と、サブプロジェクト設定で無効化されていた場合に`True`を設定する。 `status`は`skipped`のまま変えない。`--fail-fast`・中断によるskipや、 対象があるのにツールを起動できなかったskipでは`False`のまま残し、完了判定 （`pyfltr.command.completion`）が両者を区別する。": 1,
+    "この実行に対象が無いため起動しなかったか。 対象ファイルが0件だった場合と、サブプロジェクト設定で無効化されていた場合に`True`を設定する。 `status`は`skipped`のまま変えない。`--fail-fast`・中断によるスキップや、 対象があるのにツールを起動できなかったスキップでは`False`のまま残し、完了判定 （`pyfltr.command.completion`）が両者を区別する。": 1,
     "キャッシュキー計算に使うコマンドライン。 一時ファイルを実行用commandlineへ渡す場合も、キャッシュキーは元パス基準で安定させる。": 1,
     "キャッシュヒット時の復元元run_id （ULID）。 `cached=True` のときに限り設定される。JSONL toolレコードで参照誘導用に出力する （`show-run` / MCPの詳細参照経路で対象のrunの全文を確認できる）。": 1,
     "キャッシュ書き込み時の参照元run_id。`None` の場合はキャッシュ書き込みをスキップ。": 1,
@@ -169,7 +169,7 @@
     "実行設定（pyproject.tomlから読み込んだ設定値）。": 1,
     "対象のツール1件を再実行するためのshellコマンド文字列 （toolレコード用）。 `run_pipeline` がツール完了時に埋める。未設定 （`None`） のときはtoolレコードから 省略する （テスト等、パイプライン外でCommandResultを生成する場合）。": 1,
     "対象のツールに渡したターゲットファイル一覧 （retry_commandの位置引数復元に使用）。 `pass-filenames=False` のツールでは `commandline` にファイルが含まれないため、 retry_commandでターゲットを差し替えるには実行時点のリストを別途保持する必要がある。": 1,
-    "対象のツールの失敗時の扱い。`{command}-severity` 設定値を結果生成時に転記する。 - `\"error\"`（既定）: 通常失敗を `status=\"failed\"` で扱う（従来挙動） - `\"warning\"`: 通常失敗を `status=\"warning\"` に格下げし、パイプラインのexit codeに影響させない `status` プロパティはconfigを保持しないため、解決済み値を本フィールドへ保持する設計とする。 `resolution_failed` / `timeout_exceeded` はツール自体の異常を示すため severity の影響を受けない。": 1,
+    "対象のツールの失敗時の扱い。`{command}-severity` 設定値を結果生成時に転記する。 - `\"error\"`（既定）: 通常失敗を `status=\"failed\"` で扱う（従来挙動） - `\"warning\"`: 通常失敗を `status=\"warning\"` に格下げし、パイプラインのexit codeに影響させない `status` プロパティは設定を保持しないため、解決済み値を本フィールドへ保持する設計とする。 `resolution_failed` / `timeout_exceeded` はツール自体の異常を示すため severity の影響を受けない。": 1,
     "対象ファイル一覧（ディレクトリ走査・excludeフィルタリング済み）。": 1,
     "本コンテキストが`pytest-always-targets`を反映したpytest用実行基盤であるか。 真のとき、`pytest-always-targets`が非空の設定ではpytestの対象へ一致ファイルを和集合として加える。": 1,
     "本コンテキストがfast選択時のpytest用実行基盤であるか。 真のとき、`pytest-fast-targets`が非空の設定ではpytestの対象globをその値で置き換える。": 1,
@@ -203,15 +203,15 @@
     "`serial_group`名をキーにした排他ロック辞書。": 1
   },
   "pyfltr/command/mise.py": {
-    "`mise ls --current --json` 取得結果の状態スラッグ。SSOTは本定義。 - `ok`: 取得成功（dictは空でも `mise.toml` 記述が無いだけの場合は `ok`） - `mise-not-found`: `mise` がPATH上に存在しない - `untrusted-no-side-effects`: 未信頼config由来エラーで副作用OFFのためtrust試行を行わなかった - `trust-failed`: trust試行が拒否された - `exec-error`: その他のmise実行エラー（`OSError` 含む） - `json-parse-error`: stdoutのJSONパースに失敗した - `unexpected-shape`: dict以外の値が返された ステータス追加・露出経路追加時は `docs/guide/usage.md` の `command-info` 節を併せて更新する。": 1
+    "`mise ls --current --json` 取得結果の状態スラッグ。SSOTは本定義。 - `ok`: 取得成功（dictは空でも `mise.toml` 記述が無いだけの場合は `ok`） - `mise-not-found`: `mise` がPATH上に存在しない - `untrusted-no-side-effects`: 未信頼の設定ファイル由来エラーで副作用OFFのためtrust試行を行わなかった - `trust-failed`: trust試行が拒否された - `exec-error`: その他のmise実行エラー（`OSError` 含む） - `json-parse-error`: stdoutのJSONパースに失敗した - `unexpected-shape`: dict以外の値が返された ステータス追加・露出経路追加時は `docs/guide/usage.md` の `command-info` 節を併せて更新する。": 1
   },
   "pyfltr/command/precommit_guidance.py": {
     "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
-    "psutilとyamlは、git commit経由の起動の判定とpre-commit設定の読み取りで初めて使う時に読み込む。": 1
+    "psutilとyamlは、`git commit`経由の起動の判定とpre-commit設定の読み取りで初めて使う時に読み込む。": 1
   },
   "pyfltr/command/process.py": {
     "CREATE_NEW_PROCESS_GROUPはWindows専用の定数。getattrの3引数形式を使うと": 1,
-    "POSIX慣習でtimeout停止に使われる124を踏襲し、シェル経由のtimeout(1)等と整合させる。": 1,
+    "POSIX慣習でタイムアウト停止に使われる124を踏襲し、シェル経由のtimeout(1)等と整合させる。": 1,
     "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
     "os.killpg / os.getpgid / signal.SIGKILLはPOSIX専用でWindows型スタブに未定義。": 1,
     "os.nameガード下なので実行時は安全。型チェッカーの誤検知だけ局所コメントで抑止する。": 1,
@@ -230,8 +230,8 @@
     "pnpm 11.0.0で `enableGlobalVirtualStore` 既定が `true` 化され、pnpm dlxの": 1,
     "pnpxラッパーを避け、pnpm 10.0.0から成立するpnpm本体のdlx形式で起動する。": 1,
     "textlintのようにrule packageを `require()` で動的解決するツールが": 1,
-    "ツール起動コマンドラインを構築する（副作用は `allow_side_effects` で制御）。 `{command}-runner` および `{command}-path` の設定に従い、`mise exec ... --` 形式・ `pnpm --package ... dlx ...`形式・`uv run --frozen`形式・`uvx <bin>`形式・直接実行（PATH解決）のいずれかを返す。 `{command}-runner` 値はカテゴリ委譲値（`python-runner` / `js-runner` / `bin-runner`）と 直接指定値（`direct` / `mise` / `uv` / `uvx` / `pnpx` / `pnpm` / `npm` / `npx` / `yarn`）の2分類で扱い、 対等な選択肢として並ぶ。 カテゴリ横断の組み合わせ（例: `mypy-runner = \"pnpm\"`）はバリデーションで拒否せず、 無意味な組み合わせは実行時に解決ロジックがエラー終了する（実装簡潔さ優先）。 解決経路の主要な設計判断は次の通り。 - `{command}-path` 非空指定は最優先で `effective_runner = \"direct\"` 固定とする （`runner_source = \"path-override\"`）。利用者が明示したパスを尊重するため - `uv` 経路は `uv.lock` 存在を必須とする。`uvx` 経路はlockを参照しない。両者の使い分けは 利用者プロジェクトの登録済みバージョン（`uv`）か最新バージョン（`uvx`）かの選択を意図する - `direct` フォールバックは `uv`・`uvx`・`mise` の各経路で前提条件を満たさないとき発動し、 `runner_fallback` に退行経路（例: `\"uv->direct\"`）を記録する。利用者環境差で起動失敗するより、 最低限PATH上のバイナリで動くようにするため - `mise` 経路はmise設定記述があり `{command}-version` が既定値 `\"latest\"` のときに限り tool spec部分を省略する。利用者がmise設定で固定したcomponents・バージョンを尊重するため `allow_side_effects=False`（既定）では `mise exec --version` の事前チェックや `mise trust` を行わない。判定関数 `get_mise_active_tools` も副作用OFFで呼び、 未信頼config由来エラーを「記述なし」扱いとして従来形のtool spec組み立てへフォールバックする。 `command-info` サブコマンドの `--check` 無し呼び出しから安全に呼べるようにするためである。 `allow_side_effects=True` 時は判定経路でも `mise-auto-trust` 設定に従いtrust→再呼び出しを許可する。 ツールが特定できない場合は `FileNotFoundError` を、 `{command}-runner` 値の組み合わせ自体が不正な場合は `ValueError` を送出する。": 1,
-    "パッケージ実体がグローバル仮想ストアからsymlinkされる構造に変わった結果、": 1,
+    "ツール起動コマンドラインを構築する（副作用は `allow_side_effects` で制御）。 `{command}-runner` および `{command}-path` の設定に従い、`mise exec ... --` 形式・ `pnpm --package ... dlx ...`形式・`uv run --frozen`形式・`uvx <bin>`形式・直接実行（PATH解決）のいずれかを返す。 `{command}-runner` 値はカテゴリ委譲値（`python-runner` / `js-runner` / `bin-runner`）と 直接指定値（`direct` / `mise` / `uv` / `uvx` / `pnpx` / `pnpm` / `npm` / `npx` / `yarn`）の2分類で扱い、 対等な選択肢として並ぶ。 カテゴリ横断の組み合わせ（例: `mypy-runner = \"pnpm\"`）はバリデーションで拒否せず、 無意味な組み合わせは実行時に解決ロジックがエラー終了する（実装簡潔さ優先）。 解決経路の主要な設計判断は次の通り。 - `{command}-path` 非空指定は最優先で `effective_runner = \"direct\"` 固定とする （`runner_source = \"path-override\"`）。利用者が明示したパスを尊重するため - `uv` 経路は `uv.lock` 存在を必須とする。`uvx` 経路はlockを参照しない。両者の使い分けは 利用者プロジェクトの登録済みバージョン（`uv`）か最新バージョン（`uvx`）かの選択を意図する - `direct` フォールバックは `uv`・`uvx`・`mise` の各経路で前提条件を満たさないとき発動し、 `runner_fallback` に退行経路（例: `\"uv->direct\"`）を記録する。利用者環境差で起動失敗するより、 最低限PATH上のバイナリで動くようにするため - `mise` 経路はmise設定記述があり `{command}-version` が既定値 `\"latest\"` のときに限り tool spec部分を省略する。利用者がmise設定で固定したcomponents・バージョンを尊重するため `allow_side_effects=False`（既定）では `mise exec --version` の事前チェックや `mise trust` を行わない。判定関数 `get_mise_active_tools` も副作用OFFで呼び、 未信頼の設定ファイル由来エラーを「記述なし」扱いとして従来形のtool spec組み立てへフォールバックする。 `command-info` サブコマンドの `--check` 無し呼び出しから安全に呼べるようにするためである。 `allow_side_effects=True` 時は判定経路でも `mise-auto-trust` 設定に従いtrust→再呼び出しを許可する。 ツールが特定できない場合は `FileNotFoundError` を、 `{command}-runner` 値の組み合わせ自体が不正な場合は `ValueError` を送出する。": 1,
+    "パッケージ実体がグローバル仮想ストアからシンボリックリンクされる構造に変わった結果、": 1,
     "公開設定値とeffective_runnerはpnpxを維持するが、バージョンによってオプション解釈が異なる": 1,
     "解決してしまう挙動を回避するため、PATHからmise toolパスを除外したenvを渡す。": 1
   },
@@ -266,21 +266,21 @@
   },
   "pyfltr/config/model.py": {
     "`{command}-severity`に指定可能な値。 - `\"error\"`（既定）: 従来通り。失敗時にJSONL `status=\"failed\"` を返し、パイプライン全体のexit codeも非0となる - `\"warning\"`: 失敗時にJSONL `status=\"warning\"` を返す。`commands_summary.needs_action.warning` に集計するが、 `failure_present` 判定からは除外するため `summary.guidance` のfailure系は出力されず、パイプラインのexit codeにも影響しない": 1,
-    "`~/.config/pyfltr/config.toml`（global設定）に書かれた値をproject側より優先する。": 1,
+    "`~/.config/pyfltr/config.toml`（グローバル設定）に書かれた値をプロジェクト側より優先する。": 1,
     "`~`展開を適用する設定キーのサフィックス集合。 利用者ホームディレクトリ依存のパス（例: `~/dotfiles/.../tool.py`）を設定値として 記述できるようにするため、特定のper-toolキーに限り `~` 展開を適用する。 対象のサフィックスを増やす時は、この集合へ加え、値を読む所で展開する。 `ruff-format-check-args` のような固定名キーも `-check-args` サフィックスで吸収する。 `config-files` / `targets` / `{command}-extend-targets` 等のglobパターン用キーは glob内チルダの意図しない展開を防ぐため対象外とする。 展開規則は要素先頭の `~` に加え、要素内の最初の `=` 直後の `~` も展開する （`--config=~/cfg.toml` を `--config=<HOME>/cfg.toml` に展開）。 `os.path.expanduser` は先頭の `~` のみ展開するため、展開は `pyfltr.command.invocation.expanduser_args` を経由する。 展開タイミングはsubprocess引数組み立て直前（`pyfltr.command.runner.build_commandline` / `build_invocation_argv` および `pyfltr.command.two_step.base` / `pyfltr.command.two_step.prettier` の各経路）で、 `config.values` 読込時点では原文を保持する（`command-info` サブコマンドの `configured_path` / `configured_args` / `configured_extend_args` にも原文が露出する）。": 1,
     "archive/cache系の設定値はマシン単位で揃えたい性質のため、": 1,
     "aube-lock.yamlはmiseが内蔵するnpm互換パッケージマネージャーaubeが`.mise/locks/`配下へ書く。": 1,
-    "global優先キーのSSOT。": 1,
     "https://github.com/github/gitignore/blob/main/Node.gitignore": 1,
     "https://github.com/github/gitignore/blob/master/Python.gitignore": 1,
-    "このロードで実際に発行し、かつ対象キーの由来が`{\"global\"}`（project側で上書きして いない）だった検証警告の集合。`resolve_subproject_configs`が次のロードへの抑止対象として 引き継ぐために参照する。": 1,
+    "このロードで実際に発行し、かつ対象キーの由来が`{\"global\"}`（プロジェクト側で上書きして いない）だった検証警告の集合。`resolve_subproject_configs`が次のロードへの抑止対象として 引き継ぐために参照する。": 1,
+    "グローバル優先キーのSSOT。": 1,
     "コマンドの並び順リスト（ビルトイン順 → カスタムコマンド順）": 1,
     "ビルトイン + カスタムの統合コマンドレジストリ": 1,
     "モジュールトップレベルでの `for` ループ変数のスコープ漏れを避けるため関数経由で適用する": 1,
     "値はflake8・blackの既定値および以下のgitignoreテンプレートを参考に選定する。": 1,
     "範囲拡大時は `docs/guide/configuration.md` と関連テストも併せて更新する（人手同期）。": 1,
     "設定検証警告1件を識別する`(設定キー名, 警告本文)`の組。 キー名だけでは同一キーに対する原因の異なる警告 （例: `my-tool-severity`の「値が不正」と「認識できないキー」）を区別できず、 モノレポでの重複抑止が別原因の警告まで巻き込むため、本文まで含めて識別する。": 1,
-    "通常キーはproject優先（後勝ち）であるのに対して、本集合は逆向きの優先順を持つ。": 1,
+    "通常キーはプロジェクト優先（後勝ち）であるのに対して、本集合は逆向きの優先順を持つ。": 1,
     "（pyrightの `reportPossiblyUnboundVariable` 誤検知も同時に回避）。": 1
   },
   "pyfltr/config/overrides.py": {
@@ -325,7 +325,7 @@
     "パイプライン全体のheartbeat監視。 別スレッドで一定間隔ループし、`pyfltr.output.jsonl_emit.get_last_jsonl_output_time()` から 最終JSONL出力時刻を取得して経過時間を判定する。 発火条件は「最後のJSONL出力から既定 `_HEARTBEAT_THRESHOLD_SECONDS` 秒経過した場合」のみ。 subprocess側のstdout出力の有無は判定材料に含めない（LLMから観測できるのはpyfltr側のJSONL 出力のみで、子プロセスの静粛さは観測対象外のため）。 しきい値超過時は実行中コマンド集合（`{command_name -> start_time}`）から各commandへ `status:\"running\"` レコードを発行する。複数コマンドが同時にハングしている場合も 各コマンドの状態を識別できるよう、実行中の全コマンドそれぞれに発行する設計。 完了時の最終レコード（`status:\"failed\"` / `\"succeeded\"` 等）が必ず後続することを保証する。 text_loggerにも発火を残し、人間向け表示でも進捗が確認できるようにする。 `start()` / `stop()` は `pyfltr.cli.pipeline` の `_execute_pipeline_commands` がコマンド実行の前後で呼ぶ。 `on_command_start(command)` / `on_command_end(command)` は subprocess の開始・終了に フックして登録・削除する。並列実行下のアクセスは `_lock` で保護する。": 1
   },
   "pyfltr/output/jsonl.py": {
-    "1コマンド分のdiagnostic行+command行をJSONL文字列のリストとして生成する。 diagnostic行は`(command, file)`単位で集約され、個別指摘は`messages[]`に並ぶ。 個別指摘の合計件数が`jsonl-diagnostic-limit`を超える場合は `ErrorLocation`列を先頭N件に限定してから集約し、 commandレコードに`truncated.diagnostics_total`を添付する。 切り詰めは`result.archived`がTrueのときのみ適用し、Falseの場合は全件出力する （アーカイブから復元不能な情報欠落を防ぐため）。 判定単位はステージごとの`CommandResult`単位とする。fixステージと 通常ステージは同じ`command`名で別`CommandResult`として渡されるため、 片方のアーカイブ書き込み失敗が他方の切り詰め可否に影響しない。 `quiet=True`のときは以下の全条件を満たす成功時commandレコードを出力しない。 条件を変える時は、`_should_suppress_command_record`の判定とこの一覧を一緒に直す。 - `result.status`が`succeeded`・`formatted`・`skipped`のいずれか - `diagnostic_records`が空 - `diagnostics_truncated`が`False` - `result.slow_tests`が空 - `result.runner_fallback`が`None`（fallback検知は静音時も残す） 上記いずれかを満たさない場合は通常どおりcommandレコードを出力する。 `diagnostic_records`自体は`quiet`の影響を受けず、非空なら常に出力する。": 1
+    "1コマンド分のdiagnostic行+command行をJSONL文字列のリストとして生成する。 diagnostic行は`(command, file)`単位で集約され、個別指摘は`messages[]`に並ぶ。 個別指摘の合計件数が`jsonl-diagnostic-limit`を超える場合は `ErrorLocation`列を先頭N件に限定してから集約し、 commandレコードに`truncated.diagnostics_total`を添付する。 切り詰めは`result.archived`がTrueのときのみ適用し、Falseの場合は全件出力する （アーカイブから復元不能な情報欠落を防ぐため）。 判定単位はステージごとの`CommandResult`単位とする。fixステージと 通常ステージは同じ`command`名で別`CommandResult`として渡されるため、 片方のアーカイブ書き込み失敗が他方の切り詰め可否に影響しない。 `quiet=True`のときは以下の全条件を満たす成功時commandレコードを出力しない。 条件を変える時は、`_should_suppress_command_record`の判定とこの一覧を一緒に直す。 - `result.status`が`succeeded`・`formatted`・`skipped`のいずれか - `diagnostic_records`が空 - `diagnostics_truncated`が`False` - `result.slow_tests`が空 - `result.runner_fallback`が`None`（フォールバック検知は静音時も残す） 上記いずれかを満たさない場合は通常どおりcommandレコードを出力する。 `diagnostic_records`自体は`quiet`の影響を受けず、非空なら常に出力する。": 1
   },
   "pyfltr/output/jsonl_emit.py": {
     "複数行を1つの排他境界で書き込み、heartbeatの最終出力時刻と同期させる。": 1
@@ -431,7 +431,7 @@
     "コマンドの種類（`formatter` / `linter` / `tester`）": 1,
     "ビルトインコマンドか否か": 1,
     "ファイル hash キャッシュの対象にするか否か。 `True`を指定できるのは「ファイル間依存を持たず、設定ファイルもCWDで完結し、 書き込みを伴わないlinter」に限られる。新ツール追加時の判断ミスを防ぐため既定は `False`とし、対象ツールのみ明示的に`True`を指定する。": 1,
-    "モノレポ検出時にサブプロジェクト単位で分割実行するか否か。 `True`（既定）の場合、起点 cwd 配下に複数のマーカー （`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を検出した時に、 対象ファイルをサブプロジェクト別に分類してそれぞれのcwdでツールを起動する。 Python系・JS系・Rust系・.NET系・各種linter/formatter/testerなど、 プロジェクトローカル設定・モジュール解決・lockfileをcwd起点で読むツールが該当する。 `False` の場合、サブプロジェクトを区別せず起点 cwd で1回起動する。 `typos`・`shellcheck`・`shfmt`・`pre-commit` 等、リポジトリ単位で動作する ツールが該当する。 マーカーを1件しか検出しない単一プロジェクト時は、フラグ値に 関わらず従来通り起点 cwd で1回起動する。利用者は `{command}-subproject-aware` 設定キーで個別に上書きできる。": 1,
+    "モノレポ検出時にサブプロジェクト単位で分割実行するか否か。 `True`（既定）の場合、起点 cwd 配下に複数のマーカー （`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を検出した時に、 対象ファイルをサブプロジェクト別に分類してそれぞれのcwdでツールを起動する。 Python系・JS系・Rust系・.NET系・各種linter/formatter/testerなど、 プロジェクトローカル設定・モジュール解決・ロックファイルをcwd起点で読むツールが該当する。 `False` の場合、サブプロジェクトを区別せず起点 cwd で1回起動する。 `typos`・`shellcheck`・`shfmt`・`pre-commit` 等、リポジトリ単位で動作する ツールが該当する。 マーカーを1件しか検出しない単一プロジェクト時は、フラグ値に 関わらず従来通り起点 cwd で1回起動する。利用者は `{command}-subproject-aware` 設定キーで個別に上書きできる。": 1,
     "実行ファイル名": 1,
     "対象ファイルパターン。単一のglob文字列またはglobのリスト。": 1,
     "指定した引数より前へ注入する（Cargoの`--`とcargo-denyの`check`向け）。": 1,
@@ -483,7 +483,7 @@
     "pyfltrの起動時に追加する環境変数。": 1,
     "pyfltrへ位置引数で渡すパス。": 1,
     "uvxが既定でPython 3.15を選ぶ環境では、スタック上限が8MBの場合にsemgrep-coreが異常終了し結果が空になる": 1,
-    "サンプルディレクトリを`git init`し、全ファイルをcommitするか。": 1,
+    "サンプルディレクトリを`git init`し、全ファイルをコミットするか。": 1,
     "サンプルディレクトリ相対のパスと内容。": 1,
     "出力ディレクトリ名と比較入力の識別子に使う一意な名前。": 1,
     "同じ環境変数は採取のpyfltr起動（`uv run --no-sync`）にも渡るが、既存の仮想環境を警告付きでそのまま使う。": 1,
@@ -500,7 +500,7 @@
     "Windowsの`ntpath.expanduser`は`USERPROFILE`を優先するため両方上書きする。": 2
   },
   "tests/command/process_test.py": {
-    "POSIX限定の経路（呼出元の試験はWindowsでskipする）。型チェッカーの誤検知は局所コメントで抑止する。": 1,
+    "POSIX限定の経路（呼出元の試験はWindowsでスキップする）。型チェッカーの誤検知は局所コメントで抑止する。": 1,
     "Popen互換の追加引数を受け取るのみ": 1,
     "WindowsのshUtil.whichはPATHEXTに列挙された拡張子で実行ファイルを判定するため、": 1,
     "contextmanager互換の引数を受け取るのみ": 1,
@@ -523,7 +523,7 @@
     "f-stringはPython 3.12以降で複数のトークンへ分解される。": 1
   },
   "tests/integration/execution_slot_test.py": {
-    "MCPは警告を応答へまとめて返すため、workerが実行枠の待機を始めた通知を同期点にする。": 1,
+    "MCPは警告を応答へまとめて返すため、ワーカーが実行枠の待機を始めた通知を同期点にする。": 1,
     "Windowsの仮想環境の`python.exe`は本体を子プロセスで起動するため、保持者が自ら報告したpidと比べる。": 1
   },
   "tests/integration/external_paths_test.py": {

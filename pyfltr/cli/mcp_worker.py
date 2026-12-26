@@ -18,7 +18,7 @@ import pyfltr.cli.run_storage
 def main() -> int:
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="%(levelname)s: %(message)s")
     if len(sys.argv) != 2 or sys.argv[1] not in pyfltr.cli.mcp_server.TOOL_HANDLERS:
-        sys.stderr.write("MCP workerの処理名が不正です。サーバーから起動してください。\n")
+        sys.stderr.write("MCPワーカーの処理名が不正です。サーバーから起動してください。\n")
         return 1
     handler = pyfltr.cli.mcp_server.TOOL_HANDLERS[sys.argv[1]]
     # 処理中は標準出力を標準エラーへ向けるため、親へ送る行は元の標準出力へ直接書く。 pyfltr: allow-comment
@@ -45,7 +45,7 @@ def main() -> int:
     except mcp.server.mcpserver.exceptions.ToolError as exc:
         response = {"type": "response", "error": str(exc)}
     except Exception:
-        logging.exception("MCP workerの処理に失敗しました")
+        logging.exception("MCPワーカーの処理に失敗しました")
         return 1
     send(response)
     return 0

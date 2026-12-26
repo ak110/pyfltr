@@ -82,7 +82,7 @@ bin-runner経由（既定はmise）で起動する。
     - シークレット検出・SAST: gitleaks（既定は無効）/ semgrep（既定は無効）/ bandit（既定は無効）
     - SQL: sqlfluff（既定は無効）
     - 依存の脆弱性監査: uv-audit / pnpm-audit / npm-audit / yarn-audit（いずれも既定は無効）
-- 統合: pre-commit・prek（`.pre-commit-config.yaml`のhookを統合実行する代替系統。prekはRust製）
+- 統合: pre-commit・prek（`.pre-commit-config.yaml`のフックを統合実行する代替系統。prekはRust製）
     - `preset = "latest"`ではprekが有効、pre-commitが無効になる
     - 両方を有効にすると、同一フックの二重実行についてpyfltrが警告を発行する
 

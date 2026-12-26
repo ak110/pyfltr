@@ -329,7 +329,7 @@ def run_subprocess(
         )
 
 
-# POSIX慣習でtimeout停止に使われる124を踏襲し、シェル経由のtimeout(1)等と整合させる。
+# POSIX慣習でタイムアウト停止に使われる124を踏襲し、シェル経由のtimeout(1)等と整合させる。
 TIMEOUT_RETURNCODE: int = 124
 
 OOM_RETURNCODES: frozenset[int] = frozenset({-9, 137})

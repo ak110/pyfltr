@@ -9,7 +9,7 @@
 - `pyfltr/cli/output_format.py`の`resolve_output_format`:
   出力形式解決ロジック本体
 - `pyfltr/config/model.py`の`ARCHIVE_CONFIG_KEYS`・`CACHE_CONFIG_KEYS`・`GLOBAL_PRIORITY_KEYS`:
-  global優先キーの対象範囲（archive/cache系）
+  グローバル優先キーの対象範囲（archive/cache系）
 - `pyfltr/config/model.py`の`default_global_config_path`:
   グローバル設定パスの解決ロジック
 - `pyfltr/user_cache.py`の`default_cache_root`:
