@@ -122,15 +122,6 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
 RUN curl -fsSL https://mise.run | sh \
     && mv /root/.local/bin/mise /usr/local/bin/mise
 
-# Node.js を mise で先に導入し、その npm 経由で pnpm をシステム共通領域に配置する。
-# pnpm スタンドアロンバイナリは libatomic 等のシステムライブラリ依存があるため、
-# JS 実装の pnpm を npm 経由で導入することで依存範囲を広げない。
-# mise の global 設定は ``MISE_GLOBAL_CONFIG_FILE`` で /cache/mise/config.toml に集約しており、
-# root の解決結果を後段の pyfltr ユーザーがそのまま参照できる。
-RUN mkdir -p /cache/mise/data /cache/mise/cache \
-    && mise use --global node@lts \
-    && npm install -g --prefix=/usr/local pnpm@latest
-
 # 非 root ユーザーを作成し、キャッシュ・pnpm ホームの所有権を移譲する。
 # UID 1001 は GitHub Actions の runner ユーザーと一致させるため固定する。
 # ``container:`` 配下で動かす際、runner が用意する ``/__w/_temp`` 等のホストマウント領域は
@@ -140,6 +131,18 @@ RUN mkdir -p /cache/mise/data /cache/mise/cache \
 RUN useradd --create-home --shell /bin/bash --uid 1001 pyfltr \
     && mkdir -p /cache/uv /cache/pnpm /cache/mise/data /cache/mise/cache /usr/local/pnpm/bin \
     && chown -R pyfltr:pyfltr /cache /usr/local/pnpm
+
+# Node.js を mise で先に導入し、その npm 経由で pnpm をシステム共通領域に配置する。
+# pnpm スタンドアロンバイナリは libatomic 等のシステムライブラリ依存があるため、
+# JS 実装の pnpm を npm 経由で導入することで依存範囲を広げない。
+# mise の global 設定は ``MISE_GLOBAL_CONFIG_FILE`` で /cache/mise/config.toml に集約しており、
+# root の解決結果を後段の pyfltr ユーザーがそのまま参照できる。
+# 所有者の変更を後の RUN へ分けると、導入した全ファイルが新しいレイヤーへ複製される。
+# このため、導入と同じ RUN で pyfltr へ移す。導入後に使わない取得物の控えも、同じ RUN で消す。
+RUN mise use --global node@lts \
+    && npm install -g --prefix=/usr/local pnpm@latest \
+    && rm -rf /cache/mise/cache/downloads-cas /root/.npm \
+    && chown -R pyfltr:pyfltr /cache/mise
 
 # ユーザー名ではなく数値 UID で切り替える (hadolint DL3066 対応)。
 # ホスト側がコンテナー内のユーザー名を解決できない環境（Kubernetes 等）でも実行 UID が定まる。
@@ -222,7 +225,8 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN,required=false \
         vitest \
     && uv tool install yamllint \
     && uv tool install --python 3.14 semgrep \
-    && uv tool install sqlfluff
+    && uv tool install sqlfluff \
+    && rm -rf /cache/mise/cache/downloads-cas
 
 # Stage 2: pyfltr 本体導入。
 # このステージは ``PYFLTR_VERSION`` の更新ごとに再実行されるため、``base`` のキャッシュを
