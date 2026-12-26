@@ -441,6 +441,13 @@ class TestScanText:
             "これで足りません。",
             "驚くべきことに、処理時間が半分になった。",
             "興味深いことに、同じ結果が得られた。",
+            "- 驚くべきことに、処理時間が半分になった。",
+            "1. 興味深いことに、同じ結果が得られた。",
+            "# 驚くべきことに、処理時間が半分になった",
+            "  驚くべきことに、処理時間が半分になった。",
+            "なぜか？驚くべきことに、処理時間が半分になった。",
+            "終わった！興味深いことに、同じ結果が得られた。",
+            "\ufeff驚くべきことに、処理時間が半分になった。",
         ],
     )
     def test_added_entries_detect_positive_boundary_samples(
@@ -485,6 +492,7 @@ class TestScanText:
             "そこで驚くべきことに気づいた。",
             "興味深い結果が得られた。",
             "調査で興味深いことが分かった。",
+            "これは驚くべきことに、処理時間が半分になった例である。",
             "処理を大きく分けて記述する。",
             "工程を大きく分けておく。",
             "本題へ入る前に前提を示す。",
@@ -766,9 +774,9 @@ class TestFencedCodeSkipIntegration:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("abc\n驚くべきことに、速い\n", [(1, 4, "abc\n驚くべきことに、速い")]),
-        ("abc\r\n驚くべきことに、速い\r\n", [(1, 5, "abc\r\n驚くべきことに、速い")]),
-        ("`日本語`\n\n```\n日本語\n```\n驚くべきことに、速い", [(5, 4, "```\n驚くべきことに、速い")]),
+        ("abc\n驚くべきことに、速い\n", [(2, 1, "驚くべきことに、速い")]),
+        ("abc\r\n驚くべきことに、速い\r\n", [(2, 1, "驚くべきことに、速い")]),
+        ("`日本語`\n\n```\n日本語\n```\n驚くべきことに、速い", [(6, 1, "驚くべきことに、速い")]),
         ("bit\n\n3が立つ\n", []),
         ("ascii only\n", []),
     ],
@@ -778,3 +786,9 @@ def test_ascii_lines_keep_positions(
 ) -> None:
     hits = pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
     assert [(line, column, excerpt) for line, column, _, excerpt, _ in hits] == expected
+
+
+def test_match_across_ascii_line_keeps_position() -> None:
+    deny: _PatternList = [(re.compile(r"\n語"), None)]
+    hits = pyfltr.colloquial.check.scan_text("abc\r\n語\n", deny, [])
+    assert [(line, column, excerpt) for line, column, _, excerpt, _ in hits] == [(1, 5, "abc\r\n語")]
