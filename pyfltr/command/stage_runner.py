@@ -251,6 +251,10 @@ def run_stages(
         if hooks.replace_result is not None:
             result = hooks.replace_result(result, stage)
         fix_failure = fix_failures.pop(result.command, None)
+        if fix_failure is not None and fix_failure.only_violations_left and result.returncode is not None:
+            fix_changes[result.command] = fix_failure
+            completed_fix_checks[result.command] = fix_failure.execution_units or []
+            fix_failure = None
         fix_change = fix_changes.pop(result.command, None)
         timing = fix_timings.pop(result.command, None)
         if fix_failure is not None:
@@ -508,7 +512,7 @@ def merge_fix_change(
         if path not in seen:
             seen.add(path)
             merged_fixed_files.append(path)
-    if result.status == "succeeded" and fix_result.formatted:
+    if result.status == "succeeded" and (fix_result.formatted or fix_result.fixed_files):
         normal_timing = pyfltr.command.core_.StageTiming.from_result(result)
         return dataclasses.replace(
             result,

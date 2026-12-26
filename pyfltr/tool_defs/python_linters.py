@@ -76,6 +76,9 @@ COMMANDS: dict[str, CommandInfo] = {
             "ruff-check-fast": True,
             "ruff-check-fix-args": ["--fix", "--unsafe-fixes"],
         },
+        fix_violation_returncode=1,
+        # ruffは修正結果をファイルへ書けない場合も、終了コード1とE902の診断で報告する。 pyfltr: allow-comment
+        fix_error_rules=frozenset({"E902"}),
     ),
     "pyright": CommandInfo(
         type="linter",

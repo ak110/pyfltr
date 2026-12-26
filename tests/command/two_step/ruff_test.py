@@ -120,14 +120,18 @@ def test_ruff_format_by_check_false_skips_check_step(mocker, tmp_path: pathlib.P
     assert result.status == "succeeded"
 
 
-def test_ruff_format_step1_lint_violation_ignored(mocker, tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize(
+    ("step1_output", "expected"),
+    [("lint violation", ""), ("E902 Permission denied", "E902 Permission denied")],
+)
+def test_ruff_format_step1_lint_violation_ignored(mocker, tmp_path: pathlib.Path, step1_output: str, expected: str) -> None:
     target = tmp_path / "sample.py"
     target.write_text("x = 1\n")
 
     def fake_run(cmdline, env, on_output, **_kwargs):
         del env, on_output
         if "check" in cmdline:
-            return subprocess.CompletedProcess(cmdline, returncode=1, stdout="lint violation")
+            return subprocess.CompletedProcess(cmdline, returncode=1, stdout=step1_output)
         return subprocess.CompletedProcess(cmdline, returncode=0, stdout="")
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
@@ -140,6 +144,7 @@ def test_ruff_format_step1_lint_violation_ignored(mocker, tmp_path: pathlib.Path
 
     assert result.status == "succeeded"
     assert result.formatter_failed is False
+    assert result.output == expected
 
 
 def test_ruff_format_step1_internal_error_fails(mocker, tmp_path: pathlib.Path) -> None:

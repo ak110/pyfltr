@@ -39,6 +39,14 @@ def execute_linter_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
         timeout_exceeded=proc.timeout_exceeded,
         retry_count=proc.retry_count,
     )
+    info = request.params.command_info
+    result.only_violations_left = (
+        not proc.timeout_exceeded
+        and proc.returncode == info.fix_violation_returncode
+        and bool(errors)
+        # ruffのconcise形式では、ルールは診断の文面の先頭に入る。 pyfltr: allow-comment
+        and not any((error.rule or error.message.partition(" ")[0]) in info.fix_error_rules for error in errors)
+    )
     if not proc.timeout_exceeded and changed:
         result.fixed_files = changed_files(digests_before, digests_after)
     return result

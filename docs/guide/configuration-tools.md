@@ -94,7 +94,7 @@ cwdのuvプロジェクトに対象ツールが登録されていない場合、
 `ruff-format` は既定の動作として `ruff check --fix --unsafe-fixes` と `ruff format` の2ステップを連続実行する。
 importソートや自動修正可能なlint違反を整形と同時に処理するための挙動。
 
-ステップ1のlint違反（ruff checkのexit 1）は無視され、別途 `ruff-check` コマンドで検出される。
+ステップ1のlint違反（ruff checkのexit 1）は無視して出力にも示さず、別途 `ruff-check` コマンドで検出する。
 設定ミス等によるruffの異常終了（exit 2以上）は失敗と判定する。
 
 ステップ1に`--unsafe-fixes`を既定の引数へ含めているため、自動修正可能な違反を幅広く整形できる。

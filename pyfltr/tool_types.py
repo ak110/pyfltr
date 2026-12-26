@@ -152,6 +152,13 @@ class CommandInfo:
 
     execution_kind: ExecutionKind = "plain"
     fix_execution_kind: ExecutionKind = "linter-fix"
+    fix_violation_returncode: int | None = None
+    """修正段で、処理を終えたうえで違反だけが残ったことを表す終了コード。 pyfltr: allow-comment
+
+    指定したツールは、残った違反を整形後の通常段の結果で判定する。
+    処理の失敗にも同じ終了コードを使うツール（textlintなど）では`None`のままとし、修正段の失敗を最終結果へ残す。
+    """
+    fix_error_rules: frozenset[str] = frozenset()
     execution_enabled_key: str | None = None
     language: str | None = None
     aliases: tuple[str, ...] = ()

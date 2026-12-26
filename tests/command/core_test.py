@@ -159,3 +159,16 @@ def test_merge_keeps_evaluated_without_launch_only_when_every_subproject_finishe
         other.not_applicable = kind == "not_applicable"
         results.append(other)
     assert pyfltr.command.core_.CommandResult.merge(results).evaluated_without_launch is expected
+
+
+@pytest.mark.parametrize(("other_only_violations", "expected"), [(True, True), (False, False)])
+def test_merge_keeps_processing_failure_among_left_violations(*, other_only_violations: bool, expected: bool) -> None:
+    violation = _testconf.make_command_result("ruff-check", returncode=1)
+    violation.only_violations_left = True
+    other = _testconf.make_command_result("ruff-check", returncode=1)
+    other.only_violations_left = other_only_violations
+    succeeded = _testconf.make_command_result("ruff-check", returncode=0)
+
+    merged = pyfltr.command.core_.CommandResult.merge([succeeded, violation, other])
+
+    assert merged.only_violations_left is expected

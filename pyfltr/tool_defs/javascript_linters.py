@@ -49,6 +49,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "eslint-fast": False,
             "eslint-fix-args": ["--fix"],
         },
+        fix_violation_returncode=1,
     ),
     "biome": CommandInfo(
         type="linter",

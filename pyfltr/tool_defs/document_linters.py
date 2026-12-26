@@ -39,6 +39,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "markdownlint-fast": True,
             "markdownlint-fix-args": ["--fix"],
         },
+        fix_violation_returncode=1,
     ),
     "textlint": CommandInfo(
         type="linter",
@@ -192,6 +193,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "markdown-structure-fast": True,
             "markdown-structure-fix-args": ["--fix"],
         },
+        fix_violation_returncode=1,
     ),
     "comment-check": CommandInfo(
         type="linter",

@@ -656,6 +656,10 @@ pyfltr run --allow-external-paths --commands=textlint,markdownlint ~/.claude/pla
 fixステージでは`{command}-fix-args`が定義された有効なlinterを`--fix`付きで順次実行する。
 対象ツールは`ruff-check` / `textlint` / `markdownlint` / `eslint` / `biome` / `cargo-clippy`など。
 `ruff check --fix` → `ruff format` → `ruff check`のような2段階処理をpyfltrのパイプライン全体で実現する位置づけ。
+`ruff-check` / `eslint` / `markdownlint` / `markdown-structure`では、fixステージで残った違反が整形で解消すれば成功となる。
+ただし、`--fail-fast`の指定時は整形へ進まないため失敗となる。
+pyfltrが違反を読み取れない出力形式（`ruff-check-json = false`でのruffの既定の形式など）でも、fixステージの失敗を残す。
+その他のツールは違反の残りと修正処理の失敗を区別できないため、fixステージの失敗を最終結果に残す。
 
 カスタムコマンドでも`pyproject.toml`の`[tool.pyfltr.custom-commands.<name>]`に`fix-args = [...]`を定義すれば
 fixステージの対象になる。

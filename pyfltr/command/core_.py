@@ -351,6 +351,7 @@ class CommandResult:
 
     execution_units: "list[pyfltr.command.execution_details.ExecutionUnit] | None" = None
     execution_interrupted: bool = False
+    only_violations_left: bool = False
     fix_stage_timing: StageTiming | None = None
     normal_stage_timing: StageTiming | None = None
 
@@ -549,6 +550,7 @@ class CommandResult:
         any_timeout = any(r.timeout_exceeded for r in results)
         any_resolution_failed = any(r.resolution_failed for r in results)
         any_archived = any(r.archived for r in results)
+        unsuccessful = [r for r in results if r.needs_rerun]
 
         return cls(
             command=head.command,
@@ -584,6 +586,7 @@ class CommandResult:
                 else None
             ),
             execution_interrupted=any(result.execution_interrupted for result in results),
+            only_violations_left=bool(unsuccessful) and all(r.only_violations_left for r in unsuccessful),
         )
 
     def get_status_text(self) -> str:

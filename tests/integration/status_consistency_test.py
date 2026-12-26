@@ -352,3 +352,51 @@ fix-args = ["--fix"]
     run_id = store.list_runs(limit=1)[0].run_id
     assert store.read_tool_meta(run_id, "fixable")["status"] == "failed"
     assert "fix exception" in store.read_tool_output(run_id, "fixable")
+
+
+@pytest.mark.parametrize(
+    ("returncode", "output"),
+    [
+        pytest.param(
+            1,
+            json.dumps(
+                [
+                    {"code": code, "filename": "input.py", "location": {"row": 1, "column": 1}, "message": message}
+                    for code, message in (("E501", "Line too long"), ("E902", "Permission denied (os error 13)"))
+                ]
+            ),
+            id="書込失敗の診断",
+        ),
+        pytest.param(1, "input.py:1:1: E902 Permission denied (os error 13)", id="構造化されない書込失敗の診断"),
+        pytest.param(1, "Permission denied: failed to launch", id="診断のない終了1"),
+        pytest.param(2, "input.py:1:1: E501 Line too long\nPermission denied", id="異常終了"),
+    ],
+)
+def test_builtin_fix_processing_failure_survives_normal_success(
+    tmp_path: pathlib.Path,
+    mocker: typing.Any,
+    monkeypatch: pytest.MonkeyPatch,
+    returncode: int,
+    output: str,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text("[tool.pyfltr]\nruff-check = true\n", encoding="utf-8")
+    (tmp_path / "input.py").write_text("x = 1\n", encoding="utf-8")
+    cache_root = tmp_path / "cache"
+    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(cache_root))
+
+    def _run(commandline: list[str], *_args: typing.Any, **_kwargs: typing.Any) -> subprocess.CompletedProcess[str]:
+        if "--fix" in commandline:
+            return subprocess.CompletedProcess(commandline, returncode=returncode, stdout=output)
+        return subprocess.CompletedProcess(commandline, returncode=0, stdout="[]")
+
+    mocker.patch("pyfltr.command.process.run_subprocess", side_effect=_run)
+
+    exit_code = pyfltr.cli.main.run(
+        ["run", "--work-dir", str(tmp_path), "--commands=ruff-check", "--no-cache", "--no-gitignore", "--output-format=jsonl"]
+    )
+
+    assert exit_code == 1
+    store = pyfltr.state.archive.ArchiveStore(cache_root=cache_root)
+    run_id = store.list_runs(limit=1)[0].run_id
+    assert store.read_tool_meta(run_id, "ruff-check")["status"] == "failed"
+    assert "Permission denied" in store.read_tool_output(run_id, "ruff-check")

@@ -43,7 +43,9 @@ def _run_ruff_two_step(request: pyfltr.command.core_.ExecutionRequest, *, check_
     step2_proc = run_step(request.params.commandline)
     step2_formatted = step2_proc.returncode == 1
 
-    output = (step1_proc.stdout + step2_proc.stdout).strip()
+    # 違反の残りはruff-checkが整形後の内容で報告する。書込失敗を表すE902は、ここで落とすと届かない。 pyfltr: allow-comment
+    only_violations_left = step1_proc.returncode == 1 and not step1_proc.timeout_exceeded and "E902" not in step1_proc.stdout
+    output = (("" if only_violations_left else step1_proc.stdout) + step2_proc.stdout).strip()
     elapsed = time.perf_counter() - request.start_time
 
     timeout_exceeded = step1_proc.timeout_exceeded or step2_proc.timeout_exceeded
