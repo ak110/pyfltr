@@ -7,6 +7,7 @@ import markdown_it
 import markdown_it.rules_inline
 import markdown_it.token
 
+_LINE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
 _COMMENT = re.compile(r"<!--[\s\S]*?(?:-->|$)")
 _LIST = re.compile(r"^(\s*)(?:[-+*]|\d+[.)])(\s+)")
 _TEMPLATE_DELIMITERS = (("{%", "%}"), ("{{", "}}"), ("{#", "#}"))
@@ -50,7 +51,7 @@ def _mask(text: str) -> str:
 
 
 def _excluded_source(text: str) -> str:
-    lines = text.splitlines(keepends=True)
+    lines = _LINE.findall(text)
     if lines and lines[0].strip("\ufeff\r\n") == "---":
         for end in range(1, len(lines)):
             if lines[end].strip() in {"---", "..."}:
@@ -196,7 +197,7 @@ def _has_template(text: str) -> bool:
 
 def inspect(text: str, *, fix: bool = False) -> tuple[list[Issue], dict[int, str]]:
     source = _excluded_source(text)
-    lines = source.splitlines(keepends=True)
+    lines = _LINE.findall(source)
     offsets = [0]
     for line in lines:
         offsets.append(offsets[-1] + len(line))

@@ -201,3 +201,36 @@ def test_generic_commas_do_not_split_helper_arguments(tmp_path: pathlib.Path, na
     result = _run(tmp_path, "pyfltr.test_copies", "--json", name)
     assert result.returncode == 1, result.stderr
     assert [item["kind"] for item in json.loads(result.stdout)["diagnostics"]] == ["constant-only"]
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("division.test.ts", "const r = (a / 2) * b / 3;"),
+        ("regex.test.ts", "const r = /[\"'`(]/.test(a);"),
+        ("keywords.test.ts", "for (const m of /[(]/g) {}\nif (a) b(); else /[(]/.exec(s);\ndo /[(]/.exec(s); while (a);"),
+        ("in.test.ts", 'const k = "x" in /[(]/;'),
+        ("continuation.test.ts", "const h = `\\\n<p>`; const s = 'a\\\nb';"),
+        ("template.test.ts", 'const s = `${a ? `(${b}` : ""}`; const t = `${xs.map((x) => `${x})`)}`;'),
+        ("typed.test.tsx", "render(<Select<string> value='a'>don't</Select>);"),
+        ("quote.test.tsx", "render(<p>don't do</p>);"),
+        ("paren.test.tsx", "render(<p>it is ok :)</p>);"),
+        ("attribute.test.tsx", "render(<p title='a\\'>`{`)`}</p>);"),
+    ],
+)
+def test_valid_literals_are_not_input_errors(tmp_path: pathlib.Path, name: str, body: str) -> None:
+    prefix = 'import { LABEL } from "./app";\ntest("label", () => {\n'
+    suffix = '\nexpect(LABEL).toBe("ok");\n});\n'
+    (tmp_path / name).write_text(prefix + body + suffix, encoding="utf-8")
+    result = _run(tmp_path, "pyfltr.test_copies", "--json", name)
+    assert result.returncode == 1, result.stderr
+    assert [item["kind"] for item in json.loads(result.stdout)["diagnostics"]] == ["constant-only"]
+
+
+@pytest.mark.parametrize("body", ["render(<p>text</p>;", "const a = 'text;", "const r = (a / 2 * b / 3;"])
+def test_unclosed_literals_are_input_errors(tmp_path: pathlib.Path, body: str) -> None:
+    name = "sample.test.tsx"
+    (tmp_path / name).write_text(f'test("label", () => {{\n{body}\n}});\n', encoding="utf-8")
+    result = _run(tmp_path, "pyfltr.test_copies", "--json", name)
+    assert result.returncode == 2
+    assert [item["kind"] for item in json.loads(result.stdout)["diagnostics"]] == ["input-error"]

@@ -1,6 +1,7 @@
 import dataclasses
 import re
 
+import pyfltr.comment_check.check
 from pyfltr.test_copies.model import COPY_KINDS, TestFunction, combine
 
 
@@ -19,13 +20,14 @@ class _Token:
 
 def _tokens(source: str, rust: bool) -> tuple[list[_Token], dict[int, str]]:
     quoted = (
-        r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\\n])\'' if rust else r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`'
+        r'"(?:\\[\s\S]|[^"\\])*"|\'(?:\\[\s\S]|[^\'\\\n])\''
+        if rust
+        else r'"(?:\\[\s\S]|[^"\\])*"|\'(?:\\[\s\S]|[^\'\\\n])*\'|`(?:\\[\s\S]|[^`\\])*`'
     )
-    regex = r"(?P<regex>/(?:\\.|[^/\\\n\[]|\[(?:\\.|[^\]\\])*\])+/[a-z]*)|" if not rust else ""
     pattern = re.compile(
         r"(?P<space>\s+)|(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)|"
         r'(?P<raw>r(?P<hash>\#*)"[\s\S]*?"(?P=hash))|'
-        f"(?P<string>{quoted})|" + regex + r"(?P<word>[\w$]+)|(?P<operator>=>|===|!==|==|!=|::|&&|\|\||.)",
+        f"(?P<string>{quoted})|" + r"(?P<word>[\w$]+)|(?P<operator>=>|===|!==|==|!=|::|&&|\|\||.)",
         re.UNICODE,
     )
     tokens: list[_Token] = []
@@ -35,14 +37,14 @@ def _tokens(source: str, rust: bool) -> tuple[list[_Token], dict[int, str]]:
         value = match.group()
         group = match.lastgroup
         if group == "comment":
-            for offset, part in enumerate(value.splitlines()):
+            for offset, part in enumerate(value.split("\n")):
                 comments[line + offset] = part
         elif group != "space":
             if value == "/" and source[match.end() : match.end() + 1] == "*":
                 raise _InputError(line, "コメントが閉じていない")
             if value in {'"', "`"} or (value == "'" and not rust):
                 raise _InputError(line, "閉じていない文字列")
-            tokens.append(_Token(value, line, group in {"string", "raw", "regex"} or value.isdecimal()))
+            tokens.append(_Token(value, line, group in {"string", "raw"} or value.isdecimal()))
         line += value.count("\n")
     return tokens, comments
 
@@ -292,9 +294,12 @@ def _ts_test_body(tokens: list[_Token], pairs: dict[int, int], call: int) -> tup
     return None
 
 
-def analyze_foreign(source: str, rust: bool) -> tuple[list[TestFunction], dict[int, str]]:
+def analyze_foreign(source: str, suffix: str) -> tuple[list[TestFunction], dict[int, str]]:
+    rust = suffix == ".rs"
     if rust and not re.search(r"#\s*\[\s*test\s*\]", source):
         return [], {}
+    if not rust:
+        source = pyfltr.comment_check.check.mask_js_literals(source, suffix)
     tokens, comments = _tokens(source, rust)
     if rust and not any(_is_rust_test(tokens, index) for index in range(len(tokens))):
         return [], {}

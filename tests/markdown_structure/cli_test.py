@@ -281,3 +281,17 @@ def test_lint_without_fix_explains_auto_fix_disabled_and_how_to_fix(tmp_path: pa
     assert "自動修正は無効" in result.stdout
     assert "--fix付きで実行するか手動で改行する" in result.stdout
     assert "自動修正の対象" not in result.stdout
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85", "\v", "\f", "\x1c", "\x1d", "\x1e"])
+def test_fix_locates_break_after_special_separator(tmp_path: pathlib.Path, separator: str) -> None:
+    target = tmp_path / "sample.md"
+    head = f"あ{separator}い\n\n"
+    target.write_text(f"{head}一つ目。二つ目。\n", encoding="utf-8", newline="")
+
+    result = _run(target)
+    assert result.returncode == 1
+    assert [line.split(": ")[0] for line in result.stdout.splitlines()] == [f"{_where(target)}:3:4"]
+
+    assert _run("--fix", target).returncode == 0
+    assert target.read_bytes().decode("utf-8") == f"{head}一つ目。\n二つ目。\n"

@@ -88,9 +88,7 @@ def main(argv: list[str] | None = None) -> int:
                     continue
                 source = path.read_text(encoding="utf-8")
                 functions, comments = (
-                    analyze_python(source, path, root, loaded)
-                    if language == "python"
-                    else analyze_foreign(source, language == "rust")
+                    analyze_python(source, path, root, loaded) if language == "python" else analyze_foreign(source, path.suffix)
                 )
                 entry["status"] = "analyzed" if functions else "out_of_scope"
                 for line, message in _exceptions(functions, comments):

@@ -55,6 +55,39 @@ def test_candidates(suffix: str, source: str, expected: str | None) -> None:
 
 
 @pytest.mark.parametrize(
+    ("suffix", "source", "expected"),
+    [
+        (".sh", "x=$((1<<2))\n# a\n", ["a"]),
+        (".sh", "(( y = 1 << 3 ))\n# a\n", ["a"]),
+        (".sh", 'x="$(( (1<<2) + 1 ))"\n# a\n', ["a"]),
+        (".sh", "((cat <<EOF) )\n# literal\nEOF\n# a\n", ["a"]),
+        (".sh", "y=$((cat <<EOF) | (cat))\n# literal\nEOF\n# a\n", ["a"]),
+        (".sh", "x=$'it\\'s'\n# a\necho 'b'\n# c\n", ["a", "c"]),
+        (".sh", "x=$$'a\\'\n# a\n", ["a"]),
+        (".sh", "x=\\$'a\\'\n# a\n", ["a"]),
+        (".tsx", "const f = <T extends unknown>(x: T) => x;\n// a\n// b\n", ["a", "b"]),
+        (".tsx", "const f = <T extends Map<string, number>, U>(x: T) => x;\n// a\n", ["a"]),
+        (".tsx", "const f = <const T,>(x: T) => x;\n// a\n", ["a"]),
+        (".tsx", "const f = <T = unknown,>(x: T) => x;\n// a\n", ["a"]),
+        (".tsx", 'const a = <Foo extends="b">// text</Foo>;\n// a\n', ["a"]),
+        (".tsx", "const a = <Foo extends>// text</Foo>;\n// a\n", ["a"]),
+        (".ts", "const a = x! / 2; // a\nlet y = z / 3; // b\n", ["a", "b"]),
+        (".ts", "const a = x[0]! / 2; // a\nlet y = f()! / 3; // b\n", ["a", "b"]),
+        (".ts", "if (!/[//]/.test(s)) return !/[//]/.test(t); // a\n", ["a"]),
+        (".ts", "if (a) b(); else !/[//]/.test(s); // a\n", ["a"]),
+        (".ts", "a\n!/[//]/.test(s); // a\n", ["a"]),
+        (".ts", "const a = b !== /[//]/; // a\n", ["a"]),
+        (".ts", "for (const m of /[/*]/.exec(s)) {} // a\n// b\n", ["a", "b"]),
+        (".ts", "const a = Foo.of / 2; // a\nlet y = z / 3; // b\n", ["a", "b"]),
+        (".tsx", "const f = <T extends[number]>(x: T) => x;\n// a\n", ["a"]),
+        (".tsx", "const a = <p><Select<(x: A) => B> value='a'>// text</Select></p>;\n// a\n", ["a"]),
+    ],
+)
+def test_comments_after_ambiguous_syntax(suffix: str, source: str, expected: list[str]) -> None:
+    assert [comment.normalized for comment in candidates(source, suffix, [])] == expected
+
+
+@pytest.mark.parametrize(
     "directive",
     [
         "noqa: F401",

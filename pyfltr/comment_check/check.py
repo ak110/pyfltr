@@ -75,7 +75,28 @@ _RUST_RAW = re.compile(r'(?:br|cr|r)(#*)"')
 _CS_RAW = re.compile(r'(\$*)("{3,})')
 _CS_INTERPOLATED = re.compile(r'(?:\$@|@\$|\$)"')
 _JSX_TAG = re.compile(r"<(?:[a-zA-Z][\w.:-]*)?(?=[\s/>])")
+_TSX_GENERIC = re.compile(
+    r"<(?:const\s+[\w$]+\s*>|(?:const\s+)?[A-Za-z_$][\w$]*(?:\s*[,=]|\s+extends(?![\w$-])\s*(?![\s=>/])))"
+)
 _IDENTIFIER = re.compile(r"[\w$]+")
+_JSX_TYPED_TAG = re.compile(r"<[a-zA-Z][\w.]*(?=<)")
+_BEFORE_OPERAND = frozenset(
+    {
+        "return",
+        "throw",
+        "case",
+        "yield",
+        "typeof",
+        "void",
+        "delete",
+        "await",
+        "else",
+        "do",
+        "in",
+        "of",
+        "instanceof",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,8 +219,57 @@ def _heredoc_word(source: str, start: int) -> tuple[str, int] | None:
     return ("".join(parts), i) if parts else None
 
 
-def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator[tuple[int, str]]:
+def _arithmetic_end(source: str, start: int) -> int:
+    depth = 0
+    for i in range(start, len(source)):
+        if source[i] == "(":
+            depth += 1
+        elif source[i] == ")":
+            if depth == 0:
+                return i if source.startswith("))", i) else start
+            depth -= 1
+    return start
+
+
+def _jsx_tag_end(source: str, start: int, suffix: str) -> int | None:
+    if suffix != ".tsx" or not (tag := _JSX_TYPED_TAG.match(source, start)):
+        return start + 1 if _JSX_TAG.match(source, start) else None
+    depth = 0
+    for i in range(tag.end(), len(source)):
+        if source[i] == "<":
+            depth += 1
+        elif source[i] == ">" and source[i - 1] != "=":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return None
+
+
+def _in_template(expressions: list[tuple[_Quote | str, int]]) -> bool:
+    return any(isinstance(resume, _Quote) for resume, _ in expressions)
+
+
+def _mask_nested_templates(masked: list[str], start: int, end: int) -> None:
+    if masked[end - 1] == "`":
+        masked[start + 1 : end - 1] = [" " if char == "`" else char for char in masked[start + 1 : end - 1]]
+
+
+def _blank(masked: list[str], start: int, end: int) -> None:
+    masked[start:end] = [char if char == "\n" else " " for char in masked[start:end]]
+
+
+def mask_js_literals(source: str, suffix: str) -> str:
+    masked = list(source)
+    for _ in _code_offsets(source, suffix, masked=masked):
+        pass
+    return "".join(masked)
+
+
+def _code_offsets(
+    source: str, suffix: str, *, svelte: bool = False, masked: list[str] | None = None
+) -> Iterator[tuple[int, str]]:
     i = 0
+    arithmetic_end = template_start = 0
     regex_allowed = True
     control_keyword = False
     control_parens: list[tuple[bool, bool | None]] = []
@@ -239,13 +309,20 @@ def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator
                 expressions.append((jsx_mode, 0))
                 jsx_mode = ""
                 regex_allowed = True
-            elif jsx_mode == "text" and char == "<" and (_JSX_TAG.match(source, i) or source.startswith("</", i)):
+            elif jsx_mode == "text" and source.startswith("</", i):
                 jsx_mode = "tag"
-                jsx_closing = source.startswith("</", i)
-                if jsx_closing:
-                    i += 1
+                jsx_closing = True
+                i += 1
+            elif jsx_mode == "text" and char == "<" and (tag_end := _jsx_tag_end(source, i, "" if svelte else suffix)):
+                jsx_mode = "tag"
+                jsx_closing = False
+                i = tag_end
+                continue
             elif jsx_mode == "tag" and char in {"'", '"'}:
-                i = _quoted_end(source, i + 1, char, "")
+                end = _quoted_end(source, i + 1, char, "")
+                if masked is not None and source[end - 1] == char:
+                    _blank(masked, i + 1, end - 1)
+                i = end
                 continue
             elif jsx_mode == "tag" and char == ">":
                 self_closing = source[i - 1] == "/"
@@ -256,13 +333,22 @@ def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator
                     jsx_roots.pop()
                     jsx_mode = ""
                     regex_allowed = False
+            elif jsx_mode == "text" and masked is not None:
+                _blank(masked, i, i + 1)
             i += 1
             continue
-        if jsx and not svelte and regex_allowed and char == "<" and _JSX_TAG.match(source, i):
+        if (
+            jsx
+            and not svelte
+            and regex_allowed
+            and char == "<"
+            and not (suffix == ".tsx" and _TSX_GENERIC.match(source, i))
+            and (tag_end := _jsx_tag_end(source, i, suffix))
+        ):
             jsx_roots.append(0)
             jsx_mode = "tag"
             jsx_closing = False
-            i += 1
+            i = tag_end
             continue
         if expressions:
             resume, depth = expressions[-1]
@@ -279,10 +365,14 @@ def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator
                     i, hole = resume.next_piece(source, i)
                     if hole:
                         expressions.append((resume, 0))
+                    elif masked is not None and not _in_template(expressions):
+                        _mask_nested_templates(masked, template_start, i)
                     regex_allowed = hole
                 continue
             if char in {opening, closer[0]}:
                 expressions[-1] = resume, depth + (1 if char == opening else -1)
+        if shell and source.startswith("((", i - 1) and i:
+            arithmetic_end = max(arithmetic_end, _arithmetic_end(source, i + 1))
         if heredocs and char == "\n":
             for marker, strip_tabs in heredocs:
                 while i < len(source):
@@ -294,6 +384,7 @@ def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator
             heredocs.clear()
         elif (
             shell
+            and i >= arithmetic_end
             and not source.startswith("<<<", i)
             and not (i and source[i - 1] == "<")
             and (heredoc := _HEREDOC.match(source, i))
@@ -344,10 +435,18 @@ def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator
             continue
         elif (js and char == "`") or (shell and char == '"'):
             quote = _Quote(char, "${" if js else "$(", "}" if js else ")", "\\")
+            if not _in_template(expressions):
+                template_start = i
             i, hole = quote.next_piece(source, i + 1)
             if hole:
                 expressions.append((quote, 0))
             regex_allowed = hole
+            continue
+        elif shell and source.startswith("$$", i):
+            i += 2
+            continue
+        elif shell and source.startswith("$'", i):
+            i = _quoted_end(source, i + 2, "'", "\\")
             continue
         elif char in {"'", '"'} or (shell and char == "`"):
             if suffix != ".rs" or char != "'" or _RUST_CHAR.match(source, i):
@@ -356,6 +455,9 @@ def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator
                 regex_allowed = False
                 continue
         elif js and char == "/" and regex_allowed and (literal := _REGEX.match(source, i)):
+            if masked is not None:
+                masked[i] = masked[literal.end() - 1] = '"'
+                _blank(masked, i + 1, literal.end() - 1)
             i = literal.end()
             regex_allowed = False
             continue
@@ -372,7 +474,7 @@ def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator
                 pending_function = previous_symbol in {"", ";", "{", "}", "export", "default"}
             block_keyword = identifier[0] in {"else", "try", "finally", "do"}
             control_keyword = identifier[0] in {"if", "while", "for", "switch", "with", "catch"}
-            regex_allowed = identifier[0] in {"return", "throw", "case", "yield", "typeof", "void", "delete", "await"}
+            regex_allowed = identifier[0] in _BEFORE_OPERAND and previous_symbol != "."
             i = identifier.end()
             previous_symbol = identifier[0]
             continue
@@ -388,6 +490,9 @@ def _code_offsets(source: str, suffix: str, *, svelte: bool = False) -> Iterator
                 regex_allowed = js_blocks.pop()
             elif char == ")" and control_parens:
                 regex_allowed, function_body = control_parens.pop()
+            elif char == "!":
+                newline_before = not source[source.rfind("\n", 0, i) + 1 : i].strip()
+                regex_allowed = regex_allowed or newline_before
             else:
                 regex_allowed = char in "=([{,:;!&|?+-*%~^<>/"
             previous_symbol = char
