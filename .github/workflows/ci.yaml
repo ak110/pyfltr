@@ -261,15 +261,6 @@ jobs:
         # 既定シェル（PowerShell）でもbash継続`\`に依存せず動くよう単一行で記述する。
         run: mise use --global shellcheck@latest shfmt@latest actionlint@latest pinact@latest github:editorconfig-checker/editorconfig-checker@latest taplo@latest hadolint@latest gitleaks@latest
 
-      - name: Install smoke test tooling via uv
-        # いずれもpyfltr本体依存に含まれるが、スモークテストでのPATH解決を
-        # 確実にするためWindowsランナーへ個別に導入する。
-        run: |
-          uv tool install yamllint
-          uv tool install typos
-          uv tool install pre-commit
-          uv tool install prek
-
       - name: Install dependencies
         run: uv sync --all-groups --all-extras
 

@@ -150,9 +150,9 @@ def test_cli_runs_overlap_with_two_slots(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 
 @pytest.mark.timeout(240)
-@pytest.mark.parametrize("entry", ["cli", "mcp", "python"])
+@pytest.mark.usefixtures("_disable_faulthandler_timeout")
 def test_short_validation_completes_while_next_normal_waits(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, entry: str
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, subtests: pytest.Subtests
 ) -> None:
     monkeypatch.setenv(pyfltr.command.execution_slot.RESERVE_SHORT_SLOT_ENV, "1")
     monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "2")
@@ -160,52 +160,64 @@ def test_short_validation_completes_while_next_normal_waits(
     release = tmp_path / "release-a"
     project_a = helper.make_project(tmp_path, "a", log=log, release=release)
     project_b = helper.make_project(tmp_path, "b", log=log, release=None)
-    project_short = helper.make_project(tmp_path, "short", log=log, release=None)
-    match entry:
-        case "mcp":
-            short_argv = [sys.executable, "-c", _PRIORITY_MCP_CLIENT, "short"]
-        case "python":
-            short_argv = [
-                sys.executable,
-                "-c",
-                _SHORT_API_SCRIPT,
-                str(tmp_path / "probe.py"),
-                str(helper.record_path(log, "short")),
-                "short",
-                "-",
-                "0",
-            ]
-        case _:
-            short_argv = [*helper.pyfltr_argv("run"), "--slot-short"]
+    short_runs = {
+        "cli": [*helper.pyfltr_argv("run"), "--slot-short"],
+        "mcp": [sys.executable, "-c", _PRIORITY_MCP_CLIENT, "short"],
+        "python": [
+            sys.executable,
+            "-c",
+            _SHORT_API_SCRIPT,
+            str(tmp_path / "probe.py"),
+            str(helper.record_path(log, "python")),
+            "python",
+            "-",
+            "0",
+        ],
+    }
 
-    with helper.start(helper.pyfltr_argv("run"), project_a) as run_a:
+    with helper.start(helper.pyfltr_argv("run"), project_a) as run_a, contextlib.ExitStack() as stack:
         try:
             helper.wait_for(
                 lambda: helper.started(log, "a"), expected="Aが開始する", observed=lambda: helper.describe(log, run_a)
             )
-            with helper.start(helper.pyfltr_argv("run"), project_b) as run_b:
-                try:
-                    helper.wait_for(
-                        lambda: helper.waiting_notified(run_b),
-                        expected="Aが1枠だけ保持している間もBは待機する",
-                        observed=lambda: helper.describe(log, run_a, run_b),
-                    )
-                    with helper.start(short_argv, project_short) as run_short:
+            run_b = stack.enter_context(helper.start(helper.pyfltr_argv("run", output_format="text"), project_b))
+            helper.wait_for(
+                lambda: helper.waiting_notified(run_b),
+                expected="Aが1枠だけ保持している間もBは待機する",
+                observed=lambda: helper.describe(log, run_a, run_b),
+            )
+            owners = pyfltr.command.execution_slot.read_owners()
+            assert len(owners) == 1
+            for entry, argv in short_runs.items():
+                with subtests.test(entry):
+                    project = helper.make_project(tmp_path, entry, log=log, release=None)
+                    with helper.start(argv, project) as run_short:
                         assert run_short.wait(timeout=60) == 0, helper.describe(log, run_a, run_b, run_short)
+                    if entry != "python":
+                        if entry == "mcp":
+                            response = json.loads(run_short.stdout)
+                            assert response["exit_code"] == 0
+                            assert response["completion"] == "completed"
+                            run_id = response["run_id"]
+                        else:
+                            run_id = helper.header_run_id(run_short)
+                        archive = pyfltr.state.archive.ArchiveStore()
+                        assert archive.read_meta(run_id)["exit_code"] == 0
+                        assert f"probe output {entry}" in archive.read_tool_output(run_id, helper.PROBE_COMMAND)
                     spans = helper.intervals(log)
-                    assert set(spans) == {"a", "short"}, spans
-                    assert spans["short"][1] is not None, spans
-                    assert spans["a"][1] is None, spans
-                    assert run_a.process.poll() is None
-                    release.touch()
-                    assert run_a.wait() == 0, run_a.stderr
-                    assert run_b.wait() == 0, run_b.stderr
-                finally:
-                    release.touch()
+                    assert spans[entry][1] is not None, spans
+                    assert spans["a"][1] is None and "b" not in spans, spans
+                    assert run_a.process.poll() is None and run_b.process.poll() is None
+                    assert pyfltr.command.execution_slot.read_owners() == owners
+                    assert pyfltr.command.execution_slot.waiter_count() == 1
         finally:
             release.touch()
-    _assert_after(log, "short", "b")
+        assert run_a.wait() == 0, run_a.stderr
+        assert run_b.wait() == 0, run_b.stderr
+    assert helper.intervals(log)["b"][1] is not None
     _assert_after(log, "a", "b")
+    for entry in short_runs:
+        _assert_after(log, entry, "b")
 
 
 @pytest.mark.timeout(240)
