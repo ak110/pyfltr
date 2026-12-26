@@ -14,6 +14,7 @@ import ulid
 
 import pyfltr.config.config
 import pyfltr.config.model
+import pyfltr.file_lock
 import pyfltr.grep_.transaction
 import pyfltr.paths
 import pyfltr.state.json_file
@@ -108,6 +109,10 @@ def _read_meta(path: pathlib.Path) -> dict[str, typing.Any]:
     return meta
 
 
+def _lock_path(history_dir: pathlib.Path) -> pathlib.Path:
+    return history_dir.with_name(f"{history_dir.name}.lock")
+
+
 class ReplaceHistoryStore:
     def __init__(self, history_root: pathlib.Path | None = None) -> None:
         self._history_root = history_root if history_root is not None else default_history_root()
@@ -191,13 +196,24 @@ class ReplaceHistoryStore:
         file_changes: list[dict[str, typing.Any]],
         policy: ReplaceHistoryPolicy,
     ) -> None:
+        lock = pyfltr.file_lock.FileLock(_lock_path(self._history_root / replace_id))
         try:
-            self.save_replace(replace_id, command_meta=command_meta, file_changes=file_changes)
-        except OSError as exc:
-            raise ReplaceFailure(
-                f"置換履歴を保存できないため、対象ファイルは変更していません。原因: {exc}。"
-                f"保存先 {self.history_root} の権限と空き容量を確認して再実行してください。"
-            ) from exc
+            try:
+                if not lock.try_acquire():
+                    raise FileExistsError(replace_id)
+                self.save_replace(replace_id, command_meta=command_meta, file_changes=file_changes)
+            except OSError as exc:
+                raise ReplaceFailure(
+                    f"置換履歴を保存できないため、対象ファイルは変更していません。原因: {exc}。"
+                    f"保存先 {self.history_root} の権限と空き容量を確認して再実行してください。"
+                ) from exc
+            self._write_and_cleanup(replace_id, file_changes, policy)
+        finally:
+            lock.release(remove=True)
+
+    def _write_and_cleanup(
+        self, replace_id: str, file_changes: list[dict[str, typing.Any]], policy: ReplaceHistoryPolicy
+    ) -> None:
         updates = [
             pyfltr.grep_.transaction.FileUpdate(pathlib.Path(change["file"]), change["before_bytes"], change["after_bytes"])
             for change in file_changes
@@ -207,7 +223,7 @@ class ReplaceHistoryStore:
         except pyfltr.grep_.transaction.WriteFailure as exc:
             raise ReplaceFailure(exc.describe(), replace_id=replace_id) from exc
         try:
-            self.cleanup(policy, current_replace_id=replace_id)
+            self.cleanup(policy)
         except OSError as exc:
             pyfltr.warnings_.emit_warning(
                 source="replace-history",
@@ -287,7 +303,7 @@ class ReplaceHistoryStore:
                 continue
         return result
 
-    def cleanup(self, policy: ReplaceHistoryPolicy, *, current_replace_id: str | None = None) -> list[str]:
+    def cleanup(self, policy: ReplaceHistoryPolicy) -> list[str]:
         retention_policy = pyfltr.state.retention.RetentionPolicy(
             max_entries=policy.max_entries,
             max_size_bytes=policy.max_size_bytes,
@@ -298,7 +314,7 @@ class ReplaceHistoryStore:
             retention_policy,
             meta_filename=_META_FILENAME,
             timestamp_key="saved_at",
-            is_active=lambda path: path.name == current_replace_id,
+            is_active=lambda path: pyfltr.file_lock.probe_lock(_lock_path(path)) is not False,
         )
 
 

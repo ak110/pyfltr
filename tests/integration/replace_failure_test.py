@@ -1,6 +1,8 @@
 import asyncio
+import concurrent.futures
 import json
 import pathlib
+import threading
 import typing
 
 import mcp.server.mcpserver.exceptions
@@ -9,6 +11,8 @@ import pytest
 import pyfltr.cli.main
 import pyfltr.cli.mcp_grep_tools
 import pyfltr.grep_.history
+import pyfltr.grep_.operations
+import pyfltr.grep_.transaction
 
 
 @pytest.fixture(autouse=True)
@@ -75,6 +79,53 @@ def test_replace_over_history_size_limit_preserves_current_undo(
     assert next_id is not None and next_id != replace_id
     history = pyfltr.grep_.history.ReplaceHistoryStore().list_replaces()
     assert [entry["replace_id"] for entry in history] == [next_id]
+
+
+@pytest.mark.parametrize("limit", ["max-entries = 1", "max-size-bytes = 1"])
+@pytest.mark.parametrize("first", ["a.txt", "b.txt"])
+def test_concurrent_replacements_keep_unfinished_history(
+    limit: str, first: str, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(f"[tool.pyfltr]\nreplace-history-{limit}\n", encoding="utf-8")
+    saved = {name: threading.Event() for name in ("a.txt", "b.txt")}
+    resume = {name: threading.Event() for name in saved}
+    write = pyfltr.grep_.transaction.write_updates
+
+    def pause_after_save(updates: list[pyfltr.grep_.transaction.FileUpdate]) -> None:
+        name = updates[0].file.name
+        saved[name].set()
+        assert resume[name].wait(10)
+        write(updates)
+
+    def replace(name: str) -> str:
+        request = pyfltr.grep_.operations.ReplaceRequest(
+            targets=pyfltr.grep_.operations.TargetRequest([tmp_path / name], no_exclude=True, no_gitignore=True),
+            pattern="foo",
+            replacement="bar",
+        )
+        result = pyfltr.grep_.operations.execute_replace(request)
+        assert result.exit_code == 0 and result.replace_id is not None
+        return result.replace_id
+
+    last = "b.txt" if first == "a.txt" else "a.txt"
+    with monkeypatch.context() as patch, concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        patch.setattr(pyfltr.grep_.transaction, "write_updates", pause_after_save)
+        jobs = {}
+        for name, event in saved.items():
+            (tmp_path / name).write_bytes(b"foo\r\n")
+            jobs[name] = pool.submit(replace, name)
+            assert event.wait(10)
+        resume[first].set()
+        jobs[first].result(timeout=10)
+        resume[last].set()
+        last_id = jobs[last].result(timeout=10)
+
+    store = pyfltr.grep_.history.ReplaceHistoryStore()
+    assert (tmp_path / last).read_bytes() == b"bar\r\n"
+    store.undo_replace(last_id)
+    assert (tmp_path / last).read_bytes() == b"foo\r\n"
+    next_id = replace(last)
+    assert [entry["replace_id"] for entry in store.list_replaces()] == [next_id]
 
 
 @pytest.mark.parametrize("mode", ["cli", "mcp"])
