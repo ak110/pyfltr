@@ -403,6 +403,10 @@ def _show_tool_output(
             f"エラー: {pyfltr.state.runs.format_tool_result_missing(run_id, tool, show_run=f'`pyfltr show-run {run_id}`')}\n"
         )
         return 1
+    except (OSError, UnicodeDecodeError) as e:
+        message = pyfltr.state.runs.format_tool_result_unreadable(run_id, tool, e, run="`pyfltr run`")
+        sys.stderr.write(f"エラー: {message}\n")
+        return 1
     if output_format == "text":
         sys.stdout.write(output)
         if output and not output.endswith("\n"):

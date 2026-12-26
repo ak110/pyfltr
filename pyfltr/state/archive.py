@@ -361,8 +361,6 @@ class ArchiveStore:
 
     def read_tool_output(self, run_id: str, tool: str) -> str:
         path = self._runs_dir / run_id / "tools" / pyfltr.paths.sanitize_command_name(tool) / _TOOL_OUTPUT_FILENAME
-        if not path.exists():
-            raise FileNotFoundError(f"{run_id}/{tool}")
         return path.read_text(encoding="utf-8")
 
     def read_tool_diagnostics(self, run_id: str, tool: str) -> list[dict[str, typing.Any]]:

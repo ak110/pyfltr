@@ -231,6 +231,10 @@ async def tool_show_run_output(
             pyfltr.cli.mcp_errors.raise_mcp_error(
                 pyfltr.state.runs.format_tool_result_missing(resolved, command, show_run="`show_run`ツール")
             )
+        except (OSError, UnicodeDecodeError) as e:
+            pyfltr.cli.mcp_errors.raise_mcp_error(
+                pyfltr.state.runs.format_tool_result_unreadable(resolved, command, e, run="`run`ツール")
+            )
         if not ranged:
             outputs[command] = text
             continue
