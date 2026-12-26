@@ -52,8 +52,6 @@ _CASES: tuple[_Case, ...] = (
     _Case("biome", "ts_workspace", ("sample.ts",), required_bins=("pnpm",)),
     _Case("oxlint", "ts_workspace", ("sample.ts",), required_bins=("pnpm",)),
     _Case("vitest", "ts_workspace", ("sample.test.ts",), required_bins=("pnpm",)),
-    _Case("markdownlint", "basic", ("sample.md",), required_bins=("pnpm",)),
-    _Case("textlint", "textlint_workspace", ("sample.md",), required_bins=("pnpm",)),
     _Case("markdown-structure", "basic", ("sample.md",)),
     _Case("comment-check", "comment_check_workspace", ("sample.py",)),
     _Case("test-copies", "basic", ("sample_test.py",)),
@@ -186,6 +184,22 @@ def test_extract_command_record_returns_none_without_matching_record() -> None:
 @pytest.mark.usefixtures("_disable_faulthandler_timeout")
 @pytest.mark.parametrize("case", _CASES, ids=lambda c: c.tool)
 def test_tool_smoke(case: _Case, tmp_path: pathlib.Path) -> None:
+    _assert_tool_runs(case, tmp_path)
+
+
+@pytest.mark.smoke
+@pytest.mark.timeout(300)
+@pytest.mark.usefixtures("_disable_faulthandler_timeout")
+def test_pnpx_tools_smoke(subtests: pytest.Subtests, tmp_path: pathlib.Path) -> None:
+    for case in (
+        _Case("markdownlint", "basic", ("sample.md",), required_bins=("pnpm",)),
+        _Case("textlint", "textlint_workspace", ("sample.md",), required_bins=("pnpm",)),
+    ):
+        with subtests.test(case.tool):
+            _assert_tool_runs(case, tmp_path)
+
+
+def _assert_tool_runs(case: _Case, tmp_path: pathlib.Path) -> None:
     _ensure_required_bins(case)
     workspace = _prepare_workspace(case, tmp_path)
     records = _run_pyfltr(workspace, case.tool, case.targets)

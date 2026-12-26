@@ -66,15 +66,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-groups --all-extras
 
-      - name: Test markdownlint with pnpx runner
+      # 2つのツールを1つの試験関数で確かめる。関数が選択から外れると、pytestは0件の選択として失敗する。
+      - name: Test markdownlint and textlint with pnpx runner
         env:
           CI: "true"
-        run: uv run pyfltr run tests/integration/smoke_test.py --commands=pytest --no-fix --no-archive --no-cache "--pytest-args=-k=test_tool_smoke[markdownlint]"
-
-      - name: Test textlint with pnpx runner
-        env:
-          CI: "true"
-        run: uv run pyfltr run tests/integration/smoke_test.py --commands=pytest --no-fix --no-archive --no-cache "--pytest-args=-k=test_tool_smoke[textlint]"
+        run: uv run pyfltr run tests/integration/smoke_test.py --commands=pytest --no-fix --no-archive --no-cache "--pytest-args=-k=test_pnpx_tools_smoke"
 
   test:
     runs-on: ubuntu-latest
