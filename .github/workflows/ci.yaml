@@ -17,7 +17,7 @@ concurrency:
 env:
   # 開発モード: DeprecationWarningなどの隠れた問題を早期検出する
   PYTHONDEVMODE: "1"
-  # サプライチェーン攻撃対策: uvがlockfileを尊重する
+  # サプライチェーン攻撃対策: uvがロックファイルを尊重する
   UV_FROZEN: "1"
 
 jobs:
@@ -49,8 +49,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.14"
-          # 同一pushで先行するDocsと両matrixが同じキーを保存するとreservation警告になるため、
-          # 小規模な互換性jobではキャッシュを無効化する。
+          # 同一プッシュで先行するDocsと両マトリクスが同じキーを保存するとreservation警告になるため、
+          # 小規模な互換性ジョブではキャッシュを無効化する。
           enable-cache: false
 
       - name: Setup Node.js
@@ -89,7 +89,7 @@ jobs:
     # CPUを奪い合ってワークフロー全体の律速となっていた。
     # 推奨ガイドの設定例は、利用者の多くでpytestが律速にならないため、基準のバージョンの1ジョブで全検査を行う形を保つ。
     # pytestの変更影響選択（pytest-impact-selection）は本リポジトリでは使わない。
-    # CIの実行はほぼ全てがmasterへのpush（統合時の全件検証が必要）で選択が働く場面がほとんど無く、
+    # CIの実行はほぼ全てがmasterへのプッシュ（統合時の全件検証が必要）で選択が働く場面がほとんど無く、
     # 履歴の記録を伴う全件実行の費用（手元の実測でCPU時間が約14%増）と履歴の保存・復元の手間だけが残るため。
     strategy:
       matrix:
@@ -107,15 +107,15 @@ jobs:
     env:
       UV_PYTHON: ${{ matrix.python-version }}
       # mise等がGitHub APIを呼び出す際のレート制限（403）回避
-      # container jobでは明示しないとsecrets.GITHUB_TOKENがコンテナへ渡らない
+      # コンテナジョブでは明示しないとsecrets.GITHUB_TOKENがコンテナへ渡らない
       GITHUB_TOKEN: ${{ github.token }}
-      # 実行アーカイブの保存先。container job配下では$HOMEがGitHub Actionsに上書きされ
+      # 実行アーカイブの保存先。コンテナジョブ配下では$HOMEがGitHub Actionsに上書きされ
       # 不安定になるため（docker/Dockerfileの既存コメント参照）、$HOME非依存の固定絶対パスを使う。
       # 依存キャッシュ（/cache配下）とは別パスとし、actions/cacheの対象へ混入させない。
       PYFLTR_CACHE_DIR: /tmp/pyfltr-ci-archive
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # 枠を1つだけ扱う固定コミットの実装との実行枠共存試験が過去commitの実装を読むため、全履歴を取得する。
+        # 枠を1つだけ扱う固定コミットの実装との実行枠共存試験が過去コミットの実装を読むため、全履歴を取得する。
         with:
           fetch-depth: 0
 
@@ -125,7 +125,7 @@ jobs:
           set -euo pipefail
           config_dir="$(mktemp -d)"
           trap 'rmdir "$config_dir"' EXIT
-          # UV_FROZENではlockfileの最新性を検査しないため、この検査だけ解除する。
+          # UV_FROZENではロックファイルの最新性を検査しないため、この検査だけ解除する。
           env --unset=UV_FROZEN XDG_CONFIG_HOME="$config_dir" uv lock --check
 
       # キャッシュのキーへ使う、イメージが同梱するpyfltrのバージョン。イメージが同梱するツール群はこのバージョンで決まる。
@@ -142,7 +142,7 @@ jobs:
           fi
           echo "pyfltr-version=${version}" >> "$GITHUB_OUTPUT"
 
-      # キャッシュなしの計測（2026年11月）では、ジョブが/cacheへ加えるのはmise（smoke testのツール導入、約208MB）と
+      # キャッシュなしの計測（2026年11月）では、ジョブが/cacheへ加えるのはmise（スモークテストのツール導入、約208MB）と
       # uv（プロジェクトの依存、約229MB）で、pnpmは増えなかった。uvの増分はPyPIから短時間で取得でき、
       # /cache/uvを保存するとイメージ同梱分（約845MB）まで毎回アーカイブし直すため、/cache/miseだけを保存する。
       # キーは内容を決める入力（イメージのpyfltrのバージョンと設定）のハッシュとし、restore-keysを置かない。
@@ -161,10 +161,10 @@ jobs:
       # 静的解析はPythonのバージョンにより結果が変わり得るが、対応バージョンごとに重複実行すると所要時間がバージョン数に比例して増える。
       # 最新の安定リリース（3.15）を基準とし、対象のバージョンだけでpytest以外の検査を実行する（part: lint）。
       # 全てのバージョンで`tokenize`・`ast`等のバージョン間の差を検証するpytestを実行する（part: pytest）。
-      # 対応バージョンを追加・変更する場合は、part: lintを持つバージョンが1つだけになるようmatrixを更新する。
+      # 対応バージョンを追加・変更する場合は、part: lintを持つバージョンが1つだけになるようマトリクスを更新する。
       - name: Test with pyfltr (pytest)
         if: ${{ matrix.part == 'pytest' }}
-        # `CI=true` を明示し、smoke test がツール不在時にスキップせず失敗扱いとなるようにする。
+        # `CI=true` を明示し、スモークテストがツール不在時にスキップせず失敗扱いとなるようにする。
         env:
           CI: "true"
         run: uv run pyfltr ci --commands=pytest --output-format=github-annotations
@@ -175,7 +175,7 @@ jobs:
           CI: "true"
         run: uv run pyfltr ci --disable=pytest --output-format=github-annotations
 
-      # smoke test（pytest）がツールを導入するため、基準のバージョンのpytestジョブが保存する。
+      # スモークテスト（pytest）がツールを導入するため、基準のバージョンのpytestジョブが保存する。
       - name: Save /cache/mise
         if: ${{ matrix.python-version == '3.15' && matrix.part == 'pytest' && steps.mise-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -202,7 +202,7 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # 枠を1つだけ扱う固定コミットの実装との実行枠共存試験が過去commitの実装を読むため、全履歴を取得する。
+        # 枠を1つだけ扱う固定コミットの実装との実行枠共存試験が過去コミットの実装を読むため、全履歴を取得する。
         with:
           fetch-depth: 0
 
@@ -260,14 +260,14 @@ jobs:
         run: echo "PYFLTR_CACHE_DIR=${{ runner.temp }}/pyfltr-cache" >> "$GITHUB_ENV"
 
       - name: Install smoke test tooling via mise
-        # tests/integration/smoke_test.py が起動するmise経由ツールをWindows runnerでも揃える。
-        # Linux jobは公式pyfltrイメージに同梱済みのため不要。
+        # tests/integration/smoke_test.py が起動するmise経由ツールをWindowsランナーでも揃える。
+        # Linuxジョブは公式pyfltrイメージに同梱済みのため不要。
         # 既定シェル（PowerShell）でもbash継続`\`に依存せず動くよう単一行で記述する。
         run: mise use --global shellcheck@latest shfmt@latest actionlint@latest pinact@latest github:editorconfig-checker/editorconfig-checker@latest taplo@latest hadolint@latest gitleaks@latest
 
       - name: Install smoke test tooling via uv
-        # いずれもpyfltr本体依存に含まれるが、smoke testでのPATH解決を
-        # 確実にするためWindows runnerへ個別に導入する。
+        # いずれもpyfltr本体依存に含まれるが、スモークテストでのPATH解決を
+        # 確実にするためWindowsランナーへ個別に導入する。
         run: |
           uv tool install yamllint
           uv tool install typos
@@ -279,7 +279,7 @@ jobs:
 
       - name: Test with pyfltr (pytest)
         if: ${{ matrix.part == 'pytest' }}
-        # `CI=true` を明示し、smoke test がツール不在時にスキップせず失敗扱いとなるようにする。
+        # `CI=true` を明示し、スモークテストがツール不在時にスキップせず失敗扱いとなるようにする。
         env:
           CI: "true"
         run: uv run pyfltr ci --commands=pytest --output-format=github-annotations

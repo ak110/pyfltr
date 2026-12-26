@@ -22,7 +22,7 @@ concurrency:
 env:
   # 開発モード: DeprecationWarningなどの隠れた問題を早期検出する
   PYTHONDEVMODE: "1"
-  # サプライチェーン攻撃対策: uvがlockfileを尊重する
+  # サプライチェーン攻撃対策: uvがロックファイルを尊重する
   UV_FROZEN: "1"
 
 jobs:
@@ -45,7 +45,7 @@ jobs:
       - name: Run dependency audit
         # uv-auditはネットワーク必須で結果が変動するため、pyproject.tomlでは有効化していない。
         # この定期ジョブだけで有効化するため、一時グローバル設定をPYFLTR_GLOBAL_CONFIGで読ませる。
-        # load_configはproject未指定キーにglobal値を残すため、uv-auditがtrueになる。
+        # load_configはプロジェクト側で未指定のキーにグローバル側の値を残すため、uv-auditがtrueになる。
         # severity未指定（error）で、脆弱性検出時はexit 1を返す。
         # 本リポはPython専用でpackage.jsonを持たないため、auditグループ全体ではなくuv-audit単独を指定する。
         # SARIF出力をファイルへ保存し、後続ステップでCode Scanningへアップロードする。

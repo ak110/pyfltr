@@ -206,7 +206,7 @@ def test_documented_runner_values_match_definitions(key: str, expected: tuple[st
 
 def test_documented_global_priority_severity_and_expanduser_match_definitions() -> None:
     source = _guide("configuration.md")
-    section = _between(source, "- archive系（", "これらをproject側")
+    section = _between(source, "- archive系（", "これらをプロジェクト側")
     assert _codes(section) == set(pyfltr.config.model.GLOBAL_PRIORITY_KEYS)
     section = _between(source, "許容値は", "の2値。")
     assert set(re.findall(r'`"([^"`]+)"`', section)) == set(pyfltr.config.model.SEVERITY_VALUES)

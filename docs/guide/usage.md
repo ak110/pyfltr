@@ -56,7 +56,7 @@ Formattersによるファイル変更があっても終了コードは0になる
 - Formatters: `prettier` `ruff-format` `uv-sort` `shfmt` `taplo` `cargo-fmt` `dotnet-format`
 - Linters（言語非依存）: `ec` `shellcheck` `typos` `actionlint` `pinact` `yamllint` `hadolint` `colloquial-check`
 - Linters（言語・記法別）: `ruff-check` `ty` `arid` `markdownlint` `textlint` `markdown-structure` `comment-check` `biome` `oxlint` `cargo-clippy`
-- その他: `pre-commit`・`prek`（`.pre-commit-config.yaml`のhookを統合実行）
+- その他: `pre-commit`・`prek`（`.pre-commit-config.yaml`のフックを統合実行）
 
 含まれるコマンドは各コマンドの`{command}-fast`設定で制御できる（[設定](configuration.md)を参照）。
 
@@ -121,15 +121,15 @@ pyfltr config set preset latest
 ```
 
 `--global`指定時、グローバル設定ファイルが存在しなければディレクトリを含めて自動作成する。
-project側（`--global`なし）で`pyproject.toml`が存在しない場合はエラー終了する。
+プロジェクト側（`--global`なし）で`pyproject.toml`が存在しない場合はエラー終了する。
 未知のキーはエラー終了（終了コード1）。
 
 `set`時の警告条件:
 
-- archive/cache系のキー（`archive` / `archive-max-runs`等）をproject側にsetした場合:
-  globalで集約するよう促す警告を出力する。
-- archive/cache以外のキーをglobal側にsetした場合:
-  通常はproject側が優先されるため、globalで設定しても上書きされる旨の警告を出力する。
+- archive/cache系のキー（`archive` / `archive-max-runs`等）をプロジェクト側にsetした場合:
+  グローバル設定で集約するよう促す警告を出力する。
+- archive/cache以外のキーをグローバル側にsetした場合:
+  通常はプロジェクト側が優先されるため、グローバル側に設定しても上書きされる旨の警告を出力する。
 
 #### config delete
 
@@ -206,10 +206,10 @@ CLIとMCPの実行履歴は、次の状態を表示する。
 
 ### サブコマンド: show-run {#show-run}
 
-修正段も実行したツールは、通常の検査とは別に修正段の所要時間を表示する。
+修正段（fixステージ）も実行したツールは、その後の通常のチェック（通常段）とは別に、修正段の所要時間を表示する。
 JSON・JSONLとMCPの `show_run` では `fix_stage` が修正段の記録に当たる。
 古い実行の記録や修正段を実行しなかったツールにはこの項目がない。
-修正段を実行したツールで、通常の検査がスキップされたり結果をキャッシュから戻したりした場合、通常段の時刻は記録されず、所要時間は未計測となる。
+修正段を実行したツールで、通常段がスキップされたり結果をキャッシュから戻したりした場合、通常段の時刻は記録されず、所要時間は未計測となる。
 textでは概要に`elapsed=not measured`、`--commands`の詳細に`elapsed: not measured`と表示する。
 JSON・JSONLとMCPの`show_run`では`elapsed`が`null`となる。
 
@@ -249,10 +249,10 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-det
 
 通常段の結果を保存すると、同じツールの修正段の中間結果を上書きする。
 textlintの修正段が全対象を省き、通常段もキャッシュから復元した場合は、中間結果だけが残る。
-このときの時刻と`elapsed`は省略処理のもので、通常段の実測値ではない。
+このときの時刻と`elapsed`は、pyfltrが修正段を省いた処理のもので、通常段でtextlintを動かした時間ではない。
 
 以前の記録を含め、通常の照会に起動時の引数列、ツールのコマンド列、再試行コマンドは表示しない。
-新しい記録には、照合に必要な項目だけを保存する。
+新しい記録には、結果を再利用してよいかを判断するために比べる項目だけを保存する。
 ツールの生出力・診断本文と、実行直後の再試行案内は従来どおりである。
 
 - 概要の`verification_input`: 実行モード、起点から見た指定パス（省略時は空）、ツールの選択・有効化・無効化、
@@ -266,9 +266,9 @@ textlintの修正段が全対象を省き、通常段もキャッシュから復
   ファイルを引数で渡さない設定、対象を選別する追加指定、設定を確認できない場合や失敗では`file_scope_confirmed`が真にならない。
   この項目だけでは、個別のテストケースを収集したことや、専用領域に必要なファイルが生成されたことは確認できない
 - `--execution-details`の`ty`: `units[].settings.ty`の`standard_invocation`と`options_known`は、
-  組み込みの`uv run --frozen ty check`の起動経路と、探索先を含む追加設定を確認できたかを示す。
+  組み込みの`uv run --frozen ty check`で起動したかと、探索先を含む追加設定を確認できたかを示す。
   実行結果と対象は`outcome`、`file_scope_confirmed`、`file_arguments`で確認する。
-  実行ファイルや対象を更新した後の照合には、別途、更新時刻などの確認が必要である
+  実行ファイルや対象を更新した後もこの結果を使えるかを判断するには、別途、更新時刻などの確認が必要である
 
 ### 静的チェックの予定と実績 {#static-check-details}
 
@@ -781,8 +781,8 @@ VSCodeのターミナルからクリックして該当箇所にジャンプで�
 - `--slot-short`: [短い検証のために枠を残す設定](#execution-slot)で、この検証を短い要求として扱う
 - `--short-static=COMMANDS`: 短い静的チェックだけを[共有枠の外で実行する](#execution-slot)
 - `--changed-since <REF>`: gitの任意のref（ブランチ・タグ・コミットハッシュ・`HEAD`など）からの変更ファイルのみを対象とする。
-  `git diff --name-only <REF>`で取得したコミット差分・trackedファイルの作業ツリー差分・staged差分の和集合と
-  展開済みファイル一覧の交差が対象となり、untrackedの新規ファイルは対象外。
+  `git diff --name-only <REF>`で取得したコミット差分・追跡済みファイルの作業ツリー差分・ステージ済み差分の和集合と
+  展開済みファイル一覧の交差が対象となり、未追跡の新規ファイルは対象外。
   gitが不在またはrefが存在しない場合は警告を出力して全体実行へフォールバックする。
   `--only-failed`と併用した場合は`--changed-since`フィルタを先に適用してから`--only-failed`フィルタを適用する
 - `--only-failed`: 同じ作業ディレクトリ（`--work-dir`指定時はその場所）で結果が確定した直前runの実行アーカイブから
@@ -960,7 +960,7 @@ MCPを利用できず、エージェントがシェルコマンドを実行で�
 
 同じホスト・同じOSアカウントで複数のpyfltrを起動すると、ツールを実行する区間は同時に2つまで進み、3つ目以降は空きを待つ。
 ツールを実行する区間の数を管理する単位を実行枠と呼び、ツールを実行している間はその実行が実行枠の1つを所有する。
-別のworktree・リポジトリ・MCPサーバー・commit hookから起動した実行も同じ実行枠を共有する。
+別のworktree・リポジトリ・MCPサーバー・コミットフックから起動した実行も同じ実行枠を共有する。
 実行枠が全て埋まっているときに起動した実行は、対象ファイルの展開などを済ませてから空きを待ち、待機の開始時に`execution-slot`の警告を出力する。
 既定の設定で優先を指定しない検証どうしは受付順に進む。
 各実行は全ツールを終えるまで実行枠を保持し続ける（途中で譲らない）。
@@ -968,7 +968,7 @@ MCPを利用できず、エージェントがシェルコマンドを実行で�
 保持者はPID・作業ディレクトリ・取得時刻で示す。
 保持者が実行枠へ付けた名前（label）の全文は、警告と待機の表示が示すロックディレクトリ内の保持者記録で確認できる（保持者が実行枠を解放すると記録は除去される）。
 残り時間の見込みは、保持者と先に並んだ実行の残り処理時間を観測できないため示さない。
-待機時間はツールのtimeoutに含まない。
+待機時間はツールのタイムアウトに含まない。
 
 優先指定を扱う実装どうしでは、空いた枠を取得できる検証のうち、明示して優先した検証が通常の待機より先に進む。
 CLIの `pyfltr run` や `pyfltr fast` では `--slot-priority`、MCPの `run` では `slot_priority: true` を指定する。
@@ -1008,7 +1008,7 @@ pyfltrは明示ファイルとツールの種類を判定するが、ツール�
 - 待機をやめる場合は実行を中断する（端末ではCtrl+C、MCPでは要求の取り消し）。
   中断した実行はツールを実行せず、成功の結果を返さない
 - 検証コマンドから起動した子のpyfltr（pytestから起動するpyfltrなど）は、親の実行が所有する実行枠を引き継いで待たずに実行する
-- 対象ファイルが1件も無いツールだけの実行（文書だけのcommitなど）は、実行枠を待たずにスキップの結果を返す
+- 対象ファイルが1件も無いツールだけの実行（文書だけのコミットなど）は、実行枠を待たずにスキップの結果を返す
 - `PYFLTR_CACHE_DIR`で保存先を変えた実行どうしは待ち合わせない
 - 2つの実行が同時に動くと資源が不足するホストでは、環境変数`PYFLTR_EXECUTION_SLOTS`に`1`を指定すると、ツールを実行する区間が1つずつ順に進む。
   指定できる値は`1`と`2`で、それ以外の値はエラーになる（未設定と空白だけの値は`2`として扱う）
@@ -1094,8 +1094,8 @@ pyfltrの既定の起動引数では`--files`で対象ファイルを渡す。
 ### 共通の注意点
 
 - `pyfltr fast` はfixステージを内蔵する。
-  pre-commit hookから`{command}-fix-args`定義済みlinter
- （`cargo-clippy` / `ruff-check` / `textlint`等）の自動修正が実行されるため、別hookを並べる必要は無い
+  pre-commitフックから`{command}-fix-args`定義済みlinter
+ （`cargo-clippy` / `ruff-check` / `textlint`等）の自動修正が実行されるため、別フックを並べる必要は無い
 - formatter（`ruff-format` / `prettier` / `cargo-fmt` / `dotnet-format`等）は通常実行で常時書き込みモードで動作するため、
   fixステージでは扱わない
 - `pass-filenames = False`のツール（`cargo-*` / `dotnet-*` / `tsc`等）はcrate / solution全体を対象とするため、
@@ -1147,12 +1147,12 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
   workspace rootは`[workspace]`テーブルを持つ`Cargo.toml`で判定する。
   `.sln`・`.slnx`所在ディレクトリ配下の登録csprojも同様に検出しない。
   workspace root・solution所在ディレクトリで一括実行する。
-  ただし登録member・登録projectであっても、他のマーカー（`pyproject.toml`・
+  ただし登録member・登録プロジェクトであっても、他のマーカー（`pyproject.toml`・
   登録csproj所在ディレクトリの`Cargo.toml`）を併有するディレクトリは、
   そのディレクトリ固有の設定を尊重するため独立サブプロジェクトとして検出する。
   この場合はworkspace・solution側の一括実行と重複し得る
 - `package.json`は汎用ファイルのため単独ではサブプロジェクトとして検出しない
-- 適用範囲: プロジェクトローカル設定・モジュール解決・lockfileをcwd起点で読むツール
+- 適用範囲: プロジェクトローカル設定・モジュール解決・ロックファイルをcwd起点で読むツール
   （`mypy`・`pylint`・`pyright`・`pytest`・`textlint`・`eslint`など）はサブプロジェクト別に起動する。
   `cargo-*`・`dotnet-*`・`ruff-*`も同様に扱う。
   リポジトリ単位のツール（`typos`・`shellcheck`・`shfmt`・`pre-commit`・`prek`・`colloquial-check`・`markdown-structure`・`comment-check`・`test-copies`）は1回だけ起動する

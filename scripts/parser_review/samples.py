@@ -20,7 +20,7 @@ class Sample:
     env: dict[str, str] = dataclasses.field(default_factory=dict)
     """pyfltrの起動時に追加する環境変数。"""
     git: bool = False
-    """サンプルディレクトリを`git init`し、全ファイルをcommitするか。"""
+    """サンプルディレクトリを`git init`し、全ファイルをコミットするか。"""
     setup: tuple[tuple[str, ...], ...] = ()
     """pyfltrの前に実行する準備コマンド（ロックファイルの生成など）。対応ツール自体は起動しない。"""
     description: str = ""

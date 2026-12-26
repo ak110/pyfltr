@@ -50,7 +50,7 @@ def read_config_text(path: pathlib.Path) -> str:
 def format_project_config_missing(path: pathlib.Path, *, use_global: str) -> str:
     return (
         f"pyproject.tomlが見つかりません: {path}。"
-        f"プロジェクトのルートで実行するか、global設定（XDG準拠）に書く場合は {use_global} を指定してください"
+        f"プロジェクトのルートで実行するか、グローバル設定（XDG準拠）に書く場合は {use_global} を指定してください"
     )
 
 
@@ -86,7 +86,7 @@ def read_global_config(path: pathlib.Path) -> dict[str, typing.Any]:
         text = read_config_text(path)
         data = tomlkit.parse(text)
     except tomlkit.exceptions.TOMLKitError as e:
-        raise ValueError(f"global設定ファイルのTOML構文が不正です: {path}: {e}") from e
+        raise ValueError(f"グローバル設定ファイルのTOML構文が不正です: {path}: {e}") from e
     raw = data.get("tool", {})
     raw = raw.get("pyfltr", {}) if isinstance(raw, dict) else {}
     return unwrap_tomlkit(raw) if isinstance(raw, dict) else {}
@@ -211,9 +211,9 @@ def load_config(
         keys_str = ", ".join(priority_keys_overridden_by_global)
         pyfltr.warnings_.emit_warning(
             source="config",
-            message=(f"archive/cache系のキーはglobal設定が優先されるため、project側の値は無視されます: {keys_str}"),
+            message=(f"archive/cache系のキーはグローバル設定が優先されるため、プロジェクト側の値は無視されます: {keys_str}"),
             hint=(
-                "project側から該当キーを削除するか、global側の値を `pyfltr config set --global`"
+                "プロジェクト側から該当キーを削除するか、グローバル側の値を `pyfltr config set --global`"
                 '（MCPでは`config`ツールの`action="set", use_global=True`）で変更してください。'
             ),
         )

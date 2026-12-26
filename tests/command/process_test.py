@@ -191,7 +191,7 @@ def _registered_parent_with_child(script: str) -> collections.abc.Generator[tupl
             with pyfltr.command.process.active_processes_lock:
                 if proc in pyfltr.command.process.active_processes:
                     pyfltr.command.process.active_processes.remove(proc)
-            # POSIX限定の経路（呼出元の試験はWindowsでskipする）。型チェッカーの誤検知は局所コメントで抑止する。
+            # POSIX限定の経路（呼出元の試験はWindowsでスキップする）。型チェッカーの誤検知は局所コメントで抑止する。
             with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
                 os.killpg(proc.pid, 9)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
 

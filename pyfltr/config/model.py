@@ -10,10 +10,10 @@ import pyfltr.tool_types
 import pyfltr.tools
 import pyfltr.warnings_
 
-# global優先キーのSSOT。
+# グローバル優先キーのSSOT。
 # archive/cache系の設定値はマシン単位で揃えたい性質のため、
-# `~/.config/pyfltr/config.toml`（global設定）に書かれた値をproject側より優先する。
-# 通常キーはproject優先（後勝ち）であるのに対して、本集合は逆向きの優先順を持つ。
+# `~/.config/pyfltr/config.toml`（グローバル設定）に書かれた値をプロジェクト側より優先する。
+# 通常キーはプロジェクト優先（後勝ち）であるのに対して、本集合は逆向きの優先順を持つ。
 # 範囲拡大時は `docs/guide/configuration.md` と関連テストも併せて更新する（人手同期）。
 ARCHIVE_CONFIG_KEYS: frozenset[str] = frozenset(
     {
@@ -318,7 +318,7 @@ class Config:
     command_names: list[str]
     """コマンドの並び順リスト（ビルトイン順 → カスタムコマンド順）"""
     warned_global_only_entries: frozenset[ConfigWarningEntry] = frozenset()
-    """このロードで実際に発行し、かつ対象キーの由来が`{"global"}`（project側で上書きして
+    """このロードで実際に発行し、かつ対象キーの由来が`{"global"}`（プロジェクト側で上書きして
     いない）だった検証警告の集合。`resolve_subproject_configs`が次のロードへの抑止対象として
     引き継ぐために参照する。"""
 

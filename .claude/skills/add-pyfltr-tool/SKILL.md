@@ -27,8 +27,8 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
   `tool_defs/`の`CommandInfo.parser`へ登録する。
   regexだけの場合は定義内の`diagnostic_pattern`へ置く
 - `tests/`: 実装と同じ相対位置の`config/`・`command/`・`parsing/`に対応するテストを追加
-- `tests/integration/smoke_test.py`: 新ツールのsmoke testケースを追加
-- `tests/smoke_data/<tool>_workspace/`: 最小の実行対象と設定を含むsmoke test用workspace一式を追加
+- `tests/integration/smoke_test.py`: 新ツールのスモークテストケースを追加
+- `tests/smoke_data/<tool>_workspace/`: 最小の実行対象と設定を含むスモークテスト用workspace一式を追加
 - `.github/workflows/ci.yaml`: CIで新ツールを利用できるようインストール手順を追加
 - `docs/guide/index.md`:「対応ツール」一覧へ追記（一覧の二重管理を防ぐため、`README.md`は主要機能の紹介に使う）
 - `mkdocs.yml`: `plugins.llmstxt.markdown_description` の対応ツール一覧へ新ツール名を追記する
@@ -49,7 +49,7 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
 - 終了位置を出力するツールでは、終了行が範囲の最終行を指すか範囲末尾の次の位置を指すかを公式仕様で確認する
   - `ErrorLocation.end_line`は最終行を含む値として扱う
   - `parsing/common.py`の`to_inclusive_end_position`へ開始行・終了行・終了列を渡し、返る組をそのまま格納する
-- 依存追加は `uv add` を使う（`uv.lock` の直接編集はPreToolUse hookでブロックされる）
+- 依存追加は `uv add` を使う（`uv.lock` の直接編集はPreToolUseフックでブロックされる）
 - 外部パス対応分類を決定する。
   対象は`allows_external_paths`・`config_arg_template`・`config_inject_candidates`とする。
   分類方針の詳細は `.claude/rules/targets.md` を参照する
@@ -93,7 +93,7 @@ uv run pyfltr run <変更したファイルと利用側のテスト>
 ```
 
 解析処理・解析定義を変更したら、コミット前に`AGENTS.md`「解析変更のコミット条件」に従う。
-対象の警告ゼロかつテスト全件成功で完了とし、全体のlintとテストはpush後のCIの結果で判定する（`AGENTS.md`「検証」）。
+対象の警告ゼロかつテスト全件成功で完了とし、全体のlintとテストはプッシュ後のCIの結果で判定する（`AGENTS.md`「検証」）。
 
 ## fast 判定の計測手順
 

@@ -7,7 +7,7 @@ Pythonプロジェクト向けの推奨構成例（pyproject.toml・prek・タ�
 
 pytestの実行時間を短縮したい場合は、[変更影響選択](configuration.md#pytest-impact-selection)を有効にできる。
 CIでは信頼できる既定ブランチの全件成功後に`.testscope/`を保存し、差分実行ジョブの開始前に復元する。
-キャッシュはプロジェクト、OS、Pythonのバージョン、依存のlockファイルで分ける。
+キャッシュはプロジェクト、OS、Pythonのバージョン、依存のロックファイルで分ける。
 復元できなければ全件実行になる。
 マージ前や定期ジョブでは履歴にかかわらず全件を実行する。
 
@@ -189,20 +189,20 @@ filterwarnings = [
 厳格さを優先する場合は`false`とする。
 
 `asyncio_default_fixture_loop_scope`・`asyncio_default_test_loop_scope`の`"session"`は
-pytest-asyncioの既定（それぞれfixtureスコープ・functionスコープ）より分離を弱める指定である。
-上記の例は`-n 4`でpytest-xdistの並列実行を行うため、workerごとに別プロセスのevent loopとなる。
-同一worker内では割り当てられたテストが1つのevent loopを共有し、
-loopを閉じるテストや解放されない非同期資源は同じworkerの後続テストへ波及する。
+pytest-asyncioの既定（それぞれフィクスチャスコープ・functionスコープ）より分離を弱める指定である。
+上記の例は`-n 4`でpytest-xdistの並列実行を行うため、ワーカーごとに別プロセスのevent loopとなる。
+同一ワーカー内では割り当てられたテストが1つのevent loopを共有し、
+loopを閉じるテストや解放されない非同期資源は同じワーカーの後続テストへ波及する。
 テスト間の独立性を優先する場合は、両設定へ`"function"`を明示指定する。
 `asyncio_default_fixture_loop_scope`を未設定にすると、pytest-asyncioが非推奨警告を送出する。
 この警告が表示されるかはpytest本体のバージョンで決まり、pytest 8.3.5では表示され、8.4.0以降は表示されない。
-pytestがconfig段階の警告収集コンテキストを`record=False`で開くためである。
+pytestが設定段階の警告収集コンテキストを`record=False`で開くためである。
 コマンドラインの`-W always`では復活せず、環境変数`PYTHONWARNINGS=always`を与えた場合のみ表示される。
 警告の送出自体はバージョンによらず続くため、設定を削除せず値を変更する。
 
 `-p no:cacheprovider`はpytestのcacheproviderプラグインを無効化する。
 このプラグインは`--lf`・`--ff`・`--nf`・`--lfnf`・`--cache-show`・`--cache-clear`の各オプションと、
-ini設定`cache_dir`および`cache` fixtureを提供する。
+ini設定`cache_dir`および`cache`フィクスチャを提供する。
 stepwiseプラグインは`--sw`・`--sw-skip`・`--sw-reset`を提供する。
 pytestはcacheproviderを無効化した場合、これに依存するstepwiseも連動して無効化する。
 上記の例のように`addopts`へ書いた場合、両プラグインが提供する上記のオプションは引数として受理されるが効果を持たない。
@@ -215,8 +215,8 @@ pytestは組み込みプラグインを読み込むかどうかをコマンド�
 この差は組み込みプラグインに限る。
 `pytest-xdist`のように外部パッケージとして読み込むプラグインは
 `addopts`の評価より後に読み込まれるため、`addopts`へ書いた無効化でもオプションが定義されない。
-`cache` fixtureを要求するテストは、`addopts`へ書いた場合は`AttributeError`で、
-コマンドラインで渡した場合はfixture不存在で、いずれも失敗する。
+`cache`フィクスチャを要求するテストは、`addopts`へ書いた場合は`AttributeError`で、
+コマンドラインで渡した場合はフィクスチャ不存在で、いずれも失敗する。
 これらを利用する場合は、この指定を外す。
 
 `filterwarnings`の3件はテストの資源解放の抜けを検出する指定である。
@@ -245,7 +245,7 @@ pytestは`filterwarnings`を後勝ちで適用するため、`ignore`エント�
 `-n 4`は`pytest-xdist`プラグインが必要で、4プロセス並列でテストを実行する。
 コア数追従（`-n auto`等）は採用せず固定値とする（CI環境で逆効果になり得ることと、メモリ消費の増大を避けるため）。
 `--dist=worksteal`は`pytest-xdist`のwork-stealingスケジューラを有効化し、
-テストファイル間の実行時間差が大きい場合でも特定workerへ偏らせない。
+テストファイル間の実行時間差が大きい場合でも特定ワーカーへ偏らせない。
 ランナー別の有効条件は次の通り。
 
 - `python-runner = "direct"`の指定ではpyfltrのvenv配下のpytestを直接起動するため
@@ -264,13 +264,13 @@ pytestは`filterwarnings`を後勝ちで適用するため、`ignore`エント�
       切り分けのため一時的に並列を止める場合は`-n 0`で`addopts`の並列度を上書きする
     - `-p no:xdist`はプラグイン自体を無効化するため`-n`・`--dist`が未定義となる。
       上記の例のように`addopts`へ両者を書いた構成では`unrecognized arguments`でエラー終了する
-    - 各workerは自身へ割り当たったテストだけを実行するため、
-    1つのモジュールが複数workerへまたがるとworkerごとにモジュールスコープのfixtureが実行される
+    - 各ワーカーは自身へ割り当たったテストだけを実行するため、
+    1つのモジュールが複数ワーカーへまたがるとワーカーごとにモジュールスコープのフィクスチャが実行される
     - 初期化を1回しか許さないプロセス内のグローバル状態は、
-    モジュールスコープのfixtureで初期化せずsessionスコープへ移す
-    - sessionスコープのfixtureもworkerごとに1回実行されるため、
-    プロセス外の共有資源をworker間で1回だけ初期化する用途には別途排他が必要となる
-    - モジュール単位で同一workerへ割り当てたい場合は`--dist=loadfile`・`--dist=loadscope`を選ぶ
+    モジュールスコープのフィクスチャで初期化せずsessionスコープへ移す
+    - sessionスコープのフィクスチャもワーカーごとに1回実行されるため、
+    プロセス外の共有資源をワーカー間で1回だけ初期化する用途には別途排他が必要となる
+    - モジュール単位で同一ワーカーへ割り当てたい場合は`--dist=loadfile`・`--dist=loadscope`を選ぶ
 
 ### テストコードを別系統でチェックする妥協案 {#arid-split}
 
@@ -428,7 +428,7 @@ markdown-structure = true
 ```
 
 違反の重大度の既定は`error`のため、有効化するとCI・pre-commitで違反を拒否する。
-既存の文書を一度に整形する場合は、有効化した後に`pyfltr run`を実行し、fix段が加えた改行を確認してからcommitする。
+既存の文書を一度に整形する場合は、有効化した後に`pyfltr run`を実行し、fix段が加えた改行を確認してからコミットする。
 詳細は[設定項目（ツール別）](configuration-tools.md)の「markdown-structure」を参照。
 
 ### テストの文言・定数写し
@@ -451,7 +451,7 @@ ruffの`D`規則（pydocstyle）など、docstringを要求するルールを有
 ruffでは`[tool.ruff.lint]`の`select`から`"D"`を外し、`[tool.ruff.lint.pydocstyle]`と`per-file-ignores`の`D`系の指定も削除する。
 
 有効化した直後に、既存のコメントをリポジトリのルートで次のコマンドにより一度だけベースラインへ登録し、
-作成された`.pyfltr-comment-baseline.json`をcommitする。
+作成された`.pyfltr-comment-baseline.json`をコミットする。
 pyfltrをdev依存へ追加している場合は、`uvx --from pyfltr2 pyfltr`を`uv run pyfltr`に読み替える。
 
 ```shell
@@ -511,21 +511,21 @@ prekは指定したバージョンを自動取得するため、この形にな�
     - formatterがファイルを修正しただけではフックを失敗と判定しない
 - `types_or`: 必要な種別を列挙する
     - markdownはtextlint / markdownlint、TOML（pyproject.toml）でuv-sort、YAMLはactionlint
-    - pre-commit・prekは`types_or`に一致するファイルがコミットに含まれない限りhook自体が起動されない。
+    - pre-commit・prekは`types_or`に一致するファイルがコミットに含まれない限りフック自体が起動されない。
       有効化したツールの対象種別が欠けていると、その種別だけを変更したコミットでチェックが実行されない
     - 有効化するツールを増やした場合は`types_or`の追随要否を確認する。
       `hadolint`（Dockerfile）・`shellcheck`・`shfmt`（シェル）などは`preset`に含まれないため、個別に有効化したときは対応する種別を追加する
 - `require_serial: true`: pyfltr自身が内部で並列化するため、pre-commit側での多重起動を抑止する
 
-### Windowsで通常ファイル化するGit symlinkを保護する
+### Windowsで通常ファイル化するGitのシンボリックリンクを保護する
 
-Git indexで`.agents/skills`をsymlinkとして管理するプロジェクトでは、
+Gitのインデックスで`.agents/skills`をシンボリックリンクとして管理するプロジェクトでは、
 `git ls-files --stage .agents/skills`の先頭が`120000`となる。
-Windowsなどの`core.symlinks=false`環境ではこのsymlinkはリンク先文字列を内容とする通常ファイルとしてcheckoutされる。
+Windowsなどの`core.symlinks=false`環境ではこのシンボリックリンクはリンク先文字列を内容とする通常ファイルとしてチェックアウトされる。
 詳細はGit公式資料の[`core.symlinks`](https://git-scm.com/docs/git-config/2.50.0#Documentation/git-config.txt-coresymlinks)を参照。
 
-同じプロジェクトで`end-of-file-fixer`を採用する場合は、次のhook単位の除外を追加する。
-通常ファイル化したリンク先文字列へ末尾改行が追加され、Git symlinkのblob相当と異なる内容になることを防ぐ。
+同じプロジェクトで`end-of-file-fixer`を採用する場合は、次のフック単位の除外を追加する。
+通常ファイル化したリンク先文字列へ末尾改行が追加され、Gitのシンボリックリンクのblob相当と異なる内容になることを防ぐ。
 
 ```yaml
 repos:
@@ -548,7 +548,7 @@ pre-commit・prek統合の自動スキップなど双方向の挙動は[トラ�
 
 ## pyfltrとpre-commit・prekの呼び出し方法
 
-推奨構成はpyfltrをlocal hookとして登録し、通常実行ではpre-commit・prekのhookも統合する。
+推奨構成はpyfltrをローカルフックとして登録し、通常実行ではpre-commit・prekのフックも統合する。
 フックの登録、実行系の選択、スキップ設定は[pre-commit・prekとの統合](usage.md#precommit-integration)を参照。
 
 ## タスクランナー
@@ -621,7 +621,7 @@ test: sync
 .PHONY: sync setup format test
 ```
 
-dev依存にpyfltrを固定する運用では`UV_FROZEN`でlockfileを尊重しつつ、
+dev依存にpyfltrを固定する運用では`UV_FROZEN`でロックファイルを尊重しつつ、
 同じ同期の後に`uv run pyfltr ...`を呼び出す形に置き換えることができる。
 この形ではpyfltr本体を起動する`uv run`も`UV_PYTHON`を読むため、同じく`env --unset=UV_PYTHON`でバージョンの指定を外す。
 
@@ -639,7 +639,7 @@ sync:
 setup: sync
 	uvx prek --config=.pre-commit-config.yaml install
 
-# 依存パッケージとprekのhookを更新する（lintとテストはCIで判定する）
+# 依存パッケージとprekのフックを更新する（lintとテストはCIで判定する）
 update:
 	env --unset UV_FROZEN uv sync --upgrade --all-groups --all-extras
 	uvx prek --config=.pre-commit-config.yaml autoupdate
@@ -686,7 +686,7 @@ empty_xdg="$(mktemp -d)"
 ```
 
 この手作業による隔離チェックは、任意の時点でロックの再現性を診断するために使う。
-後掲のCI例では、matrixの最小Pythonバージョンでワークフロー実行ごとに同じ条件を継続してチェックする。
+後掲のCI例では、マトリクスの最小Pythonバージョンでワークフロー実行ごとに同じ条件を継続してチェックする。
 
 ### mise.toml
 
@@ -727,7 +727,7 @@ run = [
 
 - `setup`: 開発環境のセットアップ
 - `format`: `pyfltr fast`（fix段→formatter段→軽量linter段 + 内部prek・pre-commit統合）を実行する
-    - `prek-fast`と`pre-commit-fast`が既定値`true`のため、有効化しているprekまたはpre-commitのhookもこの1コマンドで実行される
+    - `prek-fast`と`pre-commit-fast`が既定値`true`のため、有効化しているprekまたはpre-commitのフックもこの1コマンドで実行される
 - `test`: ローカル開発用
     - `pyfltr run`が有効なprekまたはpre-commitを内部で呼び出すため、1コマンドで全チェックが完結する
 - `ci`: CI用
@@ -778,7 +778,9 @@ textlintで技術文書向けの複数プリセットと誤用語チェックを
 
 文脈ごとの判断材料として有用な指摘は、severityを`warning`へ下げて残せる。
 textlintは警告だけの場合に終了コード0で終わり、pyfltrもtextlintを`succeeded`として扱ったうえで指摘を表示する。
-AIが書いた日本語に出やすい語を検出する`preset-ai-words-ja`がこれに当たる。
+ただし、警告では実行が失敗しないため、直した後も指摘が増えて戻ることがある。
+書き直せば0件にできる指摘は、先に全件を直してからエラーにする。
+AIが書いた日本語に出やすい語を検出する`preset-ai-words-ja`の`no-ai-words`がこれに当たる。
 
 ```yaml
 rules:
@@ -795,9 +797,9 @@ rules:
     ja-no-mixed-period: false
     # 技術文書における自然な助詞連結（「〜かどうかを検討するか」など）が頻出するため無効化する
     no-doubled-joshi: false
-    # 全角丸括弧の閉じが改行をまたぐ書き方をfalse positiveとして誤検出するため無効化する
+    # 全角丸括弧の閉じが改行をまたぐ書き方を誤検出するため無効化する
     no-unmatched-pair: false
-    # 入れ子括弧の閉じ`））`連続をfalse positiveとして誤検出するため無効化する
+    # 入れ子括弧の閉じ`））`連続を誤検出するため無効化する
     ja-no-successive-word: false
     # 引用文や詳細な技術説明で既定値超過が避けられないため緩和する。
     # 文長の抑制自体は冗長表現の抑止に寄与するため上限は残す
@@ -826,18 +828,16 @@ rules:
     "4.3.2.大かっこ［］": false
     # 和文に隣接する半角丸かっこを全角へ自動変換し、表記の修正往復が頻発するため無効化する
     "4.3.1.丸かっこ（）": false
-    # 改行折り返し時に全角括弧の前後スペースをfalse positiveとして誤検出するため無効化する
+    # 改行折り返し時に全角括弧の前後スペースを誤検出するため無効化する
     "3.3.かっこ類と隣接する文字の間のスペースの有無": false
     # コロン終端のラベル記法を多用するため無効化する
     "4.2.7.コロン(：)": false
   ja-no-abusage: true
   preset-ai-words-ja:
-    # 言い換えの適否は文脈ごとに書き手が判断するため、検査を止めない警告として扱う
-    no-ai-words:
-      severity: warning
-    # プリセットの説明と異なりpresetの有効化だけで動作し、severityを明示しないとerrorのまま残る
-    no-short-topic-comma:
-      severity: warning
+    # 警告では直した後も指摘が増えて戻ったため、エラーで止める。語だけを置き換えず、誰が何をするかを書く
+    no-ai-words: true
+    # 主題の後の自然な読点まで指摘するため無効化する。プリセットの説明と異なり、falseを明示しないとerrorで動作する
+    no-short-topic-comma: false
 ```
 
 ## textlint-packagesのカスタマイズ
@@ -894,14 +894,14 @@ pyfltrはfix段の起動コマンドへ`--no-cache`を加えるため、自動�
 CIは統合後の変更群を対象に、変更間の干渉や対応環境での互換性を確かめる。
 公開担当者は配布前に、公開する候補の内容やインストール後の動作をリリース工程で確かめる。
 
-- **pyfltr**: 担当者は関連検証を済ませた変更群を`master`へ直接pushし、push後に全体CIが実行される。
-  CIはPRでも動くが、直接pushでは`master`の更新前に全体CIの成功を要求しない。
-  公開担当者が必要に応じて起動するリリースworkflowは、対象SHAのCI成功を確認する。
+- **pyfltr**: 担当者は関連検証を済ませた変更群を`master`へ直接プッシュし、プッシュ後に全体CIが実行される。
+  CIはPRでも動くが、直接プッシュでは`master`の更新前に全体CIの成功を要求しない。
+  公開担当者が必要に応じて起動するリリースワークフローは、対象SHAのCI成功を確認する。
   その後、候補のwheelとsdistを独立環境で確かめてから、同じ配布物を公開する。
   安定ブランチの一時的なCI失敗を許容し、配布前の確認で必要な品質を満たす場合に向く。
   統合用ブランチの同期やリリースPRの操作が不要になる。
-- **dotfiles**: 作業レーンを`develop`へ集約し、push時の全体CIと`master`向けリリースPRの必須チェックを経てマージする。
-  共通チェックは`develop`のpush側が担い、リリースPRではstatuslineのバージョン番号とタグも確認する。
+- **dotfiles**: 作業レーンを`develop`へ集約し、プッシュ時の全体CIと`master`向けリリースPRの必須チェックを経てマージする。
+  共通チェックは`develop`のプッシュ側が担い、リリースPRではstatuslineのバージョン番号とタグも確認する。
   安定ブランチを更新する前にCIの成功が必要な場合に向くが、PRとブランチ同期の操作が増える。
   マージ後も`master`でCIを実行し、その成功を契機に、対象の変更があればstatuslineのLinux・Windows向け配布物を公開する。
 
@@ -912,9 +912,9 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
 3. **再利用**: 検証対象の内容、実行環境、確認する範囲が一致し、信頼できる実行で必要な全ジョブが成功した場合だけ、結果を使い回す。
    スキップや欠落は成功とみなさず、条件がそろわなければチェックを実行する。
 
-同じ変更群・品質条件で、最初の1件ではなく全件の公開までの時間、runnerの合計実行時間、人の操作、移行と保守の費用を比べる。
+同じ変更群・品質条件で、最初の1件ではなく全件の公開までの時間、ランナーの合計実行時間、人の操作、移行と保守の費用を比べる。
 時間や費用を測る場合は変更群と実行条件をそろえ、未実施の案は見込みとして区別する。
-たとえば横断テストの重複をなくせばrunnerの実行量は減る見込みだが、統合後の待ちも含めて公開が早まるかは別に確かめる。
+たとえば横断テストの重複をなくせばランナーの実行量は減る見込みだが、統合後の待ちも含めて公開が早まるかは別に確かめる。
 ブランチ名や起動イベントを変えたり、同じチェックを別の段階へ移したりするだけでは、実行する仕事は減らない。
 
 ### 配布物の来歴証明 {#artifact-attestations}
@@ -934,7 +934,7 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
 3. ファイルをビルドして公開に必要なチェックを済ませたら、`subject-path`で証明を付けて公開する。
    既存Releaseへの補完・再添付、手動起動、失敗後の再試行にも適用する。
    再実行で既存の添付ファイルを維持する場合は、そのファイルの証明を検証する。
-4. コンテナイメージはpush直後に、タグを含まないイメージ名を`subject-name`、pushで確定したdigestを`subject-digest`に渡す。
+4. コンテナイメージはプッシュ直後に、タグを含まないイメージ名を`subject-name`、プッシュで確定したdigestを`subject-digest`に渡す。
    `push-to-registry: true`で証明もレジストリに登録する。
    ストレージレコード（イメージの公開先などを記録するGitHub上のメタデータ）は、組織が所有するリポジトリでのみ作成できる。
    レコードを作成するジョブには`artifact-metadata: write`を付与する。
@@ -949,7 +949,7 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
    GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）と、証明のソースコミットと公開タグの関係を載せる。
    検証コマンドは、`gh attestation verify`に`--repo OWNER/REPO`と`--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した形で載せる。
    再利用ワークフローが署名した場合は、そのワークフローを指定する。
-   イメージの案内には`oci://`で始まるバージョンタグを使い、公開後の検収では実際にpushしたdigestと期待するコミット（`--source-digest`）を指定する。
+   イメージの案内には`oci://`で始まるバージョンタグを使い、公開後の検収では実際にプッシュしたdigestと期待するコミット（`--source-digest`）を指定する。
    既存Releaseを補完する際にも案内がなければ加え、過去に公開した他のバージョンのReleaseは書き換えない。
 
 PyPIへ公開する場合は、[Trusted Publishing](https://docs.astral.sh/uv/guides/integration/github/#publishing-to-pypi)を使う。
@@ -991,7 +991,7 @@ jobs:
           set -euo pipefail
           config_dir="$(mktemp -d)"
           trap 'rmdir "$config_dir"' EXIT
-          # UV_FROZENではlockfileの最新性を検査しないため、この検査だけ解除する。
+          # UV_FROZENではロックファイルの最新性を検査しないため、この検査だけ解除する。
           env --unset=UV_FROZEN XDG_CONFIG_HOME="$config_dir" uv lock --check
 
       - name: イメージ同梱のpyfltrのバージョン
@@ -1040,11 +1040,11 @@ jobs:
       `UV_EXCLUDE_NEWER`などの環境変数で値を与えると、プロジェクト側で設定した公開待機より優先されるため避ける
     - ジョブで`XDG_CONFIG_HOME`を別の値へ変えると、uvとpnpmはイメージの公開待機の設定を読まない。
       gitのXDG側の設定（`git/config`）やpyfltrの利用者設定も`/home/pyfltr/.config`配下から読むため、
-      前段のstepが`$HOME/.config`へ置いたこれらの設定は読まれない（`~/.gitconfig`は従来どおり読まれる）
+      前段のステップが`$HOME/.config`へ置いたこれらの設定は読まれない（`~/.gitconfig`は従来どおり読まれる）
     - 依存同期では`UV_FROZEN=1`を維持し、ロックの最新性を調べる追加ステップの`uv`子プロセスだけで解除する
 - `defaults.run.shell: bash`: GitHub Actionsの`container:`既定シェルは`sh`であり、
   既存ワークフローで多用される`set -euo pipefail`等のbash前提の記述を通すために指定する
-- `UV_PYTHON`: `uv run`が必要なCPythonをロックファイルとmatrix値に従って自動取得する
+- `UV_PYTHON`: `uv run`が必要なCPythonをロックファイルとマトリクス値に従って自動取得する
     - `actions/setup-python`は不要
     - 単一バージョンで十分な場合は`strategy.matrix`と`UV_PYTHON`を省ける
 - キャッシュ: ジョブがイメージ同梱分に加えて書き込むサブディレクトリだけを、内容を決める入力のハッシュをキーにして保存する
@@ -1082,8 +1082,8 @@ jobs:
 - `--output-format=github-annotations`: `::error file=...` / `::warning file=...`形式の行を標準出力へ出力する
     - プル要求の該当ファイル行にコメントとして表示される
 - GitHub Actionsのピン留め: `preset = "latest"`で有効になる`pinact`が、`pyfltr ci`の中で`uses:`のピン留めを確かめる
-    - `pinact run --check`をworkflowの独立したstepとして置かない。
-      `pyfltr run`・`pyfltr fast`もpush前に同じ内容を確かめるため、ピン留めしていない`uses:`をpush前に見つけられる
+    - `pinact run --check`をワークフローの独立したステップとして置かない。
+      `pyfltr run`・`pyfltr fast`もプッシュ前に同じ内容を確かめるため、ピン留めしていない`uses:`をプッシュ前に見つけられる
     - 本ページの設定例は読みやすさのため`uses:`をタグで書いている。
       そのまま写すと`pinact`が失敗するため、写した後に`pinact run`を実行してSHAへピン留めする
 
@@ -1118,7 +1118,7 @@ CIログのみでは失敗原因を特定できない場合（手元で再現し
 
 公式Dockerイメージの既定ユーザーは非root（sudo無し）のため、`apt`でシステムパッケージを追加するには
 `container.options`で`--user root`を指定する。
-ただし`--user root`実行時はcheckoutステップが用意したワークスペースの所有者と、コンテナ実行ユーザー（root）が一致しない。
+ただし`--user root`実行時はチェックアウトステップが用意したワークスペースの所有者と、コンテナ実行ユーザー（root）が一致しない。
 この不一致により`pre-commit`等の`git`操作が`dubious ownership`で停止する。
 `git config --global --add safe.directory`で対象ワークスペースを信頼対象に追加して回避する。
 PDFを画像化する`pdf2image`が必要とする`poppler-utils`の導入と`safe.directory`設定を含めた例を次に示す。
@@ -1139,7 +1139,7 @@ PDFを画像化する`pdf2image`が必要とする`poppler-utils`の導入と`sa
 
 ### Dockerイメージを使わない場合（setup-uv方式）
 
-自前runner制約等でDockerイメージを使用できない場合は、`astral-sh/setup-uv`でuvを導入し、Node.js / pnpmを別途セットアップする。
+自前ランナー制約等でDockerイメージを使用できない場合は、`astral-sh/setup-uv`でuvを導入し、Node.js / pnpmを別途セットアップする。
 `UV_FROZEN`・`PYTHONDEVMODE`等の環境変数や`pnpm config set minimum-release-age 1440`は
 ワークフロー側で個別指定が必要となる（Dockerイメージでは事前設定済み）。
 
@@ -1178,25 +1178,25 @@ jobs:
 ```
 
 依存が全てwheelで配布されていれば、uvのキャッシュは使わない。
-GitHubが提供するrunnerでは、キャッシュの復元より取り直しの方が短く済むことが多い。
+GitHubが提供するランナーでは、キャッシュの復元より取り直しの方が短く済むことが多い。
 ソースからビルドする依存がある場合は、`enable-cache: true`とし、最後のステップに`uv cache prune --ci`を加える。
 ビルド済みの結果だけがキャッシュに残り、次の実行でビルドを省ける。
-PyPIからの取得が遅い自前runnerでは、`enable-cache: true`とし、`uv cache prune --ci`は加えずにwheelもキャッシュに残す。
+PyPIからの取得が遅い自前ランナーでは、`enable-cache: true`とし、`uv cache prune --ci`は加えずにwheelもキャッシュに残す。
 
 ### コンテナ実行とホスト実行を比べる場合
 
 標準はDockerイメージを使うコンテナ実行とする。
-ホスト実行（前節のsetup-uv方式）はコンテナの初期化を省ける代わりに、セットアップのstepと設定をワークフロー側で保つ。
+ホスト実行（前節のsetup-uv方式）はコンテナの初期化を省ける代わりに、セットアップのステップと設定をワークフロー側で保つ。
 切り替えを検討する場合は、同じチェックが成功することを前提に次の条件で比べる。
 
 - チェックの対象をそろえる: 同じソース・ロックファイル・`pyfltr ci`の対象ツールで比べ、両方式で全ツールの成功を確かめる。
   実行環境に依存するテストは方式によって結果が変わることがあり、失敗した方式は所要時間が短くても採らない
 - 公開待機を弱めない: uvの`exclude-newer`とpnpmの`minimum-release-age`が、両方式のジョブで実際に起動するコマンドで同じ値のまま有効であることを確かめる。
   ユーザー単位の設定ファイルは`HOME`の位置で読込先が変わり、GitHub Actionsは`container:`のジョブで`HOME`をイメージの既定と別の場所へ設定する。
-  イメージやrunnerへ設定ファイルを置いただけでは有効である根拠にならない
-- 実行条件をそろえる: 同じpushで両方式を実行し、runnerの種類をそろえ、各方式の通常のキャッシュ構成を記録する。
-  待ち行列の時間を除き、準備（コンテナの初期化またはセットアップのstep）・チェック・ジョブ全体の時間と成否を分けて比べる
-- 結果の適用範囲を限る: 所要時間はrunnerの負荷やキャッシュの状態で変動するため、複数回の試行で確かめる。
+  イメージやランナーへ設定ファイルを置いただけでは有効である根拠にならない
+- 実行条件をそろえる: 同じプッシュで両方式を実行し、ランナーの種類をそろえ、各方式の通常のキャッシュ構成を記録する。
+  待ち行列の時間を除き、準備（コンテナの初期化またはセットアップのステップ）・チェック・ジョブ全体の時間と成否を分けて比べる
+- 結果の適用範囲を限る: 所要時間はランナーの負荷やキャッシュの状態で変動するため、複数回の試行で確かめる。
   準備時間の差はジョブ全体に占める割合がチェックの所要時間で変わるため、軽いジョブの比較結果を重いジョブへ当てはめない
 - 保守の費用も含める: ホスト実行ではイメージが担う設定とツールの導入をワークフローごとに保つ
 
@@ -1216,8 +1216,8 @@ PR（プルリクエスト）で変更したファイルだけを対象に実行
 ```
 
 `--changed-since=origin/main`は`origin/main`からの差分ファイルに限定して実行する。
-対象は`git diff --name-only`が返すコミット差分・trackedファイルの作業ツリー差分・staged差分の和集合となり、
-untrackedの新規ファイルは対象外。
+対象は`git diff --name-only`が返すコミット差分・追跡済みファイルの作業ツリー差分・ステージ済み差分の和集合となり、
+未追跡の新規ファイルは対象外。
 gitが不在またはrefが解決できない場合は警告を出力して全体実行へフォールバックする。
 
 `actions/checkout`の既定は`fetch-depth: 1`で、リモート追跡refはトリガーとなったref分だけを生成する。
@@ -1261,7 +1261,7 @@ pyfltr:
     - 値が`--`で始まるため、オプション名と値を`=`でつなぐ
     - 出力先を`$CI_PROJECT_DIR`起点の絶対パスにし、pytestの作業ディレクトリによらず`artifacts`の指定と同じ場所へ出力する
 - `artifacts:reports:junit`: JUnit形式のXMLファイルをGitLabに取り込む
-    - Merge Requestとpipelineのテストレポートに、個々のテストの合否が表示される
+    - Merge Requestとパイプラインのテストレポートに、個々のテストの合否が表示される
     - pytestが実行されなかった回は結果ファイルが無く、ジョブログに`no matching files`の警告が出る。
       ジョブの成否は変わらない
 - `when: always`: ジョブが失敗してもアーティファクトを残す指定

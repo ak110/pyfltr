@@ -226,10 +226,10 @@ def test_mcp_run_waits_for_cli(tmp_path: pathlib.Path) -> None:
             lambda: helper.started(log, "a"), expected="Aがツールの区間を開始する", observed=lambda: helper.describe(log, run_a)
         )
         with helper.start([sys.executable, "-I", str(worker_script), "tool_run"], project_b, stdin_path=request) as worker:
-            # MCPは警告を応答へまとめて返すため、workerが実行枠の待機を始めた通知を同期点にする。
+            # MCPは警告を応答へまとめて返すため、ワーカーが実行枠の待機を始めた通知を同期点にする。
             helper.wait_for(
                 waiting.exists,
-                expected="MCP workerが実行枠の待機を始める",
+                expected="MCPワーカーが実行枠の待機を始める",
                 observed=lambda: helper.describe(log, run_a, worker),
             )
             assert not helper.started(log, "b")

@@ -116,9 +116,9 @@ targets = "*"
 pass-filenames = false
 ```
 
-uv 0.14.0以降で`UV_FROZEN=1`を設定すると、インラインメタデータ付きのスクリプトはlockfileがないと実行に失敗する。
-この例ではlockfileなしで実行するために`--no-frozen`を付けている。
-依存バージョンを固定する場合は、`UV_FROZEN`を一時的に解除して`uv lock --script scripts/check_project.py`でlockfileを作成する。
+uv 0.14.0以降で`UV_FROZEN=1`を設定すると、インラインメタデータ付きのスクリプトはロックファイルがないと実行に失敗する。
+この例ではロックファイルなしで実行するために`--no-frozen`を付けている。
+依存バージョンを固定する場合は、`UV_FROZEN`を一時的に解除して`uv lock --script scripts/check_project.py`でロックファイルを作成する。
 実行時は`UV_FROZEN=1`に戻し、`args`から`--no-frozen`を外す。
 
 ## Pythonセキュリティ・品質ツール

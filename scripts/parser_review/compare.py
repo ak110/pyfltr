@@ -25,8 +25,8 @@ def _resolve_commit(base: str) -> str:
     )
     if completed.returncode != 0 or not completed.stdout.strip():
         raise CompareError(
-            f"基準commitを解決できません: {base}: {completed.stderr.strip()}。"
-            "git logで存在するcommitを確認し、--baseへ指定してください"
+            f"基準コミットを解決できません: {base}: {completed.stderr.strip()}。"
+            "git logで存在するコミットを確認し、--baseへ指定してください"
         )
     return completed.stdout.strip()
 
@@ -43,7 +43,7 @@ def extract_base(commit: str, destination: pathlib.Path) -> None:
     if completed.returncode != 0:
         raise CompareError(
             f"git archiveに失敗しました: {completed.stderr.decode(errors='backslashreplace').strip()}。"
-            "対象リポジトリの読取権限と--baseのcommitを確認してcompareを再実行してください"
+            "対象リポジトリの読取権限と--baseのコミットを確認してcompareを再実行してください"
         )
     root = destination / "base"
     root.mkdir()

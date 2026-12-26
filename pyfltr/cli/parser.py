@@ -280,7 +280,7 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
         metavar="REF",
         help="git の任意の ref(ブランチ・タグ・コミットハッシュ・HEAD など)を指定し、"
         "その ref からの変更ファイルのみを対象とします。"
-        "コミット差分・未コミット作業ツリー差分・staged 差分の和集合でフィルタリングします。"
+        "コミット差分・未コミット作業ツリー差分・ステージ済み差分の和集合でフィルタリングします。"
         "git 不在または ref が存在しない場合は警告を出力して全体実行へフォールバックします。",
     )
     common.add_argument(

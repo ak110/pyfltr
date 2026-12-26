@@ -6,7 +6,7 @@ MCPの提供ツールと応答の読み方は[CLIコマンドのMCP参照](usage
 
 ## MCP起動時のstdout占有
 
-`pyfltr mcp`起動後に他のコマンド出力やlogが端末に表示されず、
+`pyfltr mcp`起動後に他のコマンド出力やログが端末に表示されず、
 コーディングエージェントに返る結果が文字化けするまたは解析エラーになる場合がある。
 
 `pyfltr mcp`を起動するとstdin/stdoutがJSON-RPCフレームに専有される。
@@ -18,8 +18,8 @@ JSON-RPCパーサーがフレームを正しく解析できない。
 - `pyfltr mcp`は単独プロセスとして起動し、他のコマンドとパイプで繋がない
 - コーディングエージェントのMCP設定では`command`に`uvx`を指定し、
   ラッパースクリプトを経由する場合はstdoutに余分な出力が混入しないことを確認する
-- デバッグ目的でlogを確認したい場合はstderrにリダイレクトする
- （pyfltrはtextout・system logを常にstderrに出力するため、stderrは参照できる）
+- デバッグ目的でログを確認したい場合はstderrにリダイレクトする
+ （pyfltrはtextout・システムログを常にstderrに出力するため、stderrは参照できる）
 
 ## MCPクライアントでツール認証に失敗する
 
@@ -166,7 +166,7 @@ pre-commit・prek（以下いずれも実行系と呼ぶ）からpyfltrを呼び
  （既定の設定では重いツール、mypy・pylint・pytestなどはfastに含まれない）
 - `pyfltr fast --verbose`で実行対象コマンドの一覧を確認する
 
-pyfltr関連hookの自動スキップを抑止する場合は`pre-commit-auto-skip = false`を設定する。
+pyfltr関連フックの自動スキップを抑止する場合は`pre-commit-auto-skip = false`を設定する。
 prekでは`prek-auto-skip = false`を設定する。
 
 ## 起点ディレクトリ外のファイルがチェックされない場合
@@ -196,16 +196,16 @@ pyfltr run --allow-external-paths --commands=textlint,markdownlint ~/.claude/pla
 考えられる原因と確認手順は以下のとおり。
 
 1. 指定した`<REF>`との間に差分がない場合。
-   `git diff --name-only <REF>`のコミット差分・trackedファイルの作業ツリー差分・staged差分の和集合と
+   `git diff --name-only <REF>`のコミット差分・追跡済みファイルの作業ツリー差分・ステージ済み差分の和集合と
    ファイル展開の時点で残ったファイルリストとの交差が空集合になる。
    `git diff --name-only <REF>`を直接実行して変更ファイルの一覧を確認する。
 2. 対象ファイルが`exclude`や`.gitignore`で除外されている場合。
    ファイル展開の時点で除外されたファイルは`--changed-since`フィルタの前段で既にリストから除外される。
    `--no-exclude`や`--no-gitignore`を付けて確認できる。
-3. `<REF>`にtrackedファイルの作業ツリー差分・staged差分だけを含めたい場合。
-   `--changed-since=HEAD`は`HEAD`との差分（trackedファイルの作業ツリー差分とstaged差分）を対象とする。
+3. `<REF>`に追跡済みファイルの作業ツリー差分・ステージ済み差分だけを含めたい場合。
+   `--changed-since=HEAD`は`HEAD`との差分（追跡済みファイルの作業ツリー差分とステージ済み差分）を対象とする。
    HEADを含む過去コミットとの比較をしたい場合は`HEAD~1`や具体的なコミットハッシュを指定する。
-   なお、untrackedの新規ファイル（`git add`未実施）は`git diff`の出力に含まれないため対象外となる。
+   なお、未追跡の新規ファイル（`git add`未実施）は`git diff`の出力に含まれないため対象外となる。
 
 gitが不在またはrefが存在しない場合は警告を出力して全体実行へフォールバックする。
 `pyfltr run --verbose --changed-since=<REF>`を実行すると警告メッセージを確認できる。
@@ -257,7 +257,7 @@ JSONL出力では`warning`レコードに理由と対処（`hint`）を載せ、
 worktreeやdotfiles配下では`mise.toml`が未信頼扱いとなり`mise exec`が失敗することがある。
 
 - 既定値の`mise-auto-trust = true`が`mise trust --yes --all`を自動実行する。
-  `--all`はcwdおよび親ディレクトリ全configを信頼するため、プロジェクト外のmise.tomlも対象になる点に注意
+  `--all`はcwdおよび親ディレクトリの全ての設定ファイルを信頼するため、プロジェクト外のmise.tomlも対象になる点に注意
 - 自動信頼を無効化したい場合は`mise-auto-trust = false`を設定し、手動で`mise trust`を実行する
 
 ### `mise install`が失敗する
@@ -274,7 +274,7 @@ worktreeやdotfiles配下では`mise.toml`が未信頼扱いとなり`mise exec`
 これは「miseバイナリがPATH上に存在しない場合のみ」発火する救済挙動で仕様どおり。
 mise本体を導入すれば自動的にmise経由起動へ切り替わる。
 
-mise本体は存在するが`mise exec`が失敗する場合（バージョン解決失敗・config未信頼など）は
+mise本体は存在するが`mise exec`が失敗する場合（バージョン解決失敗・設定ファイルが未信頼など）は
 directにフォールバックせず`failed`として扱う。
 
 ### `pyfltr command-info <tool>`での確認
@@ -356,7 +356,7 @@ pyfltrは原因と対処を1つの警告にまとめて表示し、そのキー�
 - 表示されたサジェストの中に意図したキーがあればそれへ書き換える
 - サジェストが無い場合は`pyfltr config list --all`（MCPでは`config`ツールの`action="list", include_defaults=True`）で全キー一覧を確認する。
   一覧上で`(default)`の注記が付くキーは既定値で動作中であり、上書きしたい場合のみpyproject.tomlへ追記する
-- project側（`pyproject.toml`）とglobal設定（`~/.config/pyfltr/config.toml`）のどちらの未知キーも、
+- プロジェクト側（`pyproject.toml`）とグローバル設定（`~/.config/pyfltr/config.toml`）のどちらの未知キーも、
   停止せず警告して無視する。
   設定項目が追加される前のpyfltrで、その項目を含む設定を読んでも停止しないようにするためである
 
@@ -435,7 +435,7 @@ js-runner=direct で `textlint` がローカル node_modules に見つかりま�
 - `{command}-runner = "direct"`へ切り替えてPATH上のバイナリを直接実行する
 - `{command}-path = "/path/to/bin"`で実行ファイルを直接指定する
 
-mise経由で発生する未信頼エラー・registry解決失敗等の追加対処は
+mise経由で発生する未信頼エラー・レジストリ解決失敗等の追加対処は
 [mise関連のトラブル](#mise-troubleshooting)節を参照。
 
 ## `--commands`で指定したコマンドが実行されない {#commands-not-run}

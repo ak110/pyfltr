@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 env:
-  # サプライチェーン攻撃対策: uvがlockfileを常に尊重する
+  # サプライチェーン攻撃対策: uvがロックファイルを常に尊重する
   UV_FROZEN: "1"
 
 permissions:

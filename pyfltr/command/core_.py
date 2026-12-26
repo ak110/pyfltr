@@ -291,8 +291,8 @@ class CommandResult:
     """この実行に対象が無いため起動しなかったか。
 
     対象ファイルが0件だった場合と、サブプロジェクト設定で無効化されていた場合に`True`を設定する。
-    `status`は`skipped`のまま変えない。`--fail-fast`・中断によるskipや、
-    対象があるのにツールを起動できなかったskipでは`False`のまま残し、完了判定
+    `status`は`skipped`のまま変えない。`--fail-fast`・中断によるスキップや、
+    対象があるのにツールを起動できなかったスキップでは`False`のまま残し、完了判定
     （`pyfltr.command.completion`）が両者を区別する。
     """
     evaluated_without_launch: bool = False
@@ -309,7 +309,7 @@ class CommandResult:
     - `"error"`（既定）: 通常失敗を `status="failed"` で扱う（従来挙動）
     - `"warning"`: 通常失敗を `status="warning"` に格下げし、パイプラインのexit codeに影響させない
 
-    `status` プロパティはconfigを保持しないため、解決済み値を本フィールドへ保持する設計とする。
+    `status` プロパティは設定を保持しないため、解決済み値を本フィールドへ保持する設計とする。
     `resolution_failed` / `timeout_exceeded` はツール自体の異常を示すため severity の影響を受けない。
     """
     retry_count: int = 0
@@ -446,10 +446,10 @@ class CommandResult:
           パイプライン全体exit codeに影響しない。`commands_summary.needs_action.warning` へ集計し、
           `summary.guidance` のfailure系文言は出力しない
         - `resolution_failed`: ツール起動コマンドの解決に失敗した
-        - `running`: heartbeat由来の実行中レコード（pipeline側で発行）
+        - `running`: heartbeat由来の実行中レコード（パイプライン側で発行）
 
         `timeout_exceeded=True` の場合、`command_type` がformatterであっても `failed` を返す。
-        timeoutで強制停止された結果を成功扱い（`formatted`）にしてしまうと、
+        タイムアウトで強制停止された結果を成功扱い（`formatted`）にしてしまうと、
         利用者・LLMがハング由来の停止と通常のformatter書き換えを区別できなくなるため。
 
         ツール起動自体に失敗したケース（`resolution_failed` / `timeout_exceeded`）は

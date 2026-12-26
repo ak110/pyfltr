@@ -35,7 +35,7 @@ def build_command_lines(
     - `diagnostic_records`が空
     - `diagnostics_truncated`が`False`
     - `result.slow_tests`が空
-    - `result.runner_fallback`が`None`（fallback検知は静音時も残す）
+    - `result.runner_fallback`が`None`（フォールバック検知は静音時も残す）
 
     上記いずれかを満たさない場合は通常どおりcommandレコードを出力する。
     `diagnostic_records`自体は`quiet`の影響を受けず、非空なら常に出力する。

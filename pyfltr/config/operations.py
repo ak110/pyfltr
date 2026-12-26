@@ -67,7 +67,8 @@ def execute(request: ConfigRequest) -> ConfigResult:
                     source="config",
                     message=(
                         f"{key} はarchive/cache系のキーです。マシン共通設定として"
-                        f" {request.global_option.strip('`')} での設定を推奨します（global側があればglobal優先になります）。"
+                        f" {request.global_option.strip('`')} での設定を推奨します"
+                        "（グローバル側があればグローバル優先になります）。"
                     ),
                     hint=f"マシン共通で使う場合は {request.global_option} を指定して同じキーを設定してください。",
                 )
@@ -75,12 +76,12 @@ def execute(request: ConfigRequest) -> ConfigResult:
                 pyfltr.warnings_.emit_warning(
                     source="config",
                     message=(
-                        f"{key} は通常キーのためproject側のpyproject.tomlが優先されます。"
-                        " globalに書いてもproject側に同じキーがあれば上書きされます。"
+                        f"{key} は通常キーのためプロジェクト側のpyproject.tomlが優先されます。"
+                        " グローバル側に書いてもプロジェクト側に同じキーがあれば上書きされます。"
                     ),
                     hint=(
-                        f"project側のpyproject.tomlの `{key}` を確認し、"
-                        "global側の値を使う場合はproject側の同じキーを削除してください。"
+                        f"プロジェクト側のpyproject.tomlの `{key}` を確認し、"
+                        "グローバル側の値を使う場合はプロジェクト側の同じキーを削除してください。"
                     ),
                 )
             result.error_stage = "write"

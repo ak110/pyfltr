@@ -17,7 +17,7 @@ _TAG = "v3.35.1"
 _VERSION = _TAG[1:]
 _SOURCE_SHA = "ab" * 20
 _BASH = shutil.which("bash")
-_TEST_ENV = pytest.mark.skipif(sys.platform == "win32" or not _BASH, reason="Ubuntu runnerのBashを使う")
+_TEST_ENV = pytest.mark.skipif(sys.platform == "win32" or not _BASH, reason="UbuntuランナーのBashを使う")
 
 
 def _workflow_job(workflow: str, job: str) -> dict[str, Any]:

@@ -10,7 +10,14 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
 
 ## 共通品質基準
 
-設計・コード・テスト・文書の作成と修正では`agent-basics:writing-standards`を起動し、変更対象に該当するreferencesを読む。
+作成と修正の前に、対象に合うスキルを起動する。
+
+- 設計: `agent-basics:design-standards`
+- コード・スクリプト・CI設定: `agent-basics:coding-standards`「実装の共通基準」（言語別の資料は、同スキル「適用する基準の選び方」の表に当たる時に読む）
+- テスト: `agent-basics:testing-standards`
+- CLI・TUIの画面と通知: `agent-basics:ui-ux-standards`
+- 文書・コメント・文言: `agent-basics:writing-standards`
+
 レビューと指摘の採否判断では`agent-basics:review-standards`を起動する。
 導入方法は[開発ガイド](docs/development/development.md)を参照する。
 本書の固有規約も併用する。
@@ -31,7 +38,7 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
 ### 検証
 
 リポジトリの設定で変更と利用側を検証するため、検証計画・診断調査・実行の前に`verify`を起動する。
-手元は`uv run pyfltr run <path>`で対象を指定し、全体の合否はpush後のCIで判定する。
+手元は`uv run pyfltr run <path>`で対象を指定し、全体の合否はプッシュ後のCIで判定する。
 並列数やタイムアウトなどが変わるため、対応ツールを直接起動しない。
 例外は利用者向け文書の挙動を裏付ける場合で、条件は`ssot`の「利用者向け文書と推奨ガイドの記述」に従う。
 実行枠数や待機列の調停を変える場合は`execution-slot-interleavings`も使う。

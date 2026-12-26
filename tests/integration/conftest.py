@@ -41,7 +41,7 @@ def cacheable_textlint(
 @pytest.fixture
 def commit_initial_snapshot(tmp_path: pathlib.Path) -> collections.abc.Callable[[], None]:
     def commit() -> None:
-        # 一時リポジトリの準備に利用者のhook・署名設定や別リポジトリのindexを持ち込まない。 pyfltr: allow-comment
+        # 一時リポジトリの準備に利用者のフック・署名設定や別リポジトリのインデックスを持ち込まない。 pyfltr: allow-comment
         env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         for args in (

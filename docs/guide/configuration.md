@@ -180,7 +180,7 @@ pyfltr config list --all
 - python-runner : `{command}-runner = "python-runner"`の解決先（`"uv"` / `"uvx"` / `"direct"`、既定: `"uv"`）
 - js-runner : `{command}-runner = "js-runner"`の解決先（`"pnpx"` / `"pnpm"` / `"npm"` / `"npx"` / `"yarn"` / `"direct"`、既定: `"pnpx"`）
 - bin-runner : `{command}-runner = "bin-runner"`の解決先（`"mise"` / `"direct"`、既定: `"mise"`）
-- mise-auto-trust : miseの未信頼configを自動的に信頼するか（既定: `true`。[ツール別設定](configuration-tools.md)を参照）
+- mise-auto-trust : miseの未信頼の設定ファイルを自動的に信頼するか（既定: `true`。[ツール別設定](configuration-tools.md)を参照）
 - {command}-version : bin-runner対応ツールのバージョン指定（既定: `"latest"`）
 - pylint-pydantic : pylint実行時に`--load-plugins=pylint_pydantic`を自動追加するか（既定: `true`、後述）
 - mypy-unused-awaitable : mypy実行時に`--enable-error-code=unused-awaitable`を自動追加するか（既定: `true`、後述）
@@ -190,7 +190,7 @@ pyfltr config list --all
 - command-timeout : コマンド単体のタイムアウト秒数のグローバル既定値（既定: 600秒。0で無効化）
 - {command}-timeout : 組み込みツールと[カスタムコマンド](custom-commands.md)の個別のタイムアウト秒数。
   未指定時はカスタムコマンドの定義内の`timeout`を使い、どちらも未指定なら`command-timeout`に従う。
-  正の秒数を指定すると指定したコマンドのみその値で上書きし、`0`を指定すると同じコマンドのtimeoutのみ無効化する。
+  正の秒数を指定すると指定したコマンドのみその値で上書きし、`0`を指定すると同じコマンドのタイムアウトのみ無効化する。
   内部的には負値を「未指定」のsentinelとして扱うため、誤って負値を設定した場合もグローバル値へフォールバックする
 - retry-on-oom : LinuxのOOM killer起因でツールが強制終了された場合に自動リトライするか（既定: `true`。後述）
 - retry-max-attempts : OOM検知時の最大リトライ回数（既定: `1`。`0`でリトライ無効。後述）
@@ -202,10 +202,10 @@ pyfltr config list --all
   gitのルートおよびネストした`.gitignore`、グローバルgitignore、`.git/info/exclude`を全て考慮する。
   `git`コマンドが必要
 - env-file : 環境変数の条件で設定を上書きする`[[tool.pyfltr.overrides]]`の`when`の判定に使う`.env`形式のファイルのパス（既定: 空。[後述](#overrides)）
-- pre-commit-auto-skip : `.pre-commit-config.yaml`からpyfltr関連hookを自動検出してSKIP環境変数に追加するか（既定: `true`）
-- pre-commit-skip : SKIP環境変数に渡すhook IDの手動指定リスト（`pre-commit-auto-skip`と併用可能、既定: 空）
-- prek-auto-skip : `.pre-commit-config.yaml`からpyfltr関連hookを自動検出してprekへ渡すSKIP環境変数に追加するか（既定: `true`）
-- prek-skip : prekへ渡すSKIP環境変数のhook ID手動指定リスト（`prek-auto-skip`と併用可能、既定: 空）
+- pre-commit-auto-skip : `.pre-commit-config.yaml`からpyfltr関連フックを自動検出してSKIP環境変数に追加するか（既定: `true`）
+- pre-commit-skip : SKIP環境変数に渡すフックIDの手動指定リスト（`pre-commit-auto-skip`と併用可能、既定: 空）
+- prek-auto-skip : `.pre-commit-config.yaml`からpyfltr関連フックを自動検出してprekへ渡すSKIP環境変数に追加するか（既定: `true`）
+- prek-skip : prekへ渡すSKIP環境変数のフックID手動指定リスト（`prek-auto-skip`と併用可能、既定: 空）
 - archive : 実行アーカイブの有効/無効（既定: `true`。`--no-archive`で実行単位に無効化）。
   続く`archive-max-runs`・`archive-max-size-mb`・`archive-max-age-days`の3軸による自動削除は、実行中のrunを削除しない。
   完了したrunは完了時刻、完了記録の無いrun（強制終了したrunなど）は開始時刻の古い順に削除する
@@ -288,15 +288,15 @@ cache-max-age-hours = 24
 - archive系（4キー）: `archive` / `archive-max-runs` / `archive-max-size-mb` / `archive-max-age-days`
 - cache系（2キー）: `cache` / `cache-max-age-hours`
 
-これらをproject側の`pyproject.toml`に書いた場合は警告が出る。
-それ以外のキーはproject側が優先されるため、グローバル設定は未設定時のフォールバックとして機能する。
+これらをプロジェクト側の`pyproject.toml`に書いた場合は警告が出る。
+それ以外のキーはプロジェクト側が優先されるため、グローバル設定は未設定時のフォールバックとして機能する。
 
 ### 設定の適用順
 
 1. 既定値を生成する
-2. グローバル設定とproject設定（`pyproject.toml`）を読み込み、1つの入力にマージする
-   - archive/cache系はマージ時にグローバル側を優先する（project側に同じキーがあっても上書きされる）
-   - それ以外のキーは後勝ち（project側が優先）
+2. グローバル設定とプロジェクト設定（`pyproject.toml`）を読み込み、1つの入力にマージする
+   - archive/cache系はマージ時にグローバル側を優先する（プロジェクト側に同じキーがあっても上書きされる）
+   - それ以外のキーは後勝ち（プロジェクト側が優先）
 3. マージ結果にプリセット（`preset`）を反映する
 4. 言語カテゴリによる限定（`python` / `javascript` / `rust` / `dotnet`）を適用する
 
@@ -305,7 +305,7 @@ cache-max-age-hours = 24
 
 ### 設定操作
 
-`pyfltr config`サブコマンドを使うと、project側の`pyproject.toml`とglobal側の`config.toml`の
+`pyfltr config`サブコマンドを使うと、プロジェクト側の`pyproject.toml`とグローバル側の`config.toml`の
 両方をCLIから直接操作できる。
 `--global`の有無で対象ファイルを切り替える。
 詳細は[CLIコマンド](usage.md#config)を参照。
@@ -447,9 +447,9 @@ path = "uv"
 args = ["run", "--no-frozen", "--script", "~/dotfiles/scripts/my_tool.py"]
 ```
 
-uv 0.14.0以降で`UV_FROZEN=1`を設定すると、インラインメタデータ付きのスクリプトはlockfileがないと実行に失敗する。
-この例ではlockfileなしで実行するために`--no-frozen`を付けている。
-依存バージョンを固定する場合は、`UV_FROZEN`を一時的に解除して`uv lock --script ~/dotfiles/scripts/my_tool.py`でlockfileを作成する。
+uv 0.14.0以降で`UV_FROZEN=1`を設定すると、インラインメタデータ付きのスクリプトはロックファイルがないと実行に失敗する。
+この例ではロックファイルなしで実行するために`--no-frozen`を付けている。
+依存バージョンを固定する場合は、`UV_FROZEN`を一時的に解除して`uv lock --script ~/dotfiles/scripts/my_tool.py`でロックファイルを作成する。
 実行時は`UV_FROZEN=1`に戻し、`args`から`--no-frozen`を外す。
 
 展開規則は2点。
@@ -514,7 +514,7 @@ pytest-extend-args = ["-m", "not gpu"]
 相対パスは`pyproject.toml`のディレクトリを基準に解決する。
 読み込んだ値は`when`の判定にだけ使い、ツールの子プロセスへは渡さない。
 同名の環境変数がプロセスにある場合はプロセスの値を優先する。
-ファイルが存在しない場合は警告せず空として扱う（`.env`はバージョン管理外に置かれ、CIやclone直後には無いのが通常のため）。
+ファイルが存在しない場合は警告せず空として扱う（`.env`はバージョン管理外に置かれ、CIやクローン直後には無いのが通常のため）。
 対応する書式は`KEY=VALUE`、行頭の`export`、単一引用符・二重引用符で囲んだ値、`#`で始まるコメント行と空行である。
 
 pytestは`-m`を複数回渡すと最後の1つだけを使う。

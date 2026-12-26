@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 検収済みのコミットにタグを付け、検査した配布物をartifactとして公開ジョブへ渡す。
+  # 検収済みのコミットにタグを付け、検査した配布物をアーティファクトとして公開ジョブへ渡す。
   # PyPIの公開に使うOIDCトークンの権限は持たせない。
   build:
     runs-on: ubuntu-latest
@@ -62,7 +62,7 @@ jobs:
         run: |
           if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
             echo "チェックアウトしたコミットがRelease起動時のコミットと一致しません。" >&2
-            echo "checkoutのログで取得先を確認し、原因が分かるまで公開を再実行しないでください。" >&2
+            echo "チェックアウトのログで取得先を確認し、原因が分かるまで公開を再実行しないでください。" >&2
             exit 1
           fi
 
@@ -246,7 +246,7 @@ jobs:
           overwrite: true
 
   # 構築ジョブで検査した配布物に署名付き来歴証明とPEP 740証明を付けてから、Trusted PublishingでPyPIへ公開する。
-  # PyPIのTrusted Publisherには、このworkflow（release.yaml）とenvironment pypiを登録する。
+  # PyPIのTrusted Publisherには、このワークフロー（release.yaml）とenvironment pypiを登録する。
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -322,10 +322,10 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: bash scripts/publish_release_notes.sh
 
-  # GitHub Container Registry へ pyfltr 同梱 Docker イメージを publish する。
+  # GitHub Container Registry へ pyfltr 同梱 Docker イメージを公開する。
   # 最新のリリースを公開する場合は版タグとlatestを更新し、旧版を補完する場合は版タグだけを更新する。
-  # Docker build / push と PyPI 配信エッジ伝搬待ち・初回 build 失敗時の再試行ロジックは
-  # ``docker-build.yaml`` 側に集約する。CI 修復用の単発再ビルドにも同 workflow を利用する。
+  # Docker イメージのビルド・プッシュと PyPI 配信エッジ伝搬待ち・初回ビルド失敗時の再試行ロジックは
+  # ``docker-build.yaml`` 側に集約する。CI 修復用の単発再ビルドにも同じワークフローを利用する。
   docker-publish:
     needs: [build, github-release]
     permissions:

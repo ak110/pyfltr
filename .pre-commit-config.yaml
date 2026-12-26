@@ -20,12 +20,12 @@ repos:
       - id: debug-statements
       - id: detect-private-key
       - id: end-of-file-fixer
-        # core.symlinks=falseではGit symlinkが通常ファイルになり、
+        # core.symlinks=falseではGitのシンボリックリンクが通常ファイルになり、
         # 末尾改行の追加でリンク先文字列が変わるため除外する。
         exclude: '(^|/)\.agents/skills$'
       - id: mixed-line-ending
       - id: name-tests-test
-        # tests/smoke_data/ 配下は smoke テスト用の入力サンプル群。
+        # tests/smoke_data/ 配下はスモークテスト用の入力サンプル群。
         # pytest対象はsmoke_test.py本体のみで、サンプル側は単独実行されないため命名規則の対象外とする。
         exclude: ^tests/(smoke_data/|execution_request_helper\.py$|command/runner_helpers\.py$|integration/concurrent_runs_helper\.py$)
       - id: trailing-whitespace
@@ -35,7 +35,7 @@ repos:
       - id: pyfltr
         name: pyfltr
         entry: uv run --frozen --with-editable=. pyfltr fast
-        # verifiesには任意のファイルを指定できるため、ファイルの型にかかわらずhookを起動する。
+        # verifiesには任意のファイルを指定できるため、ファイルの型にかかわらずフックを起動する。
         always_run: true
         require_serial: true
         language: system

@@ -806,7 +806,7 @@ class TestConfigSubcommand:
 
 def _get_global_config_env() -> str:
     value = os.environ.get("PYFLTR_GLOBAL_CONFIG")
-    assert value is not None, "PYFLTR_GLOBAL_CONFIG fixtureが機能していない"
+    assert value is not None, "PYFLTR_GLOBAL_CONFIGフィクスチャが機能していない"
     return value
 
 

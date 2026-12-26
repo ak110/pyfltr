@@ -186,7 +186,7 @@ _interrupted = {interrupted!r}
 
 
 async def _open(command, **kwargs):
-    # 公開のworker起動引数のうち処理名だけを引き継ぎ、待機の観測を加えたworkerを起動する。
+    # 公開のワーカー起動引数のうち処理名だけを引き継ぎ、待機の観測を加えたワーカーを起動する。
     return await _open_process([command[0], "-I", {worker!r}, command[-1]], **kwargs)
 
 
@@ -228,7 +228,7 @@ def _describe_slot_wait(root: pathlib.Path, waiting: pathlib.Path, client: _Clie
     return "\n".join(
         [
             f"待機の印 {waiting}: {'あり' if waiting.exists() else 'なし'}",
-            f"サーバーとworkerの標準エラー {stderr}:\n{stderr_text}",
+            f"サーバーとワーカーの標準エラー {stderr}:\n{stderr_text}",
             f"未回収の応答: {client.pending!r}",
             f"サーバーの終了コード: {client.process.poll()}",
         ]

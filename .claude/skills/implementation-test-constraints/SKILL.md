@@ -154,7 +154,7 @@ description: >
   Windowsの`ntpath.expanduser`は`USERPROFILE`を優先するため`HOME`単独では機能しない
 - テストでツール解決パス（`shutil.which`戻り値・`commandline[0]`等）と特定ツール名を文字列比較するときは、
   `pathlib.Path(<path>).stem == "<tool>"`の形で比較する。
-  Windows runnerでは`.EXE`等の拡張子が付いて返るためである
+  Windowsランナーでは`.EXE`等の拡張子が付いて返るためである
 - テストでパスを比較する場合、比較対象の値が区切り正規化を経ているかを実装で確認してから比較方法を選ぶ。
   正規化を経た値は`as_posix()`との文字列比較で契約を固定し、経ていない値は`str()`によるOSネイティブ表現と比較する。
   値の生成箇所を確認できない場合は`pathlib.Path`同士の比較を用いず、生成箇所の実装を読んで確定する。
@@ -208,11 +208,11 @@ description: >
 
 コミット時にロックを尊重し、変更した種別に必要なチェックを起動する。
 
-- pre-commit hookの`entry:`で`uv run`を起動する場合、必ず`--frozen`を明示する。
+- pre-commitフックの`entry:`で`uv run`を起動する場合、必ず`--frozen`を明示する。
   pre-commitは親の環境変数を引き継がない構成のため`UV_FROZEN`が未設定で到達する可能性がある
 - `.pre-commit-config.yaml`の`types_or`は`fast`サブセットに含まれ対象種別を特定できるツールの
   種別を漏らさず列挙する。
-  pre-commit・prekは一致するファイルがコミットに含まれないとhook自体を起動しないため、
+  pre-commit・prekは一致するファイルがコミットに含まれないとフック自体を起動しないため、
   欠けた種別だけを変更したコミットでは対象のツールが実行されない。
   `[tool.pyfltr]`でツールを追加で有効化した場合は`types_or`の追随要否を確認する。
   `prek`・`ec`・`typos`・`colloquial-check`のような全ファイル対象のツールは列挙では網羅できず、

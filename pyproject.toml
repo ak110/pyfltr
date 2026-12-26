@@ -207,8 +207,8 @@ pass-filenames = false
 error-pattern = '(?P<file>.+):(?P<line>\d+):(?P<col>\d+):\s*(?P<message>.+)'
 fast = true
 
-# 開発環境のlockfileとは独立した依存解決・導入を含むため、通常のチェックから分けて
-# CIの配布物検査jobとリリースの公開前検査で明示実行する。
+# 開発環境のロックファイルとは独立した依存解決・導入を含むため、通常のチェックから分けて
+# CIの配布物検査ジョブとリリースの公開前検査で明示実行する。
 [tool.pyfltr.custom-commands.distribution-check]
 type = "tester"
 path = "uv"

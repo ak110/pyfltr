@@ -95,7 +95,7 @@ async def tool_run(
     ] = None,
     changed_since: typing.Annotated[
         str | None,
-        pydantic.Field(description="指定したgit参照（ブランチ名・commitなど）から変更されたファイルだけを対象にする。"),
+        pydantic.Field(description="指定したgit参照（ブランチ名・コミットなど）から変更されたファイルだけを対象にする。"),
     ] = None,
     work_dir: typing.Annotated[
         str | None,

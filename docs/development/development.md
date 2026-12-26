@@ -8,7 +8,7 @@ Codexでは`codex plugin marketplace add ak110/dotfiles`を実行し、`/plugins
 `agent-basics@ak110-dotfiles`をインストールする。
 リポジトリの`.claude/settings.json`と`.codex/config.toml`は導入済みプラグインを有効化する共有設定である。
 Codexでは信頼したプロジェクトの設定が読み込まれる。
-AGENTS.mdが指定する`writing-standards`・`review-standards`と該当するreferencesを読む。
+AGENTS.mdの「共通品質基準」が作業の対象ごとに指定するスキルを読む。
 個人用のagent-toolkitは任意で利用できる。
 導入仕様は[Claude Code](https://code.claude.com/docs/en/discover-plugins)と
 [Codex](https://developers.openai.com/plugins/build/plugins)の公式資料を参照する。
@@ -19,7 +19,7 @@ AGENTS.mdが指定する`writing-standards`・`review-standards`と該当するr
 未導入の場合は、[uvの公式導入手順](https://docs.astral.sh/uv/getting-started/installation/)と
 [miseの公式導入手順](https://mise.jdx.dev/installing-mise.html)で、利用するOSの手順を確認する。
 
-1. 本リポジトリをcloneする
+1. 本リポジトリをクローンする
 2. 初回セットアップを実行する
 
     ```bash
@@ -112,7 +112,7 @@ Dependabotによる自動修正PRの作成は無効とし、更新は`make updat
 制約を変更したのにバージョンが変わらない場合は、まず再解決の範囲を確認する。
 他の依存が課す制約を原因と結論づける前に、上記の指定を伴う再実行で確認する。
 
-定期監査ワークフロー（`audit.yaml`）はLinux単独構成とし、プラットフォーム軸のmatrixを設けない。
+定期監査ワークフロー（`audit.yaml`）はLinux単独構成とし、プラットフォーム軸のマトリクスを設けない。
 `uv audit`は`--python-platform`を受理するが、ロックファイルを持つプロジェクトでは
 監査対象を対象のプラットフォームの依存へ限定しない。
 2026-08-02にuv 0.11.7で実行して確認したところ、`--python-platform linux`と`--python-platform windows`は
@@ -121,7 +121,7 @@ Dependabotによる自動修正PRの作成は無効とし、更新は`make updat
 同じ確認で`--python-platform windows`にのみ`pywin32`・`colorama`が現れ、
 `--python-platform linux`にのみ`h11`が現れる。
 すなわちロックファイルにWindows固有依存は実在するが、`uv audit`はそれを除外も追加もしない。
-そのためmatrixを追加しても監査対象は広がらず、CI実行時間だけが増える。
+そのためマトリクスを追加しても監査対象は広がらず、CI実行時間だけが増える。
 `uv audit`は実験的機能であり、公式のCLIリファレンスは`--python-platform`を
 対象プラットフォームの依存を監査するオプションとして説明する。
 実装の挙動は対象の説明と一致しないため、uv側の更新で挙動が変わる可能性がある。
@@ -158,7 +158,7 @@ Pythonのdocstring本文の継続行とYAMLのブロックスカラー内のシ�
 リンク切れや設定ミスがないことを確認する。
 `llmstxt`プラグインの`sections`設定もnavに合わせて更新する。
 
-masterブランチへのpush時にdocs/配下やmkdocs.ymlの変更があると自動デプロイする。
+masterブランチへのプッシュ時にdocs/配下やmkdocs.ymlの変更があると自動デプロイする。
 
 ## リリース手順 {#release}
 
@@ -172,10 +172,10 @@ uv run --frozen pyfltr ci --commands=distribution-check --enable=distribution-ch
 
 通常は一時領域へ候補をビルドする。
 `PYFLTR_DISTRIBUTION_DIR`を指定すると、そのディレクトリにあるwheelとsource distributionを使用する。
-依存は配布メタデータから解決し、開発用lockfileや利用者のuv設定を参照しない。
+依存は配布メタデータから解決し、開発用ロックファイルや利用者のuv設定を参照しない。
 ネットワークを使う独立した工程のため、通常のチェックでは無効とし、CI・リリースから明示実行する。
 
-リリースworkflowは公開候補のバージョンを指定して配布物をビルドし、上記の動作確認が成功してからタグを作成する。
+リリースワークフローは公開候補のバージョンを指定して配布物をビルドし、上記の動作確認が成功してからタグを作成する。
 PyPIへ公開するのは動作確認済みの同じ配布物であり、再ビルドしない。
 PyPIの配布名は`pyfltr2`で、import名・コマンド名・設定キーは`pyfltr`のままである。
 
@@ -183,7 +183,7 @@ PyPIの配布名は`pyfltr2`で、import名・コマンド名・設定キーは`
 
 - `build`: 起動時のコミットを検収して配布物をビルド・動作確認し、
   候補wheelでDockerイメージを事前ビルドしてCLI・MCPの起動を確かめる。
-  その後タグを作成して配布物をartifactとして渡す。
+  その後タグを作成して配布物をアーティファクトとして渡す。
   事前ビルドはPyPIへ未公開の候補を使うため、初回公開の前でも成立する
 - `publish`: 渡された配布物に署名付き来歴証明とPEP 740証明を付け、Trusted PublishingでPyPIへ公開する。
   PyPIの公開に使うOIDCトークンの権限はこのジョブだけが持ち、APIトークンは使わない
@@ -199,9 +199,9 @@ GitHub側にも同名のenvironment `pypi`を置く。
 
 - `build`が失敗した場合: 再実行すると配布物を作り直す。
   `publish`は`build`の成功後にだけ動くため、PyPIへの公開はまだ行われていない
-- `publish`が失敗した場合: `publish`以降が再実行され、`publish`は元の`build`が渡したartifactを取得してPyPIへ公開する。
+- `publish`が失敗した場合: `publish`以降が再実行され、`publish`は元の`build`が渡したアーティファクトを取得してPyPIへ公開する。
   PyPIに既にある同一のファイルは`--check-url`によりアップロードを省略する。
-  再開できるのは元のartifactを取得できる間だけで、`build`を再実行して作り直した配布物では代用しない
+  再開できるのは元のアーティファクトを取得できる間だけで、`build`を再実行して作り直した配布物では代用しない
 - `github-release`が失敗した場合: `github-release`と、それに続く`docker-publish`が再実行され、PyPIへは公開しない。
   `github-release`はReleaseの作成か、既存のReleaseに不足する検証方法の補完をやり直す
 - `docker-publish`だけが失敗した場合: `docker-publish`だけが再実行され、GHCRの公開をやり直す。
@@ -217,8 +217,8 @@ pyfltrには同梱していない。
 2. 公開先が`ak110/pyfltr`であり、リモートの`master`の先端とローカルの`HEAD`が公開候補のコミットを指している。
 3. 公開先の`master`で、同じSHAの`ci.yaml`が成功している。
 
-未pushの変更がある場合は、先に通常のpushとCIの確認を済ませる。
-`releaser`は未pushのコミットがある場合もpushして進むため、事前の確認には使わない。
+未プッシュの変更がある場合は、先に通常のプッシュとCIの確認を済ませる。
+`releaser`は未プッシュのコミットがある場合もプッシュして進むため、事前の確認には使わない。
 準備が済んだら、`master`の作業ツリーで次のいずれかを実行する。
 `releaser`は起動時に固定したブランチと完全なSHAをReleaseへ渡す。
 
@@ -249,7 +249,7 @@ gh workflow run release.yaml --ref master --raw-field "bump=PATCH" --raw-field "
 Actionsで同じSHAの`master`のReleaseを開き、タグを作成または再利用したジョブで、そのタグが対象の版と一致することを確かめる。
 タグを扱うジョブは、配布名を`pyfltr2`へ変えた後の実行では`build`、それより前の実行では`release`である。
 そのジョブの`Verify release dispatch`ステップが成功していることも確かめる。
-このステップは起動時に検収したSHAと実行対象のSHAの一致を確かめるもので、これが無い旧版のworkflowの実行は検収済みとみなさない。
+このステップは起動時に検収したSHAと実行対象のSHAの一致を確かめるもので、これが無い旧版のワークフローの実行は検収済みとみなさない。
 後の実行では`build`・`publish`・`github-release`、前の実行では`release`が成功し、
 `docker-publish`だけが失敗した元の実行で、`Re-run failed jobs`を選ぶ。
 別の版の実行や、版を確認できない実行は選ばない。

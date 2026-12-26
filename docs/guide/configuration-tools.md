@@ -332,7 +332,7 @@ yamllint-path = "/path/to/yamllint"
 ### pre-commit
 
 既定の引数は`pre-commit-args = ["run", "--files"]`。
-pyfltr関連hookの自動検出と`SKIP`環境変数の構築を含む共通仕様は[pass-filenames設定](configuration.md#pass-filenames)を参照。
+pyfltr関連フックの自動検出と`SKIP`環境変数の構築を含む共通仕様は[pass-filenames設定](configuration.md#pass-filenames)を参照。
 `prek`と同時に有効化すると同一フックを二重実行するため、pyfltrが警告を発行する。
 
 ### prek
@@ -632,7 +632,7 @@ bin-runner = "mise"
 `mise`モードでも、miseバイナリ自体がPATH上に存在しない場合に限り`direct`相当のPATH解決へ静かにフォールバックする。
 ディストロパッケージで`shellcheck`等のネイティブバイナリだけを導入した環境でも追加設定なしで動作させるための救済挙動である。
 
-ただし、miseは存在するが`mise exec`が失敗する場合（バージョン解決失敗・config未信頼など）はフォールバックせず、
+ただし、miseは存在するが`mise exec`が失敗する場合（バージョン解決失敗・設定ファイルが未信頼など）はフォールバックせず、
 従来どおり`failed`扱いとなる。
 
 ### CIでの設定
@@ -666,9 +666,9 @@ miseを使わず、PATH上のバイナリを直接使う場合は`bin-runner = "
 
 `mise`モードではworktreeやdotfiles配下のディレクトリなど、`mise.toml`が未信頼扱いになっている場合に
 事前チェックが失敗することがある。
-`mise-auto-trust`の既定値は`true`であり、未信頼configを検出すると`mise trust --yes --all`を自動実行して
+`mise-auto-trust`の既定値は`true`であり、未信頼の設定ファイルを検出すると`mise trust --yes --all`を自動実行して
 信頼を確立してからリトライする。
-`--all`オプションはcwdおよびその親ディレクトリにある全configを対象とするため、
+`--all`オプションはcwdおよびその親ディレクトリにある全ての設定ファイルを対象とするため、
 プロジェクト外の親ディレクトリに`mise.toml`が存在する場合もまとめて信頼される点に注意する。
 
 `mise-auto-trust`が不要な場合は無効化できる。
@@ -678,7 +678,7 @@ miseを使わず、PATH上のバイナリを直接使う場合は`bin-runner = "
 mise-auto-trust = false
 ```
 
-無効化した場合、未信頼configが原因の失敗はmise由来のエラーメッセージとともに`failed`扱いとなる。
+無効化した場合、未信頼の設定ファイルが原因の失敗はmise由来のエラーメッセージとともに`failed`扱いとなる。
 手動で`mise trust`を実行して対処する。
 
 ### バージョン指定
@@ -721,13 +721,13 @@ directモードではバージョン指定は無視される。
 
 値に`:`または`@`を含む場合は、miseの[tool spec](https://mise.jdx.dev/dev-tools/#tool-options)全体として扱う。
 `<bin_name>@`接頭辞や既定backendの付与は行われず、値がそのまま`mise exec`に渡る。
-mise registryに無いツールへ切り替えたい場合や、既定backendを上書きしたい場合に利用する。
+miseレジストリに無いツールへ切り替えたい場合や、既定backendを上書きしたい場合に利用する。
 
 ```toml
 [tool.pyfltr]
 # aquaレジストリ経由で取得（cargo-denyの既定値）
 cargo-deny-version = "aqua:EmbarkStudios/cargo-deny@0.16.0"
-# 既定backend（aqua）を上書きしてmise registry経由を維持する場合は次を指定する
+# 既定backend（aqua）を上書きしてmiseレジストリ経由を維持する場合は次を指定する
 # cargo-deny-version = "cargo-deny@latest"
 ```
 
@@ -786,7 +786,7 @@ dotnet-test = true
 - shellcheck: `shellcheck-args = ["-f", "gcc"]`
 - shfmt: `shfmt-check-args = ["-l"]` / `shfmt-write-args = ["-w"]`（2段階実行。共通引数は`shfmt-args`で指定）
 - actionlint: `actionlint-args = []`
-- pinact: `pinact-args = ["run", "--no-api", "--format", "sarif"]`（`.github/workflows/`配下のworkflowを対象とする）。
+- pinact: `pinact-args = ["run", "--no-api", "--format", "sarif"]`（`.github/workflows/`配下のワークフローを対象とする）。
   `uses:`が40文字のSHAとバージョンを示すコメントでピン留めされているかだけを確かめ、GitHub APIを呼ばないため`GITHUB_TOKEN`を要しない。
   ピン留めの有無を報告するだけで、ファイルを書き換えない。
   タグからSHAへの書き換えはGitHub APIを要し、結果が実行時点の最新リリースで変わるため、pyfltrの自動修正の対象にしない。
@@ -817,7 +817,7 @@ cargo系・dotnet系はそれぞれ`serial_group = "cargo"` / `serial_group = "d
 （同一ワークスペース・solutionを操作する競合を避けるため）。
 利用者が`--jobs=1`などを指定する必要はない。
 mise backendの既定値は、cargo系が`rust`、cargo-denyが`aqua:EmbarkStudios/cargo-deny`、dotnet系が`dotnet`である。
-cargo-denyはmise registryから消失したため本家[aqua](https://aquaproj.github.io/)レジストリ経由を既定とする。
+cargo-denyはmiseレジストリから消失したため本家[aqua](https://aquaproj.github.io/)レジストリ経由を既定とする。
 
 `{command}-path`を明示的に設定した場合はその値が優先され、bin-runnerによる自動解決は無効化される。
 

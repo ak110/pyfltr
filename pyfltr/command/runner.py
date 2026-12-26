@@ -189,7 +189,7 @@ def _resolve_js_commandline(
         main_spec = _JS_TOOL_PNPX_PACKAGE_SPEC.get(command, bin_name)
         prefix: list[str] = []
         # pnpm 11.0.0で `enableGlobalVirtualStore` 既定が `true` 化され、pnpm dlxの
-        # パッケージ実体がグローバル仮想ストアからsymlinkされる構造に変わった結果、
+        # パッケージ実体がグローバル仮想ストアからシンボリックリンクされる構造に変わった結果、
         # textlintのようにrule packageを `require()` で動的解決するツールが
         # dlx temp dirの `node_modules/` へ到達できず `No rules found` で失敗する。
         # plugin/rule packageを`--package`で並べる経路に限り、pnpm公式opt-outで
@@ -378,7 +378,7 @@ def build_commandline(
 
     `allow_side_effects=False`（既定）では `mise exec --version` の事前チェックや
     `mise trust` を行わない。判定関数 `get_mise_active_tools` も副作用OFFで呼び、
-    未信頼config由来エラーを「記述なし」扱いとして従来形のtool spec組み立てへフォールバックする。
+    未信頼の設定ファイル由来エラーを「記述なし」扱いとして従来形のtool spec組み立てへフォールバックする。
     `command-info` サブコマンドの `--check` 無し呼び出しから安全に呼べるようにするためである。
     `allow_side_effects=True` 時は判定経路でも `mise-auto-trust` 設定に従いtrust→再呼び出しを許可する。
 
