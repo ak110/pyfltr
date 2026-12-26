@@ -466,6 +466,22 @@ class _RecordFailure(Exception):
     pass
 
 
+def test_wait_interval_elapsed_starts_before_start_callback(lock_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [100.0]
+    monkeypatch.setattr(pyfltr.command.execution_slot.time, "monotonic", lambda: now[0])
+    events: list[pyfltr.command.execution_slot.SlotWait] = []
+
+    def _record(wait: pyfltr.command.execution_slot.SlotWait) -> None:
+        events.append(wait)
+        if wait.finished_at is None:
+            now[0] += 0.25
+
+    with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, on_wait_interval=_record):
+        pass
+    finished = _assert_pair(_intervals(events)["initial", 0], "acquired")
+    assert finished.elapsed == 0.25
+
+
 def test_wait_interval_callback_failure_releases_slot(lock_dir: pathlib.Path) -> None:
 
     def _record(wait: pyfltr.command.execution_slot.SlotWait) -> None:

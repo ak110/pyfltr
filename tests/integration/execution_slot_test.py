@@ -595,8 +595,8 @@ def test_cli_records_slot_wait_and_body(tmp_path: pathlib.Path) -> None:
         )
         with helper.start(helper.pyfltr_argv("run"), project_b) as run_b:
             helper.wait_for(
-                lambda: any(record.get("kind") == "header" for record in run_b.records()),
-                expected="Bが実行を開始する",
+                lambda: pyfltr.command.execution_slot.waiter_count() == 1,
+                expected="Bが実行枠の待機列に入る",
                 observed=lambda: helper.describe(log, run_a, run_b),
             )
             time.sleep(1.0)

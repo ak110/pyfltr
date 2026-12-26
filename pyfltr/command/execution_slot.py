@@ -173,9 +173,9 @@ def _observe(
 ) -> bool:
     if callback is None:
         return acquire()
+    start = time.monotonic()
     started = SlotWait(kind="initial", sequence=0, started_at=pyfltr.timestamps.now_iso())
     callback(started)
-    start = time.monotonic()
     outcome = "failed"
     acquired = False
     try:
