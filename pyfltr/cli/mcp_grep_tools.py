@@ -447,7 +447,9 @@ async def tool_replace_history(
         pydantic.Field(description="`list`は履歴を新しい順に一覧し、`show`は`replace_id`の1件を返す。"),
     ] = "list",
     replace_id: typing.Annotated[str | None, pydantic.Field(description='`action="show"`で必須のreplace識別子。')] = None,
-    limit: typing.Annotated[int | None, pydantic.Field(description='`action="list"`で返す最大件数。省略時は全件。')] = None,
+    limit: typing.Annotated[
+        int | None, pydantic.Field(ge=0, description='`action="list"`で返す最大件数。省略時は全件。')
+    ] = None,
 ) -> ReplaceHistoryModel:
     pyfltr.warnings_.clear()
     if action not in ("list", "show"):

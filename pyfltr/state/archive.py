@@ -313,7 +313,7 @@ class ArchiveStore:
                     started_at=meta.get("started_at"),
                     finished_at=meta.get("finished_at"),
                     exit_code=meta.get("exit_code"),
-                    commands=list(meta.get("commands", [])),
+                    commands=commands if isinstance(commands := meta.get("commands"), list) else [],
                     files=meta.get("files"),
                     cwd=meta["cwd"] if isinstance(meta.get("cwd"), str) else None,
                     status=meta["status"],
@@ -325,12 +325,12 @@ class ArchiveStore:
     def read_meta(self, run_id: str) -> dict[str, typing.Any]:
         run_dir = self._runs_dir / run_id
         meta_path = run_dir / _META_FILENAME
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta = pyfltr.state.json_file.read_json_object(meta_path)
         status = _terminal_status(meta)
         if status is None and meta.get(_TRACKS_RUN_STATUS):
             locked = pyfltr.file_lock.probe_lock(_run_lock_path(run_dir))
             if locked is False:
-                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                meta = pyfltr.state.json_file.read_json_object(meta_path)
                 status = _terminal_status(meta)
             elif locked is True:
                 status = "running"
@@ -351,9 +351,7 @@ class ArchiveStore:
         path = self._runs_dir / run_id / "tools" / pyfltr.paths.sanitize_command_name(tool) / _TOOL_META_FILENAME
         if not path.exists():
             raise FileNotFoundError(f"{run_id}/{tool}")
-        meta = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(meta, dict):
-            raise ValueError(f"ツールの記録がJSONオブジェクトではありません: {path}")
+        meta = pyfltr.state.json_file.read_json_object(path)
         pyfltr.timestamps.localize_fields(meta, "started_at", "finished_at", "launch_boundary_at")
         fix_stage = meta.get("fix_stage")
         if isinstance(fix_stage, dict):

@@ -1011,6 +1011,12 @@ async def test_tool_replace_history_rejects_invalid_requests() -> None:
 
 
 @pytest.mark.asyncio
+async def test_replace_history_rejects_negative_limit() -> None:
+    with pytest.raises(_ToolError, match="limit"):
+        await pyfltr.cli.mcp_server.build_server().call_tool("replace_history", {"action": "list", "limit": -1})
+
+
+@pytest.mark.asyncio
 async def test_tool_replace_history_show_rejects_unknown_id() -> None:
     with pytest.raises(_ToolError, match="replace_id"):
         await pyfltr.cli.mcp_grep_tools.tool_replace_history(action="show", replace_id="unknown")

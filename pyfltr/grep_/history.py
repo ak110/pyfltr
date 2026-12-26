@@ -16,6 +16,7 @@ import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.grep_.transaction
 import pyfltr.paths
+import pyfltr.state.json_file
 import pyfltr.state.retention
 import pyfltr.timestamps
 import pyfltr.user_cache
@@ -92,7 +93,7 @@ def policy_from_config(config: pyfltr.config.model.Config) -> ReplaceHistoryPoli
 
 
 def _read_meta(path: pathlib.Path) -> dict[str, typing.Any]:
-    meta: dict[str, typing.Any] = json.loads(path.read_text(encoding="utf-8"))
+    meta = pyfltr.state.json_file.read_json_object(path)
     pyfltr.timestamps.localize_fields(meta, "saved_at")
     return meta
 
@@ -253,6 +254,8 @@ class ReplaceHistoryStore:
         return [update.file for update in updates], [], warnings
 
     def list_replaces(self, *, limit: int | None = None) -> list[dict[str, typing.Any]]:
+        if limit is not None and limit < 0:
+            raise ValueError(f"limitには0以上の整数を指定してください: {limit}")
         if not self._history_root.exists():
             return []
         entries = sorted(

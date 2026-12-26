@@ -152,6 +152,10 @@ async def tool_show_run_diagnostics(
             pyfltr.cli.mcp_errors.raise_mcp_error(
                 pyfltr.state.runs.format_tool_result_missing(resolved, command, show_run="`show_run`ツール")
             )
+        except (OSError, ValueError) as e:
+            pyfltr.cli.mcp_errors.raise_mcp_error(
+                pyfltr.state.runs.format_tool_result_unreadable(resolved, command, e, run="`run`ツール")
+            )
         hint_urls = tool_meta.get("hint_urls") if isinstance(tool_meta.get("hint_urls"), dict) else None
         hints = tool_meta.get("hints") if isinstance(tool_meta.get("hints"), dict) else None
         if not ranged:

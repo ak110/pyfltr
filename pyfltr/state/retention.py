@@ -1,9 +1,10 @@
 import collections.abc
 import dataclasses
 import datetime as dt
-import json
 import pathlib
 import shutil
+
+import pyfltr.state.json_file
 
 
 @dataclasses.dataclass(frozen=True)
@@ -21,11 +22,11 @@ def timestamp_of(entry_dir: pathlib.Path, *, meta_filename: str, timestamp_key: 
     if not meta_path.exists():
         return None
     try:
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta = pyfltr.state.json_file.read_json_object(meta_path)
     except (OSError, ValueError):
         return None
     raw = meta.get(timestamp_key)
-    if not raw:
+    if not isinstance(raw, str):
         return None
     try:
         return dt.datetime.fromisoformat(raw)

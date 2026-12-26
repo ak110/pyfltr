@@ -666,3 +666,31 @@ def test_show_run_legacy_arguments_are_not_public(tmp_path, capsys, output_forma
     details = capsys.readouterr().out
     assert "kept diagnostic" in details
     assert marker not in details
+
+
+@pytest.mark.parametrize("content", ["[]", "null", '{"run_id": ', '{"commands": null}'])
+def test_broken_run_meta_does_not_stop_history_and_cleanup(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], content: str
+) -> None:
+    broken = _seed_run(tmp_path)
+    valid = _seed_run(tmp_path)
+    store = pyfltr.state.archive.ArchiveStore(tmp_path)
+    (store.runs_dir / broken / "meta.json").write_text(content, encoding="utf-8")
+    store.cleanup(pyfltr.state.archive.ArchivePolicy(max_runs=10, max_size_bytes=10**9, max_age_days=10))
+    assert pyfltr.cli.main.run(["list-runs"]) == 0
+    assert valid in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["tool.json", "diagnostics.jsonl"])
+@pytest.mark.parametrize("content", ['{"file": "a', "[]"])
+def test_show_run_reports_unreadable_tool_record(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], name: str, content: str
+) -> None:
+    run_id = _seed_run(tmp_path, commands=["mypy"], tool_results=[("mypy", 0, "", [])])
+    (tmp_path / "runs" / run_id / "tools" / "mypy" / name).write_text(content, encoding="utf-8")
+    assert pyfltr.cli.main.run(["show-run", run_id]) == 0
+    assert "mypy" in capsys.readouterr().out
+    assert pyfltr.cli.main.run(["show-run", run_id, "--commands", "mypy"]) == 1
+    error = capsys.readouterr().err
+    assert "記録を読み取れません" in error
+    assert "`pyfltr run` で検査し直してください" in error

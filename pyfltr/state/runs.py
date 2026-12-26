@@ -17,6 +17,10 @@ def format_tool_result_missing(run_id: str, tool: str, *, show_run: str) -> str:
     )
 
 
+def format_tool_result_unreadable(run_id: str, tool: str, error: Exception, *, run: str) -> str:
+    return f"run {run_id} のツール {tool!r} の記録を読み取れません: {error}。{run} で検査し直してください"
+
+
 class RunIdError(Exception):
     pass
 
@@ -54,6 +58,8 @@ def collect_tool_summaries(
             tool_meta = store.read_tool_meta(run_id, tool)
         except FileNotFoundError:
             continue
+        except (OSError, ValueError):
+            tool_meta = {}
         summary: dict[str, typing.Any] = {
             "command": tool_meta.get("command", tool_meta.get("tool", tool)),
             "status": tool_meta.get("status"),

@@ -295,6 +295,10 @@ def _show_tools_detail(
             message = pyfltr.state.runs.format_tool_result_missing(run_id, tool, show_run=f"`pyfltr show-run {run_id}`")
             sys.stderr.write(f"エラー: {message}\n")
             return 1
+        except (OSError, ValueError) as e:
+            message = pyfltr.state.runs.format_tool_result_unreadable(run_id, tool, e, run="`pyfltr run`")
+            sys.stderr.write(f"エラー: {message}\n")
+            return 1
         entries.append((tool, tool_meta, diagnostics))
 
     if output_format == "text":

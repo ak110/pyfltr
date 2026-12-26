@@ -379,3 +379,14 @@ async def test_show_run_diagnostics_reports_next_offset_when_messages_remain(tmp
     assert [message.msg for message in result.diagnostics[0].messages] == ["指摘1", "指摘2"]
     assert result.total_diagnostics == 3
     assert result.next_offset == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["tool.json", "diagnostics.jsonl"])
+async def test_show_run_reports_unreadable_tool_record(tmp_path: pathlib.Path, name: str) -> None:
+    run_id = _seed_run(tmp_path, commands=["mypy"], tool_results=[("mypy", 0, "", [])])
+    (tmp_path / "runs" / run_id / "tools" / "mypy" / name).write_text('{"file": "a', encoding="utf-8")
+    overview = await pyfltr.cli.mcp_runs_tools.tool_show_run(run_id)
+    assert [command.command for command in overview.commands] == ["mypy"]
+    with pytest.raises(_ToolError, match="記録を読み取れません"):
+        await pyfltr.cli.mcp_runs_tools.tool_show_run_diagnostics(run_id, ["mypy"])
