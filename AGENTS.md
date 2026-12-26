@@ -18,7 +18,7 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
 - CLI・TUIの画面と通知: `agent-basics:ui-ux-standards`
 - 文書・コメント・文言: `agent-basics:writing-standards`
 
-レビューと指摘の採否判断では`agent-basics:review-standards`を起動する。
+レビューする時は`agent-basics:review-standards`、受けた指摘の採否を決めて直す時は`agent-basics:reviewee-standards`を起動する。
 導入方法は[開発ガイド](docs/development/development.md)を参照する。
 本書の固有規約も併用する。
 
