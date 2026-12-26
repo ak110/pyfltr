@@ -352,7 +352,6 @@ def execute(
     mandatory: list[pathlib.Path],
     *,
     run_command: Callable[[pyfltr.command.core_.ExecutionRequest], pyfltr.command.core_.CommandResult],
-    file_argument: Callable[..., str],
 ) -> pyfltr.command.core_.CommandResult:
     params = request.params
     cwd = request.ctx.effective_cwd
@@ -364,7 +363,7 @@ def execute(
 
     def run(targets: list[pathlib.Path], *, record: bool = False) -> pyfltr.command.core_.CommandResult:
         options = ["--testscope-record", f"--rootdir={cwd}"] if record else []
-        files = [file_argument(t, subproject_cwd=request.ctx.subproject_cwd, start_cwd=start) for t in targets]
+        files = [pyfltr.paths.file_argument(t, cwd=request.ctx.subproject_cwd, start_cwd=start) for t in targets]
         run_params = dataclasses.replace(params, targets=targets, commandline=[*argv, *options, *files])
         run_env = {**env, "TESTSCOPE": "record"} if record else env
         result = run_command(dataclasses.replace(request, params=run_params, env=run_env))

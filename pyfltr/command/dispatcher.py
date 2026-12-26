@@ -57,20 +57,6 @@ from pyfltr.command.execution_details import ExecutionUnit, Outcome
 logger = __import__("logging").getLogger(__name__)
 
 
-def _to_subproject_relative(
-    target: pathlib.Path,
-    *,
-    subproject_cwd: pathlib.Path,
-    start_cwd: pathlib.Path,
-) -> str:
-    abs_path = target if target.is_absolute() else (start_cwd / target)
-    try:
-        rel = abs_path.resolve().relative_to(subproject_cwd.resolve())
-    except (OSError, ValueError):
-        return pyfltr.paths.normalize_separators(target)
-    return pyfltr.paths.normalize_separators(str(rel))
-
-
 def _resolve_config_inject_path(start_cwd: pathlib.Path, candidates: list[str]) -> pathlib.Path | None:
     for name in candidates:
         candidate = start_cwd / name
@@ -92,17 +78,6 @@ def _source_path(target: pathlib.Path, *, start_cwd: pathlib.Path) -> pathlib.Pa
     if target.is_absolute():
         return target
     return start_cwd / target
-
-
-def _original_file_argument(
-    target: pathlib.Path,
-    *,
-    subproject_cwd: pathlib.Path | None,
-    start_cwd: pathlib.Path,
-) -> str:
-    if subproject_cwd is not None:
-        return _to_subproject_relative(target, subproject_cwd=subproject_cwd, start_cwd=start_cwd)
-    return str(target)
 
 
 def _temporary_markdown_path(
@@ -132,7 +107,7 @@ def _masked_markdown_arguments(
     file_args: list[str] = []
     remap: dict[str, str] = {}
     for target in targets:
-        original_arg = _original_file_argument(target, subproject_cwd=subproject_cwd, start_cwd=start_cwd)
+        original_arg = pyfltr.paths.file_argument(target, cwd=subproject_cwd, start_cwd=start_cwd)
         if not _is_mask_target(command, target, headings, fix_stage=fix_stage):
             file_args.append(original_arg)
             continue
@@ -447,13 +422,8 @@ def _prepare_execution_params(
             subproject_cwd=subproject_cwd,
             temporary_dir_factory=temporary_dir_factory,
         )
-        if file_path_remap is None and subproject_cwd is not None and start_cwd is not None:
-            commandline.extend(_to_subproject_relative(t, subproject_cwd=subproject_cwd, start_cwd=start_cwd) for t in targets)
-        else:
-            commandline.extend(file_args)
-        cache_commandline.extend(
-            _original_file_argument(t, subproject_cwd=subproject_cwd, start_cwd=start_for_mask) for t in targets
-        )
+        commandline.extend(file_args)
+        cache_commandline.extend(pyfltr.paths.file_argument(t, cwd=subproject_cwd, start_cwd=start_for_mask) for t in targets)
 
         if (
             os.name == "nt"
@@ -680,9 +650,7 @@ def _run_observed_pytest(
     root = request.ctx.base.start_cwd
     cwd = request.cwd or root
     params = request.params
-    file_args = [
-        _original_file_argument(path, subproject_cwd=request.ctx.subproject_cwd, start_cwd=root) for path in params.targets
-    ]
+    file_args = [pyfltr.paths.file_argument(path, cwd=request.ctx.subproject_cwd, start_cwd=root) for path in params.targets]
     count = len(file_args)
     file_scope = (
         count > 0
@@ -968,7 +936,6 @@ def _dispatch_command(
                 args,
                 mandatory,
                 run_command=_run_plain_command,
-                file_argument=_original_file_argument,
             ),
             preserve_targets=True,
         )

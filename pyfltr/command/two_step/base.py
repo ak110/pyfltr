@@ -81,13 +81,9 @@ def resolve_step_args(
 def _prepare_check_write_execution(
     request: pyfltr.command.core_.ExecutionRequest,
 ) -> tuple[list[str], list[str], typing.Callable[[list[str]], pyfltr.command.process.CompletedProcessWithTimeoutInfo]]:
-    if request.cwd is not None:
-        external_targets = [
-            pyfltr.paths.target_relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd)
-            for t in request.params.targets
-        ]
-    else:
-        external_targets = [str(t) for t in request.params.targets]
+    external_targets = [
+        pyfltr.paths.file_argument(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd) for t in request.params.targets
+    ]
     step_args = functools.partial(resolve_step_args, request.command, request.ctx.config, request.params.additional_args)
     prefix = request.params.commandline_prefix
     check_commandline = [*prefix, *step_args(step="check"), *external_targets]

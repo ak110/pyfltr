@@ -161,13 +161,9 @@ def _store_clean_marker(request: pyfltr.command.core_.ExecutionRequest, key: str
 
 
 def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.core_.CommandResult:
-    if request.cwd is not None and request.ctx.base.start_cwd is not None:
-        target_strs = [
-            pyfltr.paths.target_relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd)
-            for t in request.params.targets
-        ]
-    else:
-        target_strs = [str(t) for t in request.params.targets]
+    target_strs = [
+        pyfltr.paths.file_argument(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd) for t in request.params.targets
+    ]
 
     step1_argv = build_invocation_argv(
         request.command,

@@ -57,7 +57,12 @@ def to_start_relative(
         return normalize_separators(normalized)
 
 
-def target_relative_to_cwd(target: pathlib.Path, *, cwd: pathlib.Path, start_cwd: pathlib.Path) -> str:
+def file_argument(target: pathlib.Path, *, cwd: pathlib.Path | None, start_cwd: pathlib.Path) -> str:
+    name = str(target) if cwd is None else _target_relative_to_cwd(target, cwd=cwd, start_cwd=start_cwd)
+    return f"./{name}" if name.startswith("-") else name
+
+
+def _target_relative_to_cwd(target: pathlib.Path, *, cwd: pathlib.Path, start_cwd: pathlib.Path) -> str:
     abs_path = target if target.is_absolute() else (start_cwd / target)
     try:
         rel = abs_path.resolve().relative_to(cwd.resolve())

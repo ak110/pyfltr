@@ -21,13 +21,9 @@ def check_arguments(config: pyfltr.config.model.Config) -> list[str]:
 def execute_ruff_format_two_step(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.core_.CommandResult:
     check_commandline: list[str] = list(request.params.commandline_prefix)
     check_commandline.extend(check_arguments(request.ctx.config))
-    if request.cwd is not None and request.ctx.base.start_cwd is not None:
-        check_commandline.extend(
-            pyfltr.paths.target_relative_to_cwd(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd)
-            for t in request.params.targets
-        )
-    else:
-        check_commandline.extend(str(t) for t in request.params.targets)
+    check_commandline.extend(
+        pyfltr.paths.file_argument(t, cwd=request.cwd, start_cwd=request.ctx.base.start_cwd) for t in request.params.targets
+    )
 
     return _run_ruff_two_step(request, check_commandline=check_commandline)
 
@@ -43,7 +39,7 @@ def _run_ruff_two_step(request: pyfltr.command.core_.ExecutionRequest, *, check_
     step2_proc = run_step(request.params.commandline)
     step2_formatted = step2_proc.returncode == 1
 
-    # 違反の残りはruff-checkが整形後の内容で報告する。書込失敗を表すE902は、ここで落とすと届かない。 pyfltr: allow-comment
+    # 違反の残りはruff-checkが整形後の内容で報告する。書込み失敗を表すE902はこの段階で報告する。 pyfltr: allow-comment
     only_violations_left = step1_proc.returncode == 1 and not step1_proc.timeout_exceeded and "E902" not in step1_proc.stdout
     output = (("" if only_violations_left else step1_proc.stdout) + step2_proc.stdout).strip()
     elapsed = time.perf_counter() - request.start_time
