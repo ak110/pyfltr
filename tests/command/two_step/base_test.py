@@ -123,52 +123,32 @@ def test_two_step_base_includes_extend_args(monkeypatch: pytest.MonkeyPatch, tmp
         assert step.index("--extra") > step.index("--base")
 
 
-def test_taplo_two_step_check_clean(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "Cargo.toml"
-    target.write_text('[package]\nname = "foo"\n')
-
-    proc = subprocess.CompletedProcess(["taplo"], returncode=0, stdout="")
-    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-
-    config = pyfltr.config.config.create_default_config()
-    config.values["taplo"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "taplo", _testconf.make_args(), _testconf.make_execution_context(config, [target])
-    )
-
-    assert mock_run.call_count == 1
-    cmdline = mock_run.call_args_list[0][0][0]
-    assert "check" in cmdline
-    assert "format" not in cmdline
-    assert result.status == "succeeded"
-    assert result.formatter_failed is False
-
-
-def test_taplo_two_step_check_needs_format(mocker, tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize(
+    ("validation_code", "changed", "expected"),
+    [(0, False, "succeeded"), (0, True, "formatted"), (1, False, "failed"), (1, True, "failed")],
+)
+def test_taplo_validates_then_formats(
+    mocker, tmp_path: pathlib.Path, validation_code: int, changed: bool, expected: str
+) -> None:
     target = tmp_path / "Cargo.toml"
     target.write_text('[package]\nname="foo"\n')
 
     def fake_run(cmdline, env, on_output, **_kwargs):
         del env, on_output
         if "check" in cmdline:
-            return subprocess.CompletedProcess(cmdline, returncode=1, stdout="Cargo.toml is not formatted")
-        target.write_text('[package]\nname = "foo"\n')
-        os.utime(target, (2000000000, 2000000000))
+            return subprocess.CompletedProcess(cmdline, returncode=validation_code, stdout="validation output")
+        if changed:
+            target.write_text('[package]\nname = "foo"\n')
         return subprocess.CompletedProcess(cmdline, returncode=0, stdout="")
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
-
-    os.utime(target, (1000000000, 1000000000))
-
     config = pyfltr.config.config.create_default_config()
-    config.values["taplo"] = True
     result = pyfltr.command.dispatcher.execute_command(
         "taplo", _testconf.make_args(), _testconf.make_execution_context(config, [target])
     )
-
-    assert result.status == "formatted"
-    assert result.formatter_failed is False
-    assert result.fixed_files is not None and target.as_posix() in result.fixed_files
+    assert result.status == expected
+    assert result.fixed_files == ([target.as_posix()] if changed else [])
+    assert ("validation output" in result.output) == (validation_code != 0)
 
 
 def test_taplo_two_step_step2_failure_marks_failed(mocker, tmp_path: pathlib.Path) -> None:

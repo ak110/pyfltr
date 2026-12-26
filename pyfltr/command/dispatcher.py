@@ -25,6 +25,8 @@ import pyfltr.command.process
 import pyfltr.command.pytest_impact
 import pyfltr.command.runner
 import pyfltr.command.slow_tests
+import pyfltr.command.snapshot
+import pyfltr.command.step_result
 import pyfltr.command.structured_output
 import pyfltr.command.subproject_loop
 import pyfltr.command.subprojects
@@ -631,6 +633,43 @@ def _run_plain_command(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
     return result
 
 
+def _run_plain(request: pyfltr.command.core_.ExecutionRequest) -> CommandResult:
+    if request.params.command_info.type != "formatter":
+        return _run_plain_command(request)
+    start_cwd = request.ctx.base.start_cwd
+    files = _formatter_write_scope(request)
+    before = pyfltr.command.snapshot.snapshot_file_digests(files, base_cwd=start_cwd)
+    result = _run_plain_command(request)
+    after = pyfltr.command.snapshot.snapshot_file_digests(files, base_cwd=start_cwd)
+    result.fixed_files = pyfltr.command.snapshot.changed_files(before, after)
+    if result.returncode is None:
+        return result
+    if request.params.command_info.builtin:
+        classified = pyfltr.command.step_result.classify(
+            result.returncode,
+            timeout=result.timeout_exceeded,
+            change_codes=(1,) if request.command == "ruff-format" else (),
+            changed=bool(result.fixed_files),
+        )
+        result.returncode = classified.returncode
+        result.formatter_failed = classified.failed
+    elif result.returncode == 0 and result.fixed_files:
+        result.returncode = 1
+    return result
+
+
+def _formatter_write_scope(request: pyfltr.command.core_.ExecutionRequest) -> list[pathlib.Path]:
+    config = request.ctx.config
+    if pyfltr.config.model.command_setting(config.values, request.command, "pass-filenames", True):
+        return request.params.targets
+    # ファイル名を渡さないツールは、対象に選ばれていないファイルもプロジェクト全体で書き換える。 pyfltr: allow-comment
+    project_files = pyfltr.command.targets.expand_all_files(
+        [request.ctx.effective_cwd], config, start_cwd=request.ctx.base.start_cwd
+    )
+    matched = pyfltr.command.targets.filter_by_globs(project_files, request.params.command_info.target_globs())
+    return list(dict.fromkeys([*request.params.targets, *matched]))
+
+
 def _run_observed_pytest(
     request: pyfltr.command.core_.ExecutionRequest,
 ) -> tuple[
@@ -988,5 +1027,5 @@ _EXECUTORS: dict[pyfltr.tool_types.ExecutionKind, typing.Callable[[pyfltr.comman
     "ruff-format": pyfltr.command.two_step.ruff.execute_ruff_format_two_step,
     "prettier": pyfltr.command.two_step.prettier.execute_prettier_two_step,
     "check-write": pyfltr.command.two_step.base.execute_check_write_two_step,
-    "plain": _run_plain_command,
+    "plain": _run_plain,
 }

@@ -3,6 +3,7 @@ import time
 import typing
 
 import pyfltr.command.core_
+import pyfltr.command.execution_details
 import pyfltr.command.invocation
 import pyfltr.command.process
 import pyfltr.command.runner
@@ -20,9 +21,46 @@ def execute_check_write_two_step(request: pyfltr.command.core_.ExecutionRequest)
     if request.params.fix_mode:
         return _run_fix_mode(request, write_commandline=write_commandline, run_step=run_step, parse_errors=False)
 
+    if request.command == "taplo" and pyfltr.command.execution_details.taplo_check_validates(request.ctx.config):
+        return _run_validate_and_write(
+            request, check_commandline=check_commandline, write_commandline=write_commandline, run_step=run_step
+        )
     return _run_check_then_write(
         request, check_commandline=check_commandline, write_commandline=write_commandline, run_step=run_step
     )
+
+
+def _run_validate_and_write(
+    request: pyfltr.command.core_.ExecutionRequest,
+    *,
+    check_commandline: list[str],
+    write_commandline: list[str],
+    run_step: typing.Callable[[list[str]], pyfltr.command.process.CompletedProcessWithTimeoutInfo],
+) -> CommandResult:
+    check_proc = pyfltr.command.process.run_recorded_process(request, check_commandline)
+    checked = step_result.classify(check_proc.returncode, timeout=check_proc.timeout_exceeded)
+    if checked.state is step_result.StepState.TIMEOUT or checked.returncode < 0:
+        written = None
+    else:
+        written = _run_fix_mode(request, write_commandline=write_commandline, run_step=run_step, parse_errors=False)
+    if written is not None and not checked.failed:
+        written.retry_count += check_proc.retry_count
+        return written
+    result = CommandResult.from_run(
+        command=request.command,
+        command_info=request.params.command_info,
+        commandline=check_commandline,
+        returncode=checked.returncode,
+        formatter_failed=True,
+        files=len(request.params.targets),
+        output=check_proc.stdout.strip(),
+        elapsed=time.perf_counter() - request.start_time,
+        timeout_exceeded=check_proc.timeout_exceeded or (written is not None and written.timeout_exceeded),
+        retry_count=check_proc.retry_count + (written.retry_count if written is not None else 0),
+    )
+    if written is not None:
+        result.fixed_files = written.fixed_files
+    return result
 
 
 def resolve_step_args(

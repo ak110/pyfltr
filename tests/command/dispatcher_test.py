@@ -924,3 +924,53 @@ def test_execute_command_does_not_start_tool_after_interruption(tmp_path: pathli
 
     assert result.execution_interrupted
     assert not (tmp_path / "started").exists()
+
+
+@pytest.mark.parametrize("command", ["uv-sort", "cargo-fmt", "dotnet-format", "custom-format"])
+@pytest.mark.parametrize(
+    ("returncode", "changed", "expected"),
+    [(0, False, "succeeded"), (0, True, "formatted"), (2, False, "failed")],
+)
+def test_plain_formatter_reports_rewrites_and_failures(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, command: str, returncode: int, changed: bool, expected: str
+) -> None:
+    names = {"uv-sort": "pyproject.toml", "cargo-fmt": "a.rs", "dotnet-format": "a.cs", "custom-format": "a.txt"}
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pyfltr.custom-commands.custom-format]\ntype = "formatter"\ntargets = "*.txt"\n', encoding="utf-8"
+    )
+    target = pathlib.Path(names[command])
+    (tmp_path / target).touch()
+
+    def run(commandline: list[str], *_args: typing.Any, **_kwargs: typing.Any) -> subprocess.CompletedProcess[str]:
+        if changed:
+            with (tmp_path / target).open("a", encoding="utf-8") as file:
+                file.write("\n")
+        return subprocess.CompletedProcess(commandline, returncode, stdout="")
+
+    monkeypatch.setattr(pyfltr.command.process, "run_subprocess", run)
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    result = pyfltr.command.dispatcher.execute_command(
+        command, _testconf.make_args(), _testconf.make_execution_context(config, [target], start_cwd=tmp_path)
+    )
+    if command == "custom-format" and returncode != 0:
+        expected = "formatted"
+    assert result.status == expected
+    assert result.fixed_files == ([target.as_posix()] if changed else [])
+
+
+def test_project_wide_formatter_reports_rewrite_outside_targets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    for name in ("a.rs", "b.rs"):
+        (tmp_path / name).touch()
+
+    def run(commandline: list[str], *_args: typing.Any, **_kwargs: typing.Any) -> subprocess.CompletedProcess[str]:
+        (tmp_path / "b.rs").write_text("changed\n", encoding="utf-8")
+        return subprocess.CompletedProcess(commandline, 0, stdout="")
+
+    monkeypatch.setattr(pyfltr.command.process, "run_subprocess", run)
+    config = pyfltr.config.config.create_default_config()
+    context = _testconf.make_execution_context(config, [pathlib.Path("a.rs")], start_cwd=tmp_path)
+    result = pyfltr.command.dispatcher.execute_command("cargo-fmt", _testconf.make_args(), context)
+    assert result.status == "formatted"
+    assert result.fixed_files == ["b.rs"]

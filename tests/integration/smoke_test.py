@@ -336,3 +336,20 @@ def test_yamllint_special_path_reaches_jsonl_and_mcp(tmp_path: pathlib.Path, fil
     stored = asyncio.run(pyfltr.cli.mcp_runs_tools.tool_show_run_diagnostics(run_id, ["yamllint"]))
     assert len(stored) == 1
     assert stored[0].diagnostics[0].file == filename
+
+
+def test_taplo_formats_unformatted_file(tmp_path: pathlib.Path) -> None:
+    _ensure_required_bins(_Case("taplo", "basic", (), required_bins=("mise",)))
+    (tmp_path / "pyproject.toml").write_text("[tool.pyfltr]\ntaplo = true\n", encoding="utf-8")
+    target = tmp_path / "target.toml"
+    target.write_text("a=1\n", encoding="utf-8")
+    statuses = []
+    for _ in range(2):
+        record = _extract_command_record(_run_pyfltr(tmp_path, "taplo", ("target.toml",)), "taplo")
+        assert record is not None
+        statuses.append(record["status"])
+    assert statuses == ["formatted", "succeeded"]
+    assert target.read_text(encoding="utf-8") == "a = 1\n"
+    target.write_text("[a\n", encoding="utf-8")
+    record = _extract_command_record(_run_pyfltr(tmp_path, "taplo", ("target.toml",)), "taplo")
+    assert record is not None and record["status"] == "failed"

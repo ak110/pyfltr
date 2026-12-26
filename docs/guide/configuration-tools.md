@@ -841,12 +841,11 @@ shfmt-args = ["-i", "2"]
 
 ### taploの2段階実行
 
-`taplo`はshfmtと同様に2段階で実行する。
+`taplo check`（構文の検証と、指定があればスキーマの検証）に続けて`taplo format`（書き込み）を実行する。
 
-まず`taplo check`（チェックのみ）を実行する。
-
-- `rc == 0` → `succeeded`（整形済み）
-- `rc != 0` → 続けて`taplo format`（書き込み）を実行する
+- 検証に成功し、整形で内容が変わった → `formatted`
+- 検証に成功し、内容が変わらなかった → `succeeded`
+- 検証に失敗した → `failed`（整形できるファイルは整形する）
 
 引数は`taplo-check-args` / `taplo-write-args`で個別に上書きできる（既定はそれぞれ`["check"]` / `["format"]`）。
 共通引数`taplo-args`は両ステップの先頭に付与される。

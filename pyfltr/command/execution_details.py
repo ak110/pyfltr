@@ -50,6 +50,10 @@ class ExecutionUnit:
         }
 
 
+def taplo_check_validates(config: pyfltr.config.model.Config) -> bool:
+    return "check" in config["taplo-check-args"]
+
+
 def static_stage(command: str, ctx: pyfltr.command.core_.ExecutionContext) -> Stage | None:
     if ctx.fix_stage:
         return None
@@ -60,7 +64,7 @@ def static_stage(command: str, ctx: pyfltr.command.core_.ExecutionContext) -> St
         return "hooks"
     if info.execution_kind == "ruff-format" and ctx.config["ruff-format-by-check"]:
         return "check"
-    if command == "taplo" and info.execution_kind == "check-write" and "check" in ctx.config["taplo-check-args"]:
+    if command == "taplo" and info.execution_kind == "check-write" and taplo_check_validates(ctx.config):
         return "check"
     return None
 

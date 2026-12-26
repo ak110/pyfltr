@@ -317,7 +317,7 @@ def test_taplo_validation_but_not_formatter_diff_is_in_static_details(tmp_path: 
     assert actual["file_arguments"] == ["target.toml"]
     assert tools["shfmt"]["units"] is None
     received = [json.loads(line) for line in (tmp_path / "received.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert received == [["-l", "target.sh"], ["check", "target.toml"]]
+    assert received == [["-l", "target.sh"], ["check", "target.toml"], ["format", "target.toml"]]
 
 
 @pytest.mark.parametrize("launched", [False, True])
