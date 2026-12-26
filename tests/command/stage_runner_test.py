@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import typing
 
 import psutil
 import pytest
@@ -577,7 +578,7 @@ def test_run_stages_records_tester_launch_boundary_after_format_second(tmp_path:
         assert by_command[command].launch_boundary_at is None
 
 
-def test_run_stages_records_tester_launch_boundary_without_format(tmp_path: pathlib.Path) -> None:
+def test_run_stages_records_tester_launch_boundary_without_format(tmp_path: pathlib.Path, mocker: typing.Any) -> None:
     config = _custom_commands(tmp_path, ("fmt", "formatter"), ("test-ok", "tester"))
     target = tmp_path / "input.txt"
     target.write_text("x", encoding="utf-8")
@@ -588,7 +589,7 @@ def test_run_stages_records_tester_launch_boundary_without_format(tmp_path: path
             return make_command_result(command, returncode=None, files=0)
         return make_command_result(command, returncode=0)
 
-    started = time.monotonic()
+    stage_runner_time = mocker.patch.object(pyfltr.command.stage_runner, "time", wraps=time)
     results = pyfltr.command.stage_runner.run_stages(
         ["fmt", "test-ok"], make_execution_context(config, [target], start_cwd=tmp_path).base, _execute
     )
@@ -596,7 +597,7 @@ def test_run_stages_records_tester_launch_boundary_without_format(tmp_path: path
     assert tester.launch_boundary_at is not None
     assert tester.started_at is not None
     assert tester.launch_boundary_at <= tester.started_at
-    assert time.monotonic() - started < 0.5
+    stage_runner_time.sleep.assert_not_called()
 
 
 def test_run_stages_drops_launch_boundary_when_result_is_replaced_by_skip(tmp_path: pathlib.Path) -> None:

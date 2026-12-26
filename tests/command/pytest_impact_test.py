@@ -117,7 +117,7 @@ dest = pathlib.Path(os.environ["PYFLTR_TEST_PROBE_DEST"])
 pending = dest / "started.tmp"
 pending.write_text(str(os.getpid()), encoding="utf-8")
 pending.replace(dest / "started")
-time.sleep(3)
+time.sleep(20)
 (dest / "finished").write_text("late", encoding="utf-8")
 """
 
@@ -165,11 +165,10 @@ def _assert_selection_stopped(dest: pathlib.Path) -> None:
     started = dest / "started"
     assert started.exists(), "選定用Pythonが停止前に起動していない"
     pid = int(started.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 1.0
+    deadline = time.monotonic() + 10
     while _is_running(pid) and time.monotonic() < deadline:
         time.sleep(0.02)
     assert not _is_running(pid)
-    time.sleep(2.5)
     assert not (dest / "finished").exists()
 
 
@@ -178,8 +177,15 @@ def test_probe_timeout_stops_selection_process_tree(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launcher: str
 ) -> None:
     dest, env = _slow_selection(tmp_path, monkeypatch, launcher)
+    communicate = subprocess.Popen.communicate
 
-    result = pytest_impact.probe(["pytest"], "direct", tmp_path, env, [], record=False, timeout=1.5)
+    def communicate_after_start(self: subprocess.Popen[typing.Any], *args: typing.Any, **kwargs: typing.Any) -> typing.Any:
+        _wait_started(dest)
+        return communicate(self, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", communicate_after_start)
+
+    result = pytest_impact.probe(["pytest"], "direct", tmp_path, env, [], record=False, timeout=0.5)
 
     assert result.timed_out
     _assert_selection_stopped(dest)

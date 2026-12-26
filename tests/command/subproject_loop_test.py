@@ -205,7 +205,7 @@ def test_mypy_subprojects_run_concurrently_like_other_tools(tmp_path: pathlib.Pa
                 active += 1
                 max_active = max(max_active, active)
                 cond.notify_all()
-                cond.wait_for(lambda: max_active >= 2, timeout=1.0)
+                cond.wait_for(lambda: max_active >= 2, timeout=10)
                 active -= 1
             return _testconf.make_succeeded_result(command=command)
 

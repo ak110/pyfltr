@@ -301,12 +301,21 @@ class TestHold:
         target = tmp_path / "cache"
         monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "caller-state"))
         monkeypatch.setenv("WIN_PD_OVERRIDE_LOCAL_APPDATA", str(tmp_path / "caller-state"))
-        with _holder(target, 1.5, pyfltr_cache=tmp_path / "other-pyfltr-cache") as (holder, holder_pid):
-            started = time.monotonic()
-            with pyfltr.command.mypy_cache.hold(target):
-                waited = time.monotonic() - started
+        with _holder(target, None, pyfltr_cache=tmp_path / "other-pyfltr-cache") as (holder, holder_pid):
+            polls = 0
+
+            def release_holder_while_waiting() -> bool:
+                nonlocal polls
+                polls += 1
+                # 1回目は警告の直前、取得の直後にも1回呼ばれるため、3回目で待機の継続を確かめられる。 pyfltr: allow-comment
+                if polls == 3:
+                    assert holder.stdin is not None
+                    holder.stdin.close()
+                return False
+
+            with pyfltr.command.mypy_cache.hold(target, should_abort=release_holder_while_waiting):
+                assert polls >= 3, "保持者が解放する前に保存先を取得した"
             assert holder.wait(timeout=10) == 0
-        assert waited >= 0.5
         warnings = [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "mypy-cache-lock"]
         assert len(warnings) == 1
         assert str(target) in warnings[0]["message"]

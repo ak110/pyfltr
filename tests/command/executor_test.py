@@ -77,9 +77,9 @@ def _assert_serial_groups_can_overlap(first: str | None, second: str | None) -> 
     try:
         with pyfltr.command.executor.serial_group_lock(first):
             worker.start()
-            assert entered.wait(timeout=2.0)
+            assert entered.wait(timeout=10)
     finally:
-        worker.join(timeout=2.0)
+        worker.join(timeout=10)
     assert not worker.is_alive()
 
 
