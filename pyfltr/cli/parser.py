@@ -100,10 +100,12 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
         "--commands",
         default=None,
         action="append",
-        help="対象のコマンド一覧を指定します。複数回指定可能で、各値はカンマ区切りも併用可能です。"
+        help="既定の対象を指定したコマンドに置き換えます。"
+        "省略すると、fast では有効なコマンドのうち高速チェックのみ、"
+        "それ以外では有効な全コマンド（カスタムを含む）が対象です。"
+        "複数回の指定とカンマ区切りを併用できます。"
         "例: --commands=mypy --commands=pyright,ruff-check は"
-        " --commands=mypy,pyright,ruff-check と同等です。"
-        "(既定: ビルトイン + カスタムコマンドを含む、pyproject.toml で有効な全コマンド)",
+        " --commands=mypy,pyright,ruff-check と同等です。",
     )
     common.add_argument(
         "--enable",
@@ -483,7 +485,11 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     Subcommand(
         "run", "  run              通常実行。フォーマッターの変更は成功扱いで fix ステージ有効。\n", run_help="通常実行。"
     ),
-    Subcommand("fast", "  fast             高速ツールのみ実行 (--commands=fast 相当)。\n", run_help="高速ツールのみ実行。"),
+    Subcommand(
+        "fast",
+        "  fast             既定では高速チェックのみ実行 (--commands=fast 相当)。\n",
+        run_help="既定では高速チェックのみ実行。",
+    ),
     Subcommand(
         "run-for-agent",
         "  run-for-agent    run の互換用別名 (JSONL 出力と静音モードを既定化)。通常は run を使う。\n",
