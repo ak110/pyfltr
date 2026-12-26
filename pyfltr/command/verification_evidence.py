@@ -115,7 +115,7 @@ class _PytestIni(configparser.ConfigParser):
         return optionstr
 
 
-def _pytest_addopts(path: pathlib.Path) -> list[str] | None:
+def pytest_addopts(path: pathlib.Path) -> list[str] | None:
     if path.suffix == ".toml":
         document = tomlkit.parse(path.read_text(encoding="utf-8"))
         if path.name == "pyproject.toml":
@@ -153,7 +153,7 @@ def _project_addopts(cwd: pathlib.Path, files: list[pathlib.Path]) -> list[str] 
                 try:
                     if not stat.S_ISREG(path.stat().st_mode):
                         return None
-                    options = _pytest_addopts(path)
+                    options = pytest_addopts(path)
                 except FileNotFoundError:
                     continue
                 if options is not None and options not in possible:

@@ -1,9 +1,10 @@
 import os
 import pathlib
-import re
 import typing
 
 import tomlkit
+
+import pyfltr.command.verification_evidence
 
 _PARALLEL_OPTIONS: dict[str, tuple[str, ...]] = {
     "pytest": ("-n", "--numprocesses"),
@@ -49,36 +50,25 @@ def _scan_argv(argv: typing.Sequence[str], options: tuple[str, ...]) -> int | No
 
 def _read_pyproject_workers(cwd: pathlib.Path, command: str, options: tuple[str, ...]) -> int | None:
     path = cwd / "pyproject.toml"
-    if not path.is_file():
-        return None
     try:
+        if command == "pytest":
+            return _scan_argv(pyfltr.command.verification_evidence.pytest_addopts(path) or [], options)
         document = tomlkit.parse(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):
         return None
     tool_table = document.get("tool")
-    if not isinstance(tool_table, dict):
-        return None
-    if command == "pytest":
-        section = tool_table.get("pytest")
-        if not isinstance(section, dict):
-            return None
-        ini_options = section.get("ini_options")
-        if not isinstance(ini_options, dict):
-            return None
-        addopts = ini_options.get("addopts")
-        if isinstance(addopts, str):
-            return _scan_argv(re.split(r"\s+", addopts.strip()), options)
-        if isinstance(addopts, list):
-            return _scan_argv([str(item) for item in addopts], options)
-        return None
-    section = tool_table.get(command)
+    section = tool_table.get(command) if isinstance(tool_table, dict) else None
     if not isinstance(section, dict):
         return None
-    for key in ("jobs", "j"):
-        value = section.get(key)
-        if value is not None:
-            return _interpret(str(value))
-    return None
+    # pylintは、直下と、`main`など全ての節の項目を順に読み、後の値を使う。 pyfltr: allow-comment
+    entries = [
+        entry for key, value in section.items() for entry in (value.items() if isinstance(value, dict) else ((key, value),))
+    ]
+    found: int | None = None
+    for key, value in entries:
+        if key in ("jobs", "j"):
+            found = _interpret(str(value))
+    return found
 
 
 def estimate_tool_workers(command: str, values: dict[str, typing.Any], cwd: pathlib.Path) -> int:

@@ -563,8 +563,12 @@ CLIオプション`-j`でも指定でき、`pyproject.toml`より優先される
 
 モノレポ構成では、同一ツールをサブプロジェクトごとに実行する分も`jobs`から並列化する。
 `jobs`をそのツール自身のワーカー数の推定値で割った件数を同時に開始する。
-推定には`pytest-args`・`pylint-args`などの`-n`・`--jobs`指定と、各サブプロジェクトの`pyproject.toml`の
-`[tool.pytest.ini_options]`の`addopts`・`[tool.pylint]`の`jobs`を用いる。
+推定には`pytest-args`・`pylint-args`などの`-n`・`--jobs`指定と、各サブプロジェクトの`pyproject.toml`を用いる。
+`pyproject.toml`からは次の設定を読む。
+
+- pytest: `[tool.pytest.ini_options]`か`[tool.pytest]`の`addopts`
+- pylint: `[tool.pylint]`とその配下（`[tool.pylint.main]`など）の`jobs`
+
 `jobs = 8`のもとで`pytest`へ`-n 4`を指定している場合は2件ずつ実行され、
 ツール自身のワーカー数との積が`jobs`を超えない。
 

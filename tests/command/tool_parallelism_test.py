@@ -69,3 +69,17 @@ def test_args_take_precedence_over_config_file(tmp_path: pathlib.Path) -> None:
 
 def test_missing_pyproject_returns_one(tmp_path: pathlib.Path) -> None:
     assert pyfltr.command.tool_parallelism.estimate_tool_workers("pytest", {}, tmp_path) == 1
+
+
+@pytest.mark.parametrize(
+    ("command", "content"),
+    [
+        ("pylint", "[tool.pylint.main]\njobs = 4\n"),
+        ("pylint", "[tool.pylint.MASTER]\njobs = 4\n"),
+        ("pylint", "[tool.pylint]\njobs = 2\n[tool.pylint.main]\njobs = 4\n"),
+        ("pytest", '[tool.pytest]\naddopts = ["-n", "4"]\n'),
+    ],
+)
+def test_estimate_from_other_sections(tmp_path: pathlib.Path, command: str, content: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(content, encoding="utf-8")
+    assert pyfltr.command.tool_parallelism.estimate_tool_workers(command, {}, tmp_path) == 4
