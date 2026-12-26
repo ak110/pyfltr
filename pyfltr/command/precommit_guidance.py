@@ -47,7 +47,7 @@ def detect_pyfltr_hooks(config_dir: pathlib.Path) -> list[str]:
     # 読めない設定の誤りは、この後に起動するprek・pre-commitが報告する。 pyfltr: allow-comment
     try:
         data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+    except (OSError, ValueError, yaml.YAMLError):
         return []
 
     if not isinstance(data, dict):
@@ -63,7 +63,7 @@ def detect_pyfltr_hooks(config_dir: pathlib.Path) -> list[str]:
             entry = hook.get("entry", "")
             if isinstance(entry, str) and "pyfltr" in entry:
                 hook_id = hook.get("id", "")
-                if hook_id:
+                if isinstance(hook_id, str) and hook_id:
                     hook_ids.append(hook_id)
     return hook_ids
 

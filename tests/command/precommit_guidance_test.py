@@ -284,7 +284,17 @@ class TestBuildPrekSkipValue:
         assert result == "pyfltr"
 
 
-@pytest.mark.parametrize("content", ["repos:\n", "repos:\n  - repo: local\n    hooks:\n", "repos: [\n", "repos: 1\n"])
+@pytest.mark.parametrize(
+    "content",
+    [
+        "repos:\n",
+        "repos:\n  - repo: local\n    hooks:\n",
+        "repos: [\n",
+        "repos: 1\n",
+        "repos:\n  - repo: x\n    rev: 2026-13-45\n",
+        "repos:\n  - repo: local\n    hooks:\n      - id: 1\n        entry: pyfltr fast\n",
+    ],
+)
 def test_detect_pyfltr_hooks_leaves_invalid_config_to_hook_runner(tmp_path: pathlib.Path, content: str) -> None:
     (tmp_path / ".pre-commit-config.yaml").write_text(content, encoding="utf-8")
     assert not pyfltr.command.precommit_guidance.detect_pyfltr_hooks(tmp_path)
