@@ -1,11 +1,22 @@
 import pathlib
 import re
+import warnings
 
 _REGEX_SYNTAX = re.compile(
     r"\\(?:N\{[^}]*\}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)|\(\?P(?:<[^>]*>|=[^)]*\))", re.DOTALL
 )
 _NEGATED_CLASS = re.compile(r"\\.|(\[\^\]?(?:\\.|[^\]\\])*\])", re.DOTALL)
 _NEWLINE = re.compile(r"\n|\\(?:(n)|.)", re.DOTALL)
+
+
+class PatternError(ValueError):
+    def __init__(self, message: str, *, anchor: bool = False) -> None:
+        super().__init__(message)
+        self.anchor = anchor
+
+    def describe(self, *, literal_option: str, within_option: str) -> str:
+        source = f"{within_option} の" if self.anchor else "検索パターンの"
+        return f"{source}{self}。パターンを修正するか、固定文字列を探すには {literal_option} を指定してください。"
 
 
 def compile_pattern(
@@ -21,11 +32,12 @@ def compile_pattern(
     if not patterns:
         raise ValueError("パターンが指定されていません")
     prepared = [re.escape(p) for p in patterns] if fixed_strings else list(patterns)
-    combined = "|".join(f"(?:{p})" for p in prepared)
+    prefix, separator, suffix = "(?:", ")|(?:", ")"
     if word_regexp:
-        combined = rf"\b(?:{combined})\b"
+        prefix, suffix = rf"\b(?:{prefix}", rf"{suffix})\b"
     if line_regexp:
-        combined = rf"(?:^(?:{combined})$)"
+        prefix, suffix = f"(?:^(?:{prefix}", f"{suffix})$)"
+    combined = prefix + separator.join(prepared) + suffix
     flags = re.MULTILINE
     effective_ignore_case = ignore_case
     if smart_case and not ignore_case:
@@ -36,10 +48,24 @@ def compile_pattern(
     if multiline:
         flags |= re.DOTALL
     try:
-        return re.compile(combined, flags)
+        with warnings.catch_warnings(record=True) as notices:
+            compiled = re.compile(combined, flags)
+    except (OverflowError, RecursionError) as exc:
+        raise PatternError(f"正規表現が処理できる上限を超えています: {exc}") from exc
     except re.error as exc:
-        pos_text = f"（位置 {exc.pos}）" if exc.pos is not None else ""
-        raise ValueError(f"正規表現のコンパイルに失敗しました{pos_text}: {exc}") from exc
+        location = ""
+        if exc.pos is not None and not fixed_strings:
+            start = len(prefix)
+            for index, pattern in enumerate(patterns, 1):
+                if start <= exc.pos < start + len(pattern):
+                    label = f"{index}番目のパターンの" if len(patterns) > 1 else ""
+                    location = f"（{label}{exc.pos - start + 1}文字目）"
+                    break
+                start += len(pattern) + len(separator)
+        raise PatternError(f"正規表現に誤りがあります{location}: {exc.msg}") from exc
+    for notice in notices:
+        warnings.warn_explicit(notice.message, notice.category, notice.filename, notice.lineno)
+    return compiled
 
 
 def names_newline(pattern: str, *, fixed_strings: bool) -> bool:

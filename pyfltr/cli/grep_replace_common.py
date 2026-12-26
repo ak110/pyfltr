@@ -76,10 +76,9 @@ def setup_output(parser: argparse.ArgumentParser, args: argparse.Namespace) -> p
         pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.WARNING)
 
     if output_format == "jsonl":
-        if args.output_file is not None:
-            pyfltr.output.logging_.configure_structured_output(args.output_file)
-        else:
-            pyfltr.output.logging_.configure_structured_output(sys.stdout)
+        pyfltr.output.logging_.configure_structured_output(
+            args.output_file or sys.stdout, stop_on_broken_pipe=args.subcommand == "grep"
+        )
     else:
         pyfltr.output.logging_.configure_structured_output(None)
 

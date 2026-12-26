@@ -277,7 +277,10 @@ def execute_replace(
     _check_encoding(request.encoding)
     compiled = request.compile([request.pattern])
     _check_replacement(compiled, request.replacement)
-    anchor = request.compile([request.within], multiline=False) if request.within is not None else None
+    try:
+        anchor = request.compile([request.within], multiline=False) if request.within is not None else None
+    except pyfltr.grep_.matcher.PatternError as exc:
+        raise pyfltr.grep_.matcher.PatternError(str(exc), anchor=True) from exc
     # 改行を明示したパターンは、`-U`がなくても行をまたぐ置換として使われる。 pyfltr: allow-comment
     whole_text = request.multiline or pyfltr.grep_.matcher.names_newline(request.pattern, fixed_strings=request.fixed_strings)
     before_ctx, after_ctx = request.context_widths()
@@ -367,8 +370,11 @@ def execute_replace(
 def read_from_grep(jsonl_path: pathlib.Path) -> set[pathlib.Path]:
     try:
         text = jsonl_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValueError(f"--from-grep の読み込みに失敗しました: {jsonl_path}: {exc}") from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(
+            f"--from-grep の読み込みに失敗しました: {jsonl_path}: {exc}。"
+            "パスと読み取り権限を確認し、UTF-8のJSONLを指定してください。"
+        ) from exc
     files: set[pathlib.Path] = set()
     output_modes: set[str] = set()
     # `splitlines()`は、JSONの文字列にそのまま入るU+2028などでも分ける。 pyfltr: allow-comment
