@@ -8,14 +8,15 @@ import pyfltr.colloquial.check
 _PatternList = list[tuple[re.Pattern[str], str | None]]
 
 
-def _expand_pattern(pattern_str: str) -> str:
+def _expand_pattern(pattern_str: str, *, pick: int = 0) -> str:
     literal, _, guard = pattern_str.partition("(?")
     if literal.isalpha() and guard.startswith(("!", "<!")):
         return literal
     s = re.sub(r"\(\?(?:<?[=!]|:)[^)]*\)", "", pattern_str)
-    s = re.sub(r"\[([^\]]+)\]", lambda m: m.group(1)[0], s)
+    s = re.sub(r"\[([^\]]+)\]", lambda m: m.group(1)[pick % len(m.group(1))], s)
     s = re.sub(r"\(([^)]+)\)", lambda m: m.group(1).split("|")[0], s)
-    s = re.sub(r"(?<!\\)[?*]", "", s)
+    s = s.replace(r"\s", " ").replace(r"\d", "0")
+    s = re.sub(r"(?<!\\)[?*+]", "", s)
     return s
 
 
@@ -262,12 +263,13 @@ class TestScanText:
     def test_every_allow_entry_masks_deny_overlap(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, raw_pattern: str
     ) -> None:
-        sample = _expand_pattern(raw_pattern)
-        if not re.compile(raw_pattern).search(sample):
-            pytest.skip(f"サンプル生成不能: {raw_pattern}")
-        if not pyfltr.colloquial.check.scan_text(sample, deny_patterns, []):
-            pytest.skip(f"denylistと重複しないエントリ: {raw_pattern}")
-        assert not pyfltr.colloquial.check.scan_text(sample, deny_patterns, allow_patterns)
+        samples = {_expand_pattern(raw_pattern, pick=pick) for pick in range(len(raw_pattern))}
+        assert all(re.search(raw_pattern, sample) for sample in samples), f"サンプル生成不能: {raw_pattern}"
+        assert any(pyfltr.colloquial.check.scan_text(sample, deny_patterns, []) for sample in samples), (
+            f"denylistのどのエントリーとも重複しない: {raw_pattern}。不要なら削除する"
+        )
+        for sample in samples:
+            assert not pyfltr.colloquial.check.scan_text(sample, deny_patterns, allow_patterns)
 
     @pytest.mark.parametrize("text", ["蓄積も", "集積も", "面積も"])
     def test_compound_followed_by_particle_is_not_detected(
@@ -416,6 +418,29 @@ class TestScanText:
             "行きます。",
             "行こう。",
             "行くらしい。",
+            "この手法は向いています。",
+            "この手法は向いていました。",
+            "この手法は向いていない。",
+            "この手法は向いていません。",
+            "この手法は向いてました。",
+            "原因が見えた。",
+            "原因が見えて対処した。",
+            "原因が見えます。",
+            "原因が見えない。",
+            "原因が見えません。",
+            "原因が見えず困った。",
+            "データが流れた。",
+            "データが流れて保存される。",
+            "データが流れます。",
+            "データが流れない。",
+            "データが流れず終了した。",
+            "これで足りた。",
+            "これで足りて余る。",
+            "これで足ります。",
+            "これで足りない。",
+            "これで足りません。",
+            "驚くべきことに、処理時間が半分になった。",
+            "興味深いことに、同じ結果が得られた。",
         ],
     )
     def test_added_entries_detect_positive_boundary_samples(
@@ -478,12 +503,46 @@ class TestScanText:
             "要求を投げる先を明示する。",
             "計画を立てて実施する。",
             "書式を右へ寄せない。",
+            "仕様通りに振る舞った。",
+            "仕様通りに振る舞わない。",
+            "仕様通りに振る舞えばよい。",
+            "条件が成り立ちます。",
+            "条件が成り立ち、処理を続ける。",
+            "フラグが立ちます。",
+            "bit 0が立った。",
+            "bit 0が立ちます。",
+            "値を受け渡す。",
+            "値を受け渡した。",
+            "範囲を切り詰めます。",
+            "処理の流れまで説明する。",
+            "処理の流れなどを示す。",
+            "処理の流れより結果を優先する。",
+            *(
+                f"対象を{stem}{ending}。"
+                for stem in ("当て", "受け", "落ち", "壊れ", "立て", "詰め", "投げ", "寄せ")
+                for ending in ("ます", "ました", "ません", "ずに終える", "れば済む", "よう")
+            ),
         ],
     )
     def test_added_entries_ignore_negative_boundary_samples(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, text: str
     ) -> None:
         assert not pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("値が食い違う。", [("食い違う", "一致しない")]),
+            ("値が食い違った。", [("食い違っ", "一致しない")]),
+            ("時間を食う。", [("食う", "消費する")]),
+            ("時間を食い、遅れる。", [("食い", "消費する")]),
+        ],
+    )
+    def test_overlapping_stems_report_one_diagnostic(
+        self, deny_patterns: _PatternList, allow_patterns: _PatternList, text: str, expected: list[tuple[str, str]]
+    ) -> None:
+        hits = pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
+        assert [(hit[2], hit[4]) for hit in hits] == expected
 
 
 class TestMaskAllowed:

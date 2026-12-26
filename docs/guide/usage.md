@@ -411,7 +411,7 @@ claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp
 原則としてMCPツールから呼び出せる。
 端末表示・出力先の制御と`--no-archive`はMCPへ露出せず、ツール固有の引数を任意の文字列で
 上書きする`--{tool}-args`も露出しない。
-CLIの直接呼び出しとは異なりJSONL出力がstdoutに流れず、
+CLIの直接呼び出しとは異なりJSONLをstdoutへ出力せず、
 MCPクライアントは結果を構造化データとして1件の応答で受け取れる。
 `run`は実行中、コマンドが1件終わるごとにMCPの進捗通知（`notifications/progress`）を送る。
 通知は完了数（`progress`）・全体のコマンド数（`total`）・終えたコマンド名と状態（`message`、例: `ruff-check: succeeded`）を持つ。
