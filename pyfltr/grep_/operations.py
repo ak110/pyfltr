@@ -134,6 +134,7 @@ class GrepResult:
     per_file_counts: dict[pathlib.Path, int]
     total_matches: int
     selection: pyfltr.grep_.adaptive.Selection
+    files_without_match: list[pathlib.Path]
 
 
 def expand_targets(request: TargetRequest) -> tuple[pyfltr.config.model.Config, list[pathlib.Path]]:
@@ -181,6 +182,7 @@ def execute_grep(request: GrepRequest) -> GrepResult:
     _config, expanded = expand_targets(request.targets)
     matches: list[MatchRecord] = []
     per_file_counts: dict[pathlib.Path, int] = {}
+    skipped: set[pathlib.Path] = set()
     for record in pyfltr.grep_.scanner.scan_files(
         expanded,
         compiled,
@@ -191,6 +193,7 @@ def execute_grep(request: GrepRequest) -> GrepResult:
         encoding=request.encoding,
         max_filesize=request.max_filesize,
         multiline=request.multiline,
+        on_skip=skipped.add,
     ):
         if not isinstance(record, MatchRecord):
             continue
@@ -213,6 +216,9 @@ def execute_grep(request: GrepRequest) -> GrepResult:
             pyfltr.grep_.jsonl_records.match_payload(record, preview) for record, preview in zip(matches, previews, strict=True)
         ]
     )
+    if request.output_format == "text":
+        for payload, record in zip(match_payloads, matches, strict=False):
+            payload["end_line"] = record.end_line
     explicit_output_control = request.summary_only or any(
         value is not None for value in (request.max_count, request.max_total, request.max_preview_chars)
     )
@@ -237,7 +243,8 @@ def execute_grep(request: GrepRequest) -> GrepResult:
             hint=f"全文を取得する場合は {request.full_text_hint} を指定して再実行してください。",
         )
 
-    return GrepResult(expanded, per_file_counts, total_matches, selection)
+    files_without_match = [file for file in expanded if file not in per_file_counts and file not in skipped]
+    return GrepResult(expanded, per_file_counts, total_matches, selection, files_without_match)
 
 
 @dataclasses.dataclass(kw_only=True)

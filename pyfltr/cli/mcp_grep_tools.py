@@ -224,7 +224,7 @@ async def tool_grep(
         else []
     )
     files_without_match = (
-        [pyfltr.paths.normalize_separators(file) for file in expanded if file not in per_file_counts]
+        [pyfltr.paths.normalize_separators(file) for file in operation.files_without_match]
         if summary_mode == "files_without_match"
         else []
     )

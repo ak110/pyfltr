@@ -212,7 +212,7 @@ def _execute_grep(
             output_format,
             args=args,
             per_file_counts=per_file_counts,
-            scanned=expanded,
+            files_without_match=result.files_without_match,
         )
     elif output_format == "jsonl":
         pyfltr.grep_.jsonl_records.emit_records(pyfltr.grep_.adaptive.jsonl_result_records(selection))
@@ -278,7 +278,9 @@ def _execute_grep(
         if warning_records:
             summary["warnings"] = len(warning_records)
         if summary_only_mode:
-            payload = _build_summary_only_json(args=args, per_file_counts=per_file_counts, scanned=expanded)
+            payload = _build_summary_only_json(
+                args=args, per_file_counts=per_file_counts, files_without_match=result.files_without_match
+            )
             payload["summary"] = summary
         else:
             payload = {
@@ -340,12 +342,12 @@ def _build_summary_only_json(
     *,
     args: argparse.Namespace,
     per_file_counts: dict[pathlib.Path, int],
-    scanned: list[pathlib.Path],
+    files_without_match: list[pathlib.Path],
 ) -> dict[str, typing.Any]:
     if args.files_without_match:
         return {
             "summary_only_mode": "files-without-match",
-            "files": [pyfltr.paths.normalize_separators(p) for p in scanned if p not in per_file_counts],
+            "files": [pyfltr.paths.normalize_separators(p) for p in files_without_match],
         }
     if args.files_with_matches:
         return {
@@ -363,16 +365,15 @@ def _emit_summary_only(
     *,
     args: argparse.Namespace,
     per_file_counts: dict[pathlib.Path, int],
-    scanned: list[pathlib.Path],
+    files_without_match: list[pathlib.Path],
 ) -> None:
     if args.files_without_match:
-        files = [p for p in scanned if p not in per_file_counts]
         if output_format == "text":
             with pyfltr.output.logging_.text_output_lock:
-                for path in files:
+                for path in files_without_match:
                     pyfltr.output.logging_.text_logger.info(pyfltr.paths.normalize_separators(path))
         elif output_format == "jsonl":
-            for path in files:
+            for path in files_without_match:
                 pyfltr.grep_.jsonl_records.emit_file_without_match(path)
         return
 

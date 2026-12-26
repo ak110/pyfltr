@@ -719,3 +719,25 @@ def test_grep_rejects_unknown_encoding(tmp_path: pathlib.Path, capsys: pytest.Ca
     target.write_text("foo\n", encoding="utf-8")
     assert pyfltr.cli.main.run(["grep", "--encoding=nosuch", "foo", str(target)]) == 1
     assert "--encoding" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("output_format", ["text", "json", "jsonl"])
+def test_grep_files_without_match_omits_unscanned_files(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], output_format: str
+) -> None:
+    (tmp_path / "none.txt").write_text("bar\n", encoding="utf-8")
+    (tmp_path / "large.txt").write_text("foo\n" * 100, encoding="utf-8")
+    (tmp_path / "undecodable.txt").write_bytes(b"\x81 foo\n")
+    monkeypatch.chdir(tmp_path)
+    options = ["--files-without-match", "--max-filesize=50", f"--output-format={output_format}"]
+    pyfltr.cli.main.run(["grep", *options, "foo", "none.txt", "large.txt", "undecodable.txt"])
+    out = capsys.readouterr().out
+    assert "none.txt" in out and "large.txt" not in out
+    if output_format == "text":
+        assert out.splitlines()[0] == "none.txt"
+        assert "undecodable.txt" not in out.splitlines()
+    elif output_format == "json":
+        assert json.loads(out)["files"] == ["none.txt"]
+    else:
+        records = [json.loads(line) for line in out.splitlines()]
+        assert [record["file"] for record in records if record["kind"] == "file_without_match"] == ["none.txt"]

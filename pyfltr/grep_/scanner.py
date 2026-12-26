@@ -65,6 +65,7 @@ def scan_files(
     encoding: str,
     max_filesize: int | None,
     multiline: bool,
+    on_skip: collections.abc.Callable[[pathlib.Path], None] = lambda _file: None,
 ) -> collections.abc.Iterator[MatchRecord | FileMatchSummary]:
     total = 0
     for file in files:
@@ -73,13 +74,16 @@ def scan_files(
         if max_filesize is not None and max_filesize > 0:
             try:
                 if file.stat().st_size > max_filesize:
+                    on_skip(file)
                     continue
             except OSError:
+                on_skip(file)
                 continue
         try:
             text = _read_search_text(file, encoding)
         except (UnicodeDecodeError, OSError) as exc:
             emit_read_failure_warning("grep", file, exc, encoding=encoding)
+            on_skip(file)
             continue
         for per_file, record in enumerate(
             _scan_text(
