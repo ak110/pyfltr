@@ -3,61 +3,61 @@ name = "pyfltr2"
 dynamic = ["version"]
 description = "多言語プロジェクトの品質チェックを一元管理し、コーディングエージェントから扱える形で提供する基盤。"
 authors = [{ name = "aki.", email = "aki@tqzh.tk" }]
-license = {text = "MIT"}
+license = { text = "MIT" }
 readme = "README.md"
 classifiers = [
-    "Environment :: Console",
-    "Intended Audience :: Developers",
-    "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
-    "Programming Language :: Python :: 3.15",
-    "Topic :: Software Development :: Quality Assurance",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Software Development :: Quality Assurance",
 ]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    "anyio>=4.0",
-    # JSON出力（`--format=json`の`findings`構造）と`--project-root`・`--min-lines`に依存するため、
-    # 対象のインターフェースを検証済みのバージョンを下限とする。
-    "arid>=2.2.2",
-    "bandit>=1.7",
-    # 内蔵linter`markdown-structure`（`pyfltr/markdown_structure`）がCommonMarkの構造の判定に用いる。
-    # 開発用のカスタムコマンドdoc-codeblock-check（`scripts/check_doc_codeblocks.py`）もフェンスの抽出に用いる。
-    "markdown-it-py>=3.0.0",
-    # 2.0で高レベルAPIのクラスが`mcp.server.mcpserver.MCPServer`へ改称され、1.x系のimportパスは削除された。
-    # `pyfltr/cli/mcp_server.py`は2.0系のAPIのみを用いるため下限を2.0.0とする。
-    # 上限は設けない。1.x系では対象のAPIが存在せず下限指定だけで要件を表現できるため。
-    # かつて下限を1.28.1としていたGHSA-vj7q-gjh5-988w・GHSA-jpw9-pfvf-9f58・GHSA-hvrp-rf83-w775は
-    # いずれも2.0.0が包含するため、対象の下限指定は不要になった。
-    "mcp>=2.0.0",
-    "mypy>=1.0",
-    "platformdirs>=4.0",
-    "pre-commit>=4.0",
-    "prek>=0.4.11",
-    "psutil>=6.0",
-    # MCP公開スキーマのモデル定義（`pyfltr/cli/mcp_models.py`）が用いる。
-    # `mcp`の推移依存でもあるが、`mcp`が解決できない環境でも対象のモジュールのimportを
-    # 成立させてCLI全体の起動を保つため、明示的に宣言する。
-    "pydantic>=2.0",
-    "pylint-pydantic>=0.4",
-    # `--output-format=json2`レポーターの対応起点が3.2.0のため下限を3.2に固定する。
-    "pylint>=3.2",
-    "pyright[nodejs]>=1.1",
-    "pytest-asyncio>=1.0",
-    "pytest-timeout>=2",
-    "pytest-xdist>=3",
-    "pytest>=7.0",
-    "python-ulid>=3.0",
-    "pyyaml>=6.0",
-    "ruff>=0.12",
-    "textual>=7.0.0",
-    "tomlkit>=0.13",
-    "ty>=0.0.26",
-    "typos>=1.0",
-    "uv-sort>=0.5",
-    "yamllint>=1.0",
+  "anyio>=4.0",
+  # JSON出力（`--format=json`の`findings`構造）と`--project-root`・`--min-lines`に依存するため、
+  # 対象のインターフェースを検証済みのバージョンを下限とする。
+  "arid>=2.2.2",
+  "bandit>=1.7",
+  # 内蔵linter`markdown-structure`（`pyfltr/markdown_structure`）がCommonMarkの構造の判定に用いる。
+  # 開発用のカスタムコマンドdoc-codeblock-check（`scripts/check_doc_codeblocks.py`）もフェンスの抽出に用いる。
+  "markdown-it-py>=3.0.0",
+  # 2.0で高レベルAPIのクラスが`mcp.server.mcpserver.MCPServer`へ改称され、1.x系のimportパスは削除された。
+  # `pyfltr/cli/mcp_server.py`は2.0系のAPIのみを用いるため下限を2.0.0とする。
+  # 上限は設けない。1.x系では対象のAPIが存在せず下限指定だけで要件を表現できるため。
+  # かつて下限を1.28.1としていたGHSA-vj7q-gjh5-988w・GHSA-jpw9-pfvf-9f58・GHSA-hvrp-rf83-w775は
+  # いずれも2.0.0が包含するため、対象の下限指定は不要になった。
+  "mcp>=2.0.0",
+  "mypy>=1.0",
+  "platformdirs>=4.0",
+  "pre-commit>=4.0",
+  "prek>=0.4.11",
+  "psutil>=6.0",
+  # MCP公開スキーマのモデル定義（`pyfltr/cli/mcp_models.py`）が用いる。
+  # `mcp`の推移依存でもあるが、`mcp`が解決できない環境でも対象のモジュールのimportを
+  # 成立させてCLI全体の起動を保つため、明示的に宣言する。
+  "pydantic>=2.0",
+  "pylint-pydantic>=0.4",
+  # `--output-format=json2`レポーターの対応起点が3.2.0のため下限を3.2に固定する。
+  "pylint>=3.2",
+  "pyright[nodejs]>=1.1",
+  "pytest-asyncio>=1.0",
+  "pytest-timeout>=2",
+  "pytest-xdist>=3",
+  "pytest>=7.0",
+  "python-ulid>=3.0",
+  "pyyaml>=6.0",
+  "ruff>=0.12",
+  "textual>=7.0.0",
+  "tomlkit>=0.13",
+  "ty>=0.0.26",
+  "typos>=1.0",
+  "uv-sort>=0.5",
+  "yamllint>=1.0",
 ]
 
 [project.urls]
@@ -78,13 +78,13 @@ pyfltr = "pyfltr.cli.main:main"
 # mdformat は mkdocs-llmstxt の間接依存。mdformat 1.0 系では mdformat-tables が未対応のため、
 # mkdocs-llmstxt 0.5 系を維持できるよう <1.0 へ制約する。mdformat-tables 側の追従後に解除する。
 dev = [
-    "mdformat<1.0",
-    "mkdocs-llmstxt>=0.5",
-    "mkdocs-material>=9.6",
-    "mkdocs>=1.6",
-    "pytest-mock",
-    "pytilpack>=1.54.0",
-    "types-pyyaml>=6.0.12.20260408",
+  "mdformat<1.0",
+  "mkdocs-llmstxt>=0.5",
+  "mkdocs-material>=9.6",
+  "mkdocs>=1.6",
+  "pytest-mock",
+  "pytilpack>=1.54.0",
+  "types-pyyaml>=6.0.12.20260408",
 ]
 
 [build-system]
@@ -139,8 +139,8 @@ comment-check = true
 test-copies = true
 # 文書（docs配下・README.md）と実装の整合を調べるテストは、文書だけを渡す限定実行でも対象から漏れないよう毎回加える。
 pytest-always-targets = [
-    "tests/integration/cli_option_reference_test.py",
-    "tests/integration/documentation_test.py",
+  "tests/integration/cli_option_reference_test.py",
+  "tests/integration/documentation_test.py",
 ]
 # 推奨ガイドの`pylint-args = ["--jobs=4"]`は指定しない。
 # 全検査の基準のバージョンであるPython 3.15では、pylintの並列実行が用いるdill（0.4.1時点）が未対応で、
@@ -155,23 +155,23 @@ extend-exclude = ["tests/smoke_data"]
 # 辞書ファイル自身（口語表現サンプルを大量に含む）はcolloquial-checkの誤検出対象となるため除外する。
 # 口語表現を意図的に含む解析・口語検査のテスト入力も検査対象から除外する。
 colloquial-check-exclude = [
-    "pyfltr/colloquial/words.txt",
-    "pyfltr/colloquial/words_allow.txt",
-    "tests/integration/parser_registration_test.py",
-    "tests/output/diagnostics_test.py",
-    "tests/parsing/common_test.py",
-    "tests/parsing/entry_test.py",
-    "tests/parsing/pytest_test.py",
-    "tests/parsing/tools_test.py",
-    "tests/parsing/audit_test.py",
-    "tests/parsing/python_linters_test.py",
-    "tests/parsing/textlint_test.py",
-    "tests/parsing/pytest_common_test.py",
-    "tests/parsing/pytest_nested_test.py",
-    "tests/parsing/pytest_config_test.py",
-    "tests/parsing/conftest.py",
-    "tests/colloquial/check_test.py",
-    "tests/colloquial/cli_test.py",
+  "pyfltr/colloquial/words.txt",
+  "pyfltr/colloquial/words_allow.txt",
+  "tests/integration/parser_registration_test.py",
+  "tests/output/diagnostics_test.py",
+  "tests/parsing/common_test.py",
+  "tests/parsing/entry_test.py",
+  "tests/parsing/pytest_test.py",
+  "tests/parsing/tools_test.py",
+  "tests/parsing/audit_test.py",
+  "tests/parsing/python_linters_test.py",
+  "tests/parsing/textlint_test.py",
+  "tests/parsing/pytest_common_test.py",
+  "tests/parsing/pytest_nested_test.py",
+  "tests/parsing/pytest_config_test.py",
+  "tests/parsing/conftest.py",
+  "tests/colloquial/check_test.py",
+  "tests/colloquial/cli_test.py",
 ]
 # 配布物の独立導入はネットワークを使う専用工程であり、CI・リリースから明示実行する。
 distribution-check = false
@@ -219,29 +219,29 @@ fast = false
 
 [tool.pylint."messages control"]
 disable = [
-    "broad-exception-caught",
-    "duplicate-code",
-    "fixme",
-    "invalid-name",
-    "line-too-long",
-    "logging-fstring-interpolation",
-    "logging-not-lazy",
-    "missing-class-docstring",
-    "missing-function-docstring",
-    "missing-module-docstring",
-    "no-else-return",
-    "too-few-public-methods",
-    "too-many-arguments",
-    "too-many-boolean-expressions",
-    "too-many-branches",
-    "too-many-instance-attributes",
-    "too-many-lines",
-    "too-many-locals",
-    "too-many-nested-blocks",
-    "too-many-positional-arguments",
-    "too-many-public-methods",
-    "too-many-return-statements",
-    "too-many-statements",
+  "broad-exception-caught",
+  "duplicate-code",
+  "fixme",
+  "invalid-name",
+  "line-too-long",
+  "logging-fstring-interpolation",
+  "logging-not-lazy",
+  "missing-class-docstring",
+  "missing-function-docstring",
+  "missing-module-docstring",
+  "no-else-return",
+  "too-few-public-methods",
+  "too-many-arguments",
+  "too-many-boolean-expressions",
+  "too-many-branches",
+  "too-many-instance-attributes",
+  "too-many-lines",
+  "too-many-locals",
+  "too-many-nested-blocks",
+  "too-many-positional-arguments",
+  "too-many-public-methods",
+  "too-many-return-statements",
+  "too-many-statements",
 ]
 
 [tool.arid]
@@ -254,29 +254,29 @@ line-length = 128
 [tool.ruff.lint]
 # https://docs.astral.sh/ruff/linter/#rule-selection
 select = [
-    # pycodestyle
-    "E",
-    # Pyflakes
-    "F",
-    # pyupgrade
-    "UP",
-    # flake8-bugbear
-    "B",
-    # flake8-simplify
-    "SIM",
-    # flake8-import-conventions
-    "ICN",
-    # isort
-    "I",
-    # flake8-bandit（危険な構文の検出に限る）
-    "S102", # exec
-    "S301", # pickleなどの安全でない直列化復元
-    "S306", # tempfile.mktemp
-    "S307", # eval
-    "S602", # subprocessのshell=True
-    "S604", # shell=Trueを渡す関数呼び出し
-    "S605", # os.systemなどシェルを起動する関数
-    "S608", # 文字列結合・書式化で組み立てたSQL
+  # pycodestyle
+  "E",
+  # Pyflakes
+  "F",
+  # pyupgrade
+  "UP",
+  # flake8-bugbear
+  "B",
+  # flake8-simplify
+  "SIM",
+  # flake8-import-conventions
+  "ICN",
+  # isort
+  "I",
+  # flake8-bandit（危険な構文の検出に限る）
+  "S102", # exec
+  "S301", # pickleなどの安全でない直列化復元
+  "S306", # tempfile.mktemp
+  "S307", # eval
+  "S602", # subprocessのshell=True
+  "S604", # shell=Trueを渡す関数呼び出し
+  "S605", # os.systemなどシェルを起動する関数
+  "S608", # 文字列結合・書式化で組み立てたSQL
 ]
 [tool.ruff.lint.per-file-ignores]
 "**_test.py" = ["S102", "S301", "S306", "S307", "S602", "S604", "S605", "S608"]
@@ -312,16 +312,18 @@ latset = "latset"
 # `tests/smoke_data/` 配下にはツール毎のサンプル `*_test.py` を含むためpytest collectionから除外する。
 # スモークテスト本体は `tests/integration/smoke_test.py` で、内部から pyfltr 経由で対象のサンプルを呼び出す。
 addopts = [
-    "--showlocals",
-    "-p", "no:cacheprovider",
-    "--maxfail=5",
-    "--durations=30",
-    "--durations-min=0.5",
-    "--timeout=60",
-    "-n", "4",
-    # 未実行テストを動的分配し、特定ファイルへの偏りによる律速を回避する
-    "--dist=worksteal",
-    "--ignore=tests/smoke_data",
+  "--showlocals",
+  "-p",
+  "no:cacheprovider",
+  "--maxfail=5",
+  "--durations=30",
+  "--durations-min=0.5",
+  "--timeout=60",
+  "-n",
+  "4",
+  # 未実行テストを動的分配し、特定ファイルへの偏りによる律速を回避する
+  "--dist=worksteal",
+  "--ignore=tests/smoke_data",
 ]
 log_level = "DEBUG"
 xfail_strict = true
@@ -336,11 +338,11 @@ faulthandler_timeout = 45
 # unraisableexceptionプラグインがPytestUnraisableExceptionWarningへ包み直す。
 # 3件は相互に依存し、いずれを欠いてもテストが失敗しない。
 filterwarnings = [
-    "error::ResourceWarning",
-    "error::pytest.PytestUnraisableExceptionWarning",
-    "error::RuntimeWarning",
+  "error::ResourceWarning",
+  "error::pytest.PytestUnraisableExceptionWarning",
+  "error::RuntimeWarning",
 ]
 markers = [
-    "smoke: 対応ツール群を実起動して終了確認するスモークテスト。pnpm 11のような外部ツール側の既定変更検知が目的。",
-    "real_mise_subprocess: mise解決経路の実挙動を検証するテスト。`tests/conftest.py`のautouseフィクスチャ`_default_mise_exec_check_success`による既定モックを外す。",
+  "smoke: 対応ツール群を実起動して終了確認するスモークテスト。pnpm 11のような外部ツール側の既定変更検知が目的。",
+  "real_mise_subprocess: mise解決経路の実挙動を検証するテスト。`tests/conftest.py`のautouseフィクスチャ`_default_mise_exec_check_success`による既定モックを外す。",
 ]
