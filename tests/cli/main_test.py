@@ -1124,13 +1124,7 @@ def test_output_file_keeps_text_on_stdout_for_all_formats(mocker, capsys, tmp_pa
     assert "----- pyfltr" in captured.out
 
 
-@pytest.fixture
-def _only_failed_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
-    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(tmp_path))
-    return tmp_path
-
-
-def test_only_failed_returns_zero_when_no_failures(_isolated_target, mocker, _only_failed_cache):
+def test_only_failed_returns_zero_when_no_failures(_isolated_target, mocker):
     mocker.patch("pyfltr.command.process.run_subprocess").side_effect = AssertionError("不要な起動")
     returncode = pyfltr.cli.main.run(
         ["run-for-agent", "--work-dir", str(_isolated_target), "--only-failed", str(_isolated_target)]
@@ -1138,7 +1132,7 @@ def test_only_failed_returns_zero_when_no_failures(_isolated_target, mocker, _on
     assert returncode == 0
 
 
-def test_from_run_flag_accepted(_isolated_target, _only_failed_cache):
+def test_from_run_flag_accepted(_isolated_target):
     returncode = pyfltr.cli.main.run(
         [
             "ci",
@@ -1153,20 +1147,14 @@ def test_from_run_flag_accepted(_isolated_target, _only_failed_cache):
     assert returncode == 0
 
 
-def test_from_run_without_only_failed_is_error(_isolated_target, _only_failed_cache, capsys):
+def test_from_run_without_only_failed_is_error(_isolated_target, capsys):
     with pytest.raises(SystemExit):
         pyfltr.cli.main.run(["ci", "--work-dir", str(_isolated_target), "--from-run", "latest", str(_isolated_target)])
     captured = capsys.readouterr()
     assert "--from-run" in captured.err
 
 
-@pytest.fixture
-def _archive_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
-    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(tmp_path))
-    return tmp_path
-
-
-def test_run_pipeline_logs_run_id_when_archive_enabled(mocker, capsys, _archive_cache):
+def test_run_pipeline_logs_run_id_when_archive_enabled(mocker, capsys):
     proc = subprocess.CompletedProcess(["mypy"], returncode=0, stdout="")
     mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
     mocker.patch("pyfltr.state.retry.detect_launcher_prefix", return_value=["uvx", "pyfltr"])
@@ -1247,7 +1235,7 @@ def _run_guidance_in_shell(shell: str, command: str, cwd: pathlib.Path) -> subpr
     )
 
 
-def test_run_pipeline_does_not_log_run_id_when_archive_disabled(mocker, capsys, _archive_cache):
+def test_run_pipeline_does_not_log_run_id_when_archive_disabled(mocker, capsys):
     proc = subprocess.CompletedProcess(["mypy"], returncode=0, stdout="")
     mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
 
