@@ -101,10 +101,9 @@ def test_lychee_cli_classification(
     attempts: int,
     unsupported: int,
 ) -> None:
-    process = mocker.patch(
-        "pyfltr.command.process.run_subprocess",
-        return_value=subprocess.CompletedProcess([], 2, _report(*codes, scheme=scheme, unsupported=unsupported)),
-    )
+    report = _report(*codes, scheme=scheme, unsupported=unsupported)
+    output = f"[WARN] excluded.md: No files found for this input source\n{report}"
+    process = mocker.patch("pyfltr.command.process.run_subprocess", return_value=subprocess.CompletedProcess([], 2, output))
     assert _run_cli(lychee_project) == expected_exit
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     command = next(record for record in records if record["kind"] == "command")
@@ -148,7 +147,8 @@ def test_lychee_cli_text(
     expected_status: str,
     expected_exit: int,
 ) -> None:
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=subprocess.CompletedProcess([], 2, _report(code)))
+    output = _report(code) + "\nprocess failed"
+    mocker.patch("pyfltr.command.process.run_subprocess", return_value=subprocess.CompletedProcess([], 2, output))
     assert _run_cli(lychee_project, output_format="text") == expected_exit
     output = capsys.readouterr().out
     assert expected_status in output
@@ -186,7 +186,7 @@ async def test_lychee_mcp_classification(
         (_report(503).replace('"errors": 1', '"errors": 2'), 2),
         (_report(503).replace('"unknown": 0', '"unknown": 1'), 2),
         (_report(503).replace('"url": "https:', '"url": "file:'), 2),
-        (_report(503) + "\nprocess failed", 2),
+        ('{"errors": 1,\nprocess failed', 2),
         (_report(503), 127),
         (_report(503), -9),
     ],

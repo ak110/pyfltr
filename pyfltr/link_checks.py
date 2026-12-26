@@ -1,6 +1,7 @@
-import json
 import typing
 import urllib.parse
+
+from pyfltr.parsing.common import try_json_loads
 
 
 def _http_status(entry: dict[str, typing.Any]) -> dict[str, typing.Any] | None:
@@ -36,10 +37,7 @@ def is_network_failure(entry: dict[str, typing.Any]) -> bool:
 
 
 def classify_failures(output: str) -> tuple[bool, bool] | None:
-    try:
-        data = json.loads("\n".join(line for line in output.splitlines() if not line.startswith("Hint: ")))
-    except json.JSONDecodeError:
-        return None
+    data = try_json_loads(output)
     if not isinstance(data, dict):
         return None
     counts = [data.get(key) for key in ("errors", "timeouts", "unknown", "unsupported")]
