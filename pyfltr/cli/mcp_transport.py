@@ -1,5 +1,4 @@
 import collections.abc
-import contextlib
 import functools
 import inspect
 import json
@@ -146,11 +145,4 @@ def _stop_worker(pid: int) -> bool:
     except psutil.NoSuchProcess:
         return False
     targets = [parent, *reversed(children)]
-    for target in targets:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            target.terminate()
-    alive = pyfltr.command.process.wait_for_exit(targets, timeout=5)
-    for target in alive:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            target.kill()
-    return not pyfltr.command.process.wait_for_exit(alive, timeout=5)
+    return not pyfltr.command.process.stop_processes(targets, timeout=5)

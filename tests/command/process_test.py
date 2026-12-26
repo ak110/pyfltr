@@ -56,6 +56,33 @@ def test_wait_for_exit_returns_running_process() -> None:
             proc.kill()
 
 
+_LEADER_THREAD_EXITS = """import ctypes
+import signal
+import threading
+import time
+
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+threading.Thread(target=time.sleep, args=(300,)).start()
+ctypes.CDLL(None).pthread_exit(None)
+"""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="主スレッドだけを終えたプロセスの状態はOSごとに異なる")
+def test_stop_processes_kills_process_whose_main_thread_exited() -> None:
+    with subprocess.Popen([sys.executable, "-c", _LEADER_THREAD_EXITS]) as proc:
+        try:
+            target = psutil.Process(proc.pid)
+            deadline = time.monotonic() + 15
+            while target.status() != psutil.STATUS_ZOMBIE:
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+            assert proc.poll() is None
+            assert not pyfltr.command.process.stop_processes([target], timeout=5)
+            proc.wait(timeout=5)
+        finally:
+            proc.kill()
+
+
 class _FakePopen:
     last_args_holder: list[list[str]] = []
 

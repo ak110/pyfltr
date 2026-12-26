@@ -84,6 +84,21 @@ class TimeoutExceededExecution(Exception):
         self.timeout = timeout
 
 
+def stop_processes(processes: typing.Sequence[psutil.Process], *, timeout: float) -> list[psutil.Process]:
+    """終了を要求し、続けて強制終了して、それでも残ったものを返す。 pyfltr: allow-comment
+
+    主スレッドだけが終わり、ほかのスレッドが動き続けるプロセスもゾンビと報告されるため、強制終了は全件へ送る。
+    """
+    for process in processes:
+        with contextlib.suppress(psutil.Error):
+            process.terminate()
+    wait_for_exit(processes, timeout=timeout)
+    for process in processes:
+        with contextlib.suppress(psutil.Error):
+            process.kill()
+    return wait_for_exit(processes, timeout=timeout)
+
+
 def wait_for_exit(processes: typing.Iterable[psutil.Process], *, timeout: float) -> list[psutil.Process]:
     """プロセスの終了を待ち、時間内に終わらなかったものを返す。 pyfltr: allow-comment
 

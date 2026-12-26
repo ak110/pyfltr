@@ -121,7 +121,9 @@ def wait_release():
 
 if len(sys.argv) == 2:
     with subprocess.Popen([sys.executable, __file__, str(root), "child"], start_new_session=os.name != "nt") as child:
-        (root / "started.json").write_text(json.dumps({"parent": os.getpid(), "child": child.pid}), encoding="utf-8")
+        pids = root / "started.json.tmp"
+        pids.write_text(json.dumps({"parent": os.getpid(), "child": child.pid}), encoding="utf-8")
+        pids.replace(root / "started.json")
         try:
             wait_release()
         finally:

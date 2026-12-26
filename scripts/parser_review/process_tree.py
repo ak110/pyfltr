@@ -83,14 +83,7 @@ def _stop(processes: list[psutil.Process], *, group_leader: int | None, grace: f
     if group_leader is not None and os.name != "nt":
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(group_leader, signal.SIGTERM)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
-    for process in processes:
-        with contextlib.suppress(psutil.Error):
-            process.terminate()
-    alive = pyfltr.command.process.wait_for_exit(processes, timeout=grace)
-    for process in alive:
-        with contextlib.suppress(psutil.Error):
-            process.kill()
-    return [process.pid for process in pyfltr.command.process.wait_for_exit(alive, timeout=grace)]
+    return [process.pid for process in pyfltr.command.process.stop_processes(processes, timeout=grace)]
 
 
 def run_tracked(
