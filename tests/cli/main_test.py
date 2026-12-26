@@ -1004,6 +1004,38 @@ pass-filenames = false
         assert "my-linter-exe" in invoked_binaries
 
 
+@pytest.mark.parametrize("name", ["my_lint", "my-lint", "my_own-lint"])
+def test_custom_command_arguments_follow_configured_name(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    (tmp_path / "sample.txt").touch()
+    (tmp_path / "check.py").write_text(
+        "import pathlib, sys\n"
+        "with pathlib.Path('received.txt').open('a') as f:\n"
+        "    print(*sys.argv[1:], file=f)\n"
+        "raise SystemExit(1)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        f"[tool.pyfltr.custom-commands.{name}]\n"
+        'type = "linter"\n'
+        f"path = {json.dumps(sys.executable, ensure_ascii=False)}\n"
+        'args = ["check.py"]\n'
+        'targets = "*.txt"\n'
+        "pass-filenames = false\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert pyfltr.cli.main.run(["run", f"--{name}-args=--strict --level=2", "--output-format=jsonl", "sample.txt"]) == 1
+
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    retry = next(record["retry_command"] for record in records if record["kind"] == "command" and "retry_command" in record)
+    retry_argv = shlex.split(retry)
+    assert pyfltr.cli.main.run(retry_argv[retry_argv.index("run") :]) == 1
+    assert (tmp_path / "received.txt").read_text(encoding="utf-8") == "--strict --level=2\n" * 2
+
+
 def test_human_readable_disables_structured_output(mocker, tmp_path):
     target = tmp_path / "sample.py"
     target.write_text("x = 1\n", encoding="utf-8")

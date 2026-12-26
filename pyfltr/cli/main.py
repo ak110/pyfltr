@@ -87,15 +87,20 @@ def run(sys_args: typing.Sequence[str] | None = None) -> int:
     def _reparse_with_custom(custom_commands: list[str]) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         custom_options = {f"--{name}-args" for name in custom_commands}
         extras_before_separator = extras[: extras.index("--")] if "--" in extras else extras
+        # 設定の読込時にコマンド名の`_`を`-`へ揃えるため、設定に書いた綴りも受け付ける。 pyfltr: allow-comment
+        option_names = {token.partition("=")[0] for token in extras_before_separator}
+        spellings = {name: name.replace("_", "-") for name in option_names if name.replace("_", "-") in custom_options}
         unknown_options = [
-            token
-            for token in extras_before_separator
-            if token.startswith("--") and token.partition("=")[0] not in custom_options
+            token for token in extras_before_separator if token.startswith("--") and token.partition("=")[0] not in spellings
         ]
         if unknown_options:
             parser.error(f"unrecognized arguments: {' '.join(unknown_options)}")
         configured_parser = pyfltr.cli.parser.build_parser(custom_commands) if custom_commands else parser
-        return configured_parser, configured_parser.parse_args(argv)
+        normalized_argv = [
+            spellings.get(option, option) + separator + value
+            for option, separator, value in (token.partition("=") for token in argv)
+        ]
+        return configured_parser, configured_parser.parse_args(normalized_argv)
 
     return pyfltr.cli.pipeline.run_impl(
         parser,
