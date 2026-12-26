@@ -1346,3 +1346,20 @@ def test_message_truncation_stays_within_small_limit(max_chars: int, max_lines: 
     truncated = record["truncated"]
     assert truncated["chars"] == len(output)
     assert truncated["head_chars"] + truncated["tail_chars"] <= max_chars
+
+
+def test_line_truncation_does_not_exceed_original_length() -> None:
+    output = "ab\n" * 40
+    result = pyfltr.command.core_.CommandResult(
+        command="shellcheck",
+        command_type="linter",
+        commandline=[],
+        returncode=1,
+        files=1,
+        output=output,
+        elapsed=0.1,
+        archived=True,
+    )
+    message = _parse_command_record(result)["message"]
+    assert "... (truncated)" in message
+    assert len(message) <= len(output)

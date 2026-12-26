@@ -423,7 +423,7 @@ def _truncate_message(
     if not needs_truncate_chars and not needs_truncate_lines:
         return output, False, 0, 0
 
-    char_budget = max_chars if max_chars > 0 else len(output)
+    char_budget = min(max_chars, len(output)) if max_chars > 0 else len(output)
     content_size = char_budget - len(_TRUNCATED_MARKER)
     marker = _TRUNCATED_MARKER if content_size > 0 else ""
     head_size = min(max(1, int(char_budget * _DEFAULT_HEAD_RATIO)), content_size) if marker else 0
