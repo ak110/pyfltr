@@ -86,8 +86,12 @@ def match_glob(file: pathlib.Path, glob: str) -> bool:
     pattern = pathlib.PurePath(glob)
     if "**" not in pattern.parts:
         return file.match(glob)
-    prefix = () if pattern.is_absolute() else ("**",)
-    return _match_glob_parts(file.parts, (*prefix, *pattern.parts))
+    patterns = [] if pattern.is_absolute() else ["**"]
+    for part in pattern.parts:
+        if part == "**" and patterns and patterns[-1] == "**":
+            continue
+        patterns.append(part)
+    return _match_glob_parts(file.parts, tuple(patterns))
 
 
 def _match_glob_parts(parts: tuple[str, ...], patterns: tuple[str, ...]) -> bool:

@@ -134,6 +134,19 @@ def test_to_match_key_keeps_converted_diagnostic_file(tmp_path: pathlib.Path) ->
         assert pyfltr.paths.to_match_key(converted, start_cwd=start) == converted
 
 
+@pytest.mark.parametrize("glob", ["src/**", "src/**/**"])
+def test_match_glob_trailing_globstar_requires_descendant(glob: str) -> None:
+    assert not pyfltr.paths.match_glob(pathlib.Path("src"), glob)
+    assert pyfltr.paths.match_glob(pathlib.Path("pkg/src/a.py"), glob)
+
+
+def test_match_glob_keeps_repeated_directory_names() -> None:
+    glob = "src/src/**/**/*.py"
+    assert not pyfltr.paths.match_glob(pathlib.Path("src/a.py"), glob)
+    assert pyfltr.paths.match_glob(pathlib.Path("src/src/a.py"), glob)
+    assert pyfltr.paths.match_glob(pathlib.Path("src/src/pkg/sub/a.py"), glob)
+
+
 def test_is_same_location_absorbs_notation_differences(tmp_path: pathlib.Path) -> None:
     (tmp_path / "proj" / "sub").mkdir(parents=True)
     assert pyfltr.paths.is_same_location(tmp_path / "proj", f"{tmp_path / 'proj' / 'sub'}{os.sep}..{os.sep}")
