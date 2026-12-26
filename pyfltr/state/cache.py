@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 
 _CACHE_DIRNAME = "cache"
 
-_OPTIONAL_STR = (str, type(None))
 _RESULT_FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "source_run_id": (str,),
     "command": (str,),
@@ -36,16 +35,7 @@ _RESULT_FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "target_files": (list,),
 }
 _ERROR_FIELD_TYPES: dict[str, tuple[type, ...]] = {
-    "command": (str,),
-    "file": (str,),
-    "line": (int,),
-    "col": (int, type(None)),
-    "rule": _OPTIONAL_STR,
-    "rule_url": _OPTIONAL_STR,
-    "severity": _OPTIONAL_STR,
-    "fix": _OPTIONAL_STR,
-    "hint": _OPTIONAL_STR,
-    "message": (str,),
+    name: typing.get_args(hint) or (hint,) for name, hint in typing.get_type_hints(pyfltr.diagnostics.ErrorLocation).items()
 }
 
 
@@ -192,7 +182,7 @@ def _serialize_result(result: pyfltr.command.core_.CommandResult, *, source_run_
         "files": result.files,
         "output": result.output,
         "elapsed": result.elapsed,
-        "errors": [_error_to_dict(e) for e in result.errors],
+        "errors": [dataclasses.asdict(e) for e in result.errors],
         "target_files": [str(p) for p in result.target_files],
     }
 
@@ -227,21 +217,6 @@ def _checked_strings(values: list[typing.Any]) -> list[str]:
     if not all(isinstance(value, str) for value in values):
         raise ValueError("文字列でない要素があります")
     return list(values)
-
-
-def _error_to_dict(error: pyfltr.diagnostics.ErrorLocation) -> dict[str, typing.Any]:
-    return {
-        "command": error.command,
-        "file": error.file,
-        "line": error.line,
-        "col": error.col,
-        "rule": error.rule,
-        "rule_url": error.rule_url,
-        "severity": error.severity,
-        "fix": error.fix,
-        "hint": error.hint,
-        "message": error.message,
-    }
 
 
 def _dict_to_error(data: typing.Any) -> pyfltr.diagnostics.ErrorLocation:

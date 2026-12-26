@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 import pathlib
@@ -9,6 +10,7 @@ import pytest
 import pyfltr.command.cache_policy
 import pyfltr.command.core_
 import pyfltr.config.config
+import pyfltr.diagnostics
 import pyfltr.state.cache
 from tests.conftest import make_command_result as _make_result
 from tests.conftest import make_error_location as _make_error
@@ -51,6 +53,30 @@ def test_put_and_get_restores_result(tmp_path: pathlib.Path) -> None:
     assert restored.output == "ok"
     assert len(restored.errors) == 1
     assert restored.errors[0].message == "dummy"
+
+
+def test_restored_error_keeps_every_field(tmp_path: pathlib.Path) -> None:
+    error = pyfltr.diagnostics.ErrorLocation(
+        file="a.md",
+        line=3,
+        col=5,
+        command="textlint",
+        message="message",
+        rule="rule",
+        severity="warning",
+        fix="safe",
+        rule_url="https://example.com/rule",
+        hint="hint",
+        end_line=4,
+        end_col=6,
+    )
+    assert all(getattr(error, field.name) != field.default for field in dataclasses.fields(error))
+    store = _make_store(tmp_path)
+    store.put("textlint", "key", _make_result("textlint", returncode=0, errors=[error]), run_id="01ABCDEFGH")
+
+    restored = store.get("textlint", "key")
+    assert restored is not None
+    assert restored.errors == [error]
 
 
 def test_get_miss_returns_none(tmp_path: pathlib.Path) -> None:
@@ -224,6 +250,7 @@ def test_compute_key_reads_relative_target_from_explicit_base(tmp_path: pathlib.
         lambda data: {**data, "commandline": [1]},
         lambda data: {**data, "errors": ["broken"]},
         lambda data: {**data, "errors": [{**data["errors"][0], "line": "1"}]},
+        lambda data: {**data, "errors": [{k: v for k, v in data["errors"][0].items() if k not in {"end_line", "end_col"}}]},
     ],
 )
 def test_get_treats_malformed_entry_as_miss(tmp_path: pathlib.Path, change: typing.Callable[[dict], object]) -> None:
