@@ -7,6 +7,12 @@ import pyfltr.config.model
 import pyfltr.config.selection
 import pyfltr.run_options
 
+COMMANDS_HELP = (
+    "既定の対象を指定したコマンドに置き換えます。"
+    "省略すると、fast では有効なコマンドのうち高速チェックのみ、"
+    "それ以外では有効な全コマンド（カスタムを含む）が対象です。"
+)
+
 
 def apply_subcommand_defaults(args: argparse.Namespace | pyfltr.run_options.RunOptions) -> None:
     subcommand = args.subcommand

@@ -42,7 +42,7 @@ def register_subparsers(subparsers: typing.Any) -> None:
 
     sr = subparsers.add_parser(
         "show-run",
-        help="指定 run の詳細を表示する。",
+        help="<run_id> 指定 run の詳細（メタデータ・ツール別サマリ・診断・生出力）を表示する。",
         description="通常の検査と修正段それぞれの所要時間をツール別に表示する。",
     )
     sr.add_argument(

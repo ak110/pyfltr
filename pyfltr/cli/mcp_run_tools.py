@@ -39,7 +39,7 @@ async def tool_run(
         pydantic.Field(
             description=(
                 "実行モード。`run`はfixステージを有効にし、formatterによる書き換えを成功扱いにする。"
-                "`fast`は`fast`設定が有効なツールだけを`run`と同じ扱いで実行する。"
+                "`fast`は既定の対象を高速チェックに限定し、`run`と同じ扱いで実行する。"
                 "`ci`はfixステージを無効にし、formatterによる書き換えを失敗扱いにする。"
             ),
         ),
@@ -47,7 +47,8 @@ async def tool_run(
     commands: typing.Annotated[
         list[str] | None,
         pydantic.Field(
-            description="実行するコマンド名またはエイリアス（`lint`など）の一覧。カンマ区切りも受け付ける。省略時は設定で有効な全コマンド。",
+            description="実行するコマンド名またはエイリアス（`lint`など）の一覧。カンマ区切りも受け付けます。"
+            + pyfltr.cli.command_selection.COMMANDS_HELP,
         ),
     ] = None,
     enable: typing.Annotated[

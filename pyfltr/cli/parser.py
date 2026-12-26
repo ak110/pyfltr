@@ -11,6 +11,7 @@ import sys
 import typing
 
 import pyfltr.cli.command_info
+import pyfltr.cli.command_selection
 import pyfltr.cli.config_subcmd
 import pyfltr.cli.grep_subcmd
 import pyfltr.cli.mcp_server
@@ -100,10 +101,7 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
         "--commands",
         default=None,
         action="append",
-        help="既定の対象を指定したコマンドに置き換えます。"
-        "省略すると、fast では有効なコマンドのうち高速チェックのみ、"
-        "それ以外では有効な全コマンド（カスタムを含む）が対象です。"
-        "複数回の指定とカンマ区切りを併用できます。"
+        help=pyfltr.cli.command_selection.COMMANDS_HELP + "複数回の指定とカンマ区切りを併用できます。"
         "例: --commands=mypy --commands=pyright,ruff-check は"
         " --commands=mypy,pyright,ruff-check と同等です。",
     )
@@ -346,12 +344,13 @@ def build_parser(custom_commands: collections.abc.Iterable[str] = ()) -> "_HelpO
             "linter・tester は並列実行する。"
             "JSON Lines 出力と MCP サーバーをコーディングエージェントから利用できる。"
         ),
-        epilog=(build_epilog()),
+        epilog="ドキュメント: https://ak110.github.io/pyfltr/\nllms.txt: https://ak110.github.io/pyfltr/llms.txt",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("-V", "--version", action="store_true", help="バージョンを表示します。")
 
     subparsers = parser.add_subparsers(
+        title="サブコマンド",
         dest="subcommand",
         required=True,
         metavar="<subcommand>",
@@ -375,7 +374,7 @@ def build_parser(custom_commands: collections.abc.Iterable[str] = ()) -> "_HelpO
 
 def register_config(subparsers: typing.Any) -> None:
     # config: 設定ファイル操作（pnpm/npm config互換のget/set/delete/list）
-    config_parser = subparsers.add_parser("config", help="設定ファイルを操作する。")
+    config_parser = subparsers.add_parser("config", help="<action> 設定ファイルを操作する (get / set / delete / list)。")
     config_subparsers = config_parser.add_subparsers(
         dest="config_action",
         required=True,
@@ -441,7 +440,7 @@ def register_config(subparsers: typing.Any) -> None:
 def register_shell_completion(subparsers: typing.Any) -> None:
     gsc_parser = subparsers.add_parser(
         "generate-shell-completion",
-        help="シェル補完スクリプトを出力する。",
+        help="<shell> シェル補完スクリプトを出力する (bash / powershell)。",
     )
     gsc_parser.add_argument(
         "shell",
@@ -464,14 +463,13 @@ def _register_mcp_subparser(subparsers: typing.Any) -> None:
 
 
 def _register_verification_sync(subparsers: typing.Any) -> None:
-    parser = subparsers.add_parser("verification-sync", help="形式検証の記録を更新する。")
+    parser = subparsers.add_parser("verification-sync", help="--update <skill> 実行済みの形式検証の記録を更新する。")
     parser.add_argument("--update", type=pathlib.Path, required=True, metavar="SKILL")
 
 
 @dataclasses.dataclass(frozen=True)
 class Subcommand:
     name: str
-    epilog: str
     run_help: str | None = None
     register: typing.Callable[[typing.Any], None] | None = None
     execute: typing.Callable[[argparse.ArgumentParser, argparse.Namespace], int] | None = None
@@ -479,25 +477,12 @@ class Subcommand:
 
 
 SUBCOMMANDS: tuple[Subcommand, ...] = (
-    Subcommand(
-        "ci", "  ci               CI モードで実行する。フォーマッターの変更も失敗扱い。\n", run_help="CI モードで実行する。"
-    ),
-    Subcommand(
-        "run", "  run              通常実行。フォーマッターの変更は成功扱いで fix ステージ有効。\n", run_help="通常実行。"
-    ),
-    Subcommand(
-        "fast",
-        "  fast             既定では高速チェックのみ実行 (--commands=fast 相当)。\n",
-        run_help="既定では高速チェックのみ実行。",
-    ),
-    Subcommand(
-        "run-for-agent",
-        "  run-for-agent    run の互換用別名 (JSONL 出力と静音モードを既定化)。通常は run を使う。\n",
-        run_help="run の互換用別名 (通常は run を使う)。",
-    ),
+    Subcommand("ci", run_help="CI モードで実行する。フォーマッターの変更も失敗扱い。"),
+    Subcommand("run", run_help="通常実行。フォーマッターの変更は成功扱いで fix ステージ有効。"),
+    Subcommand("fast", run_help="既定では高速チェックのみ実行 (--commands=fast 相当)。"),
+    Subcommand("run-for-agent", run_help="run の互換用別名 (JSONL 出力と静音モードを既定化)。通常は run を使う。"),
     Subcommand(
         "config",
-        "  config <action>  設定ファイルを操作する (get / set / delete / list)。\n",
         register=register_config,
         execute=pyfltr.tool_types.FunctionRef[[argparse.ArgumentParser, argparse.Namespace], int](
             "pyfltr.cli.config_subcmd", "execute"
@@ -506,14 +491,12 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     ),
     Subcommand(
         "generate-shell-completion",
-        "  generate-shell-completion <shell>\n                   シェル補完スクリプトを出力する (bash / powershell)。\n",
         register=register_shell_completion,
         execute=execute_shell_completion,
         registration_key="shell",
     ),
     Subcommand(
         "list-runs",
-        "  list-runs        実行アーカイブ内の run 一覧を表示する。\n",
         register=pyfltr.cli.runs.register_subparsers,
         execute=pyfltr.tool_types.FunctionRef[[argparse.ArgumentParser, argparse.Namespace], int](
             "pyfltr.cli.runs", "execute_list_runs"
@@ -522,7 +505,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     ),
     Subcommand(
         "show-run",
-        "  show-run <run_id>\n                   指定 run の詳細 (meta・ツール別サマリ・diagnostic・生出力) を表示する。\n",
         register=pyfltr.cli.runs.register_subparsers,
         execute=pyfltr.tool_types.FunctionRef[[argparse.ArgumentParser, argparse.Namespace], int](
             "pyfltr.cli.runs", "execute_show_run"
@@ -531,8 +513,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     ),
     Subcommand(
         "command-info",
-        "  command-info <command>\n"
-        "                   ツール起動方式(runner / 実行ファイル / 最終コマンドライン等)の解決結果を表示する。\n",
         register=pyfltr.cli.command_info.register_subparsers,
         execute=pyfltr.tool_types.FunctionRef[[argparse.ArgumentParser, argparse.Namespace], int](
             "pyfltr.cli.command_info", "execute_command_info"
@@ -541,14 +521,12 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     ),
     Subcommand(
         "mcp",
-        "  mcp              MCP サーバーを stdio で起動する。\n",
         register=_register_mcp_subparser,
         execute=lambda _parser, args: pyfltr.cli.mcp_server.execute_mcp(args),
         registration_key="mcp",
     ),
     Subcommand(
         "grep",
-        "  grep <pattern> [paths...]\n                   ファイル群から正規表現に一致する行を検索する (ignore 尊重)。\n",
         register=pyfltr.cli.grep_subcmd.register_subparsers,
         execute=pyfltr.tool_types.FunctionRef[[argparse.ArgumentParser, argparse.Namespace], int](
             "pyfltr.cli.grep_subcmd", "execute_grep"
@@ -557,7 +535,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     ),
     Subcommand(
         "verification-sync",
-        "  verification-sync --update <skill>\n                   実行済みの形式検証の記録を更新する。\n",
         register=_register_verification_sync,
         execute=pyfltr.tool_types.FunctionRef[[argparse.ArgumentParser, argparse.Namespace], int](
             "pyfltr.cli.verification_sync_subcmd", "execute"
@@ -566,8 +543,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     ),
     Subcommand(
         "replace",
-        "  replace <pattern> <replacement> [paths...]\n"
-        "                   grep と同じ引数体系で置換する (履歴保存・undo 対応)。\n",
         register=pyfltr.cli.replace_subcmd.register_subparsers,
         execute=pyfltr.tool_types.FunctionRef[[argparse.ArgumentParser, argparse.Namespace], int](
             "pyfltr.cli.replace_subcmd", "execute_replace"
@@ -578,11 +553,3 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
 
 ALL_SUBCOMMANDS: tuple[str, ...] = tuple(spec.name for spec in SUBCOMMANDS)
 """補完と入力判定でも使う、登録表から導出した全サブコマンド。"""
-
-
-def build_epilog() -> str:
-    return (
-        "サブコマンド:\n"
-        + "".join(spec.epilog for spec in SUBCOMMANDS)
-        + "\nドキュメント: https://ak110.github.io/pyfltr/\nllms.txt: https://ak110.github.io/pyfltr/llms.txt"
-    )

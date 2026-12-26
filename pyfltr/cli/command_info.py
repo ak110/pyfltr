@@ -22,7 +22,7 @@ import pyfltr.output.auxiliary
 def register_subparsers(subparsers: typing.Any) -> None:
     parser = subparsers.add_parser(
         "command-info",
-        help="ツール起動方式（runner / 実行ファイル / 最終コマンドライン等）の解決結果を表示する。",
+        help="<command> ツール起動方式（runner / 実行ファイル / 最終コマンドライン等）の解決結果を表示する。",
     )
     parser.add_argument(
         "command",

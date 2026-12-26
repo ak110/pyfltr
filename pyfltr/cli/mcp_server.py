@@ -163,7 +163,8 @@ async def tool_config(
 
 SERVER_INSTRUCTIONS = (
     "pyfltrは多言語のformatter・linter・testerとプロジェクト固有のチェックを、設定に従って一括実行する。"
-    "チェックの実行は`run`を使い、`mode`で`run`（自動修正あり）・`fast`（`fast`設定が有効なツールのみ）・`ci`（fixステージなし、formatterによる書き換えを失敗扱い）を選ぶ。"
+    "チェックの実行は`run`を使い、`mode`で`run`（自動修正あり）・`fast`（既定では高速チェックのみ）・`ci`（fixステージなし、formatterによる書き換えを失敗扱い）を選ぶ。"
+    "`commands`を指定すると既定の対象を置き換える。"
     "実行結果は実行アーカイブに保存され、`list_runs`で一覧、`show_run`で概要、"
     "`show_run_diagnostics`で診断、`show_run_output`でツールの生出力を参照する。"
     "pyfltrの除外設定に従うファイル横断の検索は`grep`、置換は`replace`（既定はdry run）を使い、"

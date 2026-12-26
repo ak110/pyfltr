@@ -24,7 +24,7 @@ import pyfltr.warnings_
 def register_subparsers(subparsers: typing.Any) -> None:
     parser = subparsers.add_parser(
         "replace",
-        help="grepと同じ引数体系で正規表現置換を実行する（履歴保存・undo対応）。",
+        help="<pattern> <replacement> [paths...] grepと同じ引数体系で正規表現置換を実行する（履歴保存・undo対応）。",
     )
     parser.add_argument(
         "pattern",

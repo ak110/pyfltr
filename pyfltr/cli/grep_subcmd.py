@@ -24,7 +24,7 @@ import pyfltr.warnings_
 def register_subparsers(subparsers: typing.Any) -> None:
     parser = subparsers.add_parser(
         "grep",
-        help="ファイル群から正規表現に一致する行を検索する。",
+        help="<pattern> [paths...] ignore 設定に従い、正規表現に一致する行を検索する。",
     )
     parser.add_argument(
         "pattern",
