@@ -154,7 +154,7 @@ description: >
   Windowsの`ntpath.expanduser`は`USERPROFILE`を優先するため`HOME`単独では機能しない
 - テストでツール解決パス（`shutil.which`戻り値・`commandline[0]`等）と特定ツール名を文字列比較するときは、
   `pathlib.Path(<path>).stem == "<tool>"`の形で比較する。
-  Windows runnerでは`.EXE`等の拡張子が付いて返るためである
+  Windowsランナーでは`.EXE`等の拡張子が付いて返るためである
 - テストでパスを比較する場合、比較対象の値が区切り正規化を経ているかを実装で確認してから比較方法を選ぶ。
   正規化を経た値は`as_posix()`との文字列比較で契約を固定し、経ていない値は`str()`によるOSネイティブ表現と比較する。
   値の生成箇所を確認できない場合は`pathlib.Path`同士の比較を用いず、生成箇所の実装を読んで確定する。
