@@ -1,6 +1,5 @@
 import logging
 import pathlib
-import sys
 import threading
 import typing
 
@@ -22,24 +21,7 @@ def configure_text_output(stream: typing.TextIO, *, level: int = logging.INFO) -
     text_logger.setLevel(level)
 
 
-class OutputPipeClosed(BrokenPipeError):
-    def __init__(self, stream: typing.TextIO) -> None:
-        super().__init__()
-        self.stream = stream
-
-
-class _PipeHandler(logging.StreamHandler):
-    def handleError(self, record: logging.LogRecord) -> None:
-        if isinstance(sys.exception(), BrokenPipeError):
-            raise OutputPipeClosed(self.stream)
-        super().handleError(record)
-
-
-class _PipeFileHandler(logging.FileHandler, _PipeHandler):
-    pass
-
-
-def configure_structured_output(destination: typing.TextIO | pathlib.Path | None, *, stop_on_broken_pipe: bool = False) -> None:
+def configure_structured_output(destination: typing.TextIO | pathlib.Path | None) -> None:
     for existing in list(structured_logger.handlers):
         structured_logger.removeHandler(existing)
         if isinstance(existing, logging.FileHandler):
@@ -50,10 +32,7 @@ def configure_structured_output(destination: typing.TextIO | pathlib.Path | None
     handler: logging.Handler
     if isinstance(destination, pathlib.Path):
         destination.parent.mkdir(parents=True, exist_ok=True)
-        file_handler = _PipeFileHandler if stop_on_broken_pipe else logging.FileHandler
-        handler = file_handler(destination, mode="w", encoding="utf-8")
-    elif stop_on_broken_pipe:
-        handler = _PipeHandler(destination)
+        handler = logging.FileHandler(destination, mode="w", encoding="utf-8")
     else:
         handler = logging.StreamHandler(destination)
     handler.setFormatter(logging.Formatter("%(message)s"))

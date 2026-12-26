@@ -189,10 +189,10 @@ async def tool_grep(
         pyfltr.cli.mcp_errors.raise_mcp_error(pyfltr.config.config.format_config_error(exc, retry="`grep`ツール"))
     except pyfltr.grep_.operations.EncodingError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(option="`encoding`"))
-    except pyfltr.grep_.matcher.PatternError as exc:
-        pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(literal_option="fixed_strings=True", within_option="within"))
     except ValueError as exc:
-        pyfltr.cli.mcp_errors.raise_mcp_error(str(exc))
+        pyfltr.cli.mcp_errors.raise_mcp_error(
+            f"{exc}。パターンの該当位置を修正するか、固定文字列には fixed_strings=True を指定してください。"
+        )
     expanded = operation.expanded
     per_file_counts = operation.per_file_counts
     total_matches = operation.total_matches
@@ -360,10 +360,11 @@ async def tool_replace(
         pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(option="`encoding`"))
     except pyfltr.grep_.operations.ReplacementExpressionError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(str(exc))
-    except pyfltr.grep_.matcher.PatternError as exc:
-        pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(literal_option="fixed_strings=True", within_option="within"))
     except ValueError as exc:
-        pyfltr.cli.mcp_errors.raise_mcp_error(str(exc))
+        pyfltr.cli.mcp_errors.raise_mcp_error(
+            f"{exc}。正規表現の該当位置を修正するか、固定文字列には fixed_strings=True を指定してください。"
+            "from_grepの読込失敗時は指定パスと読み取り権限を確認してください。"
+        )
     replace_id = operation.replace_id
     file_changes = [
         ReplaceFileChangeModel(
