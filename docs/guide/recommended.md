@@ -137,6 +137,8 @@ select = [
     "S605", # os.systemなどシェルを起動する関数
     "S608", # 文字列結合・書式化で組み立てたSQL
 ]
+# コードの幅は`ruff format`が保つ。折り返せない文字列とコメントの幅だけで失敗させない
+ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 "**_test.py" = ["S102", "S301", "S306", "S307", "S602", "S604", "S605", "S608"]
 
