@@ -10,11 +10,8 @@ def format_run_not_found(run_id: str, *, list_runs: str) -> str:
     return f"run_id が見つかりません: {run_id}。{list_runs} で有効な run_id を確認できます"
 
 
-def format_tool_result_missing(run_id: str, tool: str, *, show_run: str) -> str:
-    return (
-        f"run {run_id} にツール {tool!r} の結果が保存されていません。"
-        f"{show_run} でrun {run_id}に保存されたツール一覧を確認できます"
-    )
+def format_tool_result_missing(tool: str, *, show_run: str) -> str:
+    return f"ツール {tool!r} の結果が保存されていません。{show_run} で保存済みのツール一覧を確認してください"
 
 
 def format_tool_result_unreadable(run_id: str, tool: str, error: Exception, *, run: str) -> str:

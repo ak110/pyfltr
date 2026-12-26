@@ -328,17 +328,20 @@ def test_show_run_tool_jsonl(
     assert lines[1]["file"] == "a.py"
 
 
+@pytest.mark.parametrize("options", [[], ["--output", "--output-format=jsonl"]])
 def test_show_run_tool_not_found(
+    options: list[str],
     tmp_path: pathlib.Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     run_id = _seed_run(tmp_path)
 
-    returncode = pyfltr.cli.main.run(["show-run", run_id, "--commands", "nonexistent"])
+    returncode = pyfltr.cli.main.run(["show-run", "latest", "--commands", "nonexistent", *options])
     assert returncode == 1
     err = capsys.readouterr().err
     assert "nonexistent" in err
-    assert "pyfltr show-run" in err
+    assert f"pyfltr show-run {run_id}" in err
+    assert err.count(run_id) == 1
 
 
 def test_show_run_output_mode(

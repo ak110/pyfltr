@@ -343,8 +343,11 @@ async def test_tool_show_run_diagnostics_hints_none_when_absent(tmp_path: pathli
 @pytest.mark.asyncio
 async def test_tool_show_run_diagnostics_tool_not_found(tmp_path: pathlib.Path) -> None:
     run_id = _seed_run(tmp_path)
-    with pytest.raises(_ToolError, match="nonexistent"):
-        await pyfltr.cli.mcp_runs_tools.tool_show_run_diagnostics(run_id, ["nonexistent"])
+    with pytest.raises(_ToolError, match="nonexistent") as exc_info:
+        await pyfltr.cli.mcp_runs_tools.tool_show_run_diagnostics("latest", ["nonexistent"])
+    message = str(exc_info.value)
+    assert "show_run" in message
+    assert message.count(run_id) == 1
 
 
 @pytest.mark.asyncio
@@ -366,8 +369,11 @@ async def test_tool_show_run_output(tmp_path: pathlib.Path) -> None:
 @pytest.mark.asyncio
 async def test_tool_show_run_output_tool_not_found(tmp_path: pathlib.Path) -> None:
     run_id = _seed_run(tmp_path)
-    with pytest.raises(_ToolError, match="nonexistent"):
-        await pyfltr.cli.mcp_runs_tools.tool_show_run_output(run_id, ["nonexistent"])
+    with pytest.raises(_ToolError, match="nonexistent") as exc_info:
+        await pyfltr.cli.mcp_runs_tools.tool_show_run_output("latest", ["nonexistent"])
+    message = str(exc_info.value)
+    assert "show_run" in message
+    assert message.count(run_id) == 1
 
 
 @pytest.mark.asyncio

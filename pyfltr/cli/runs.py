@@ -292,7 +292,7 @@ def _show_tools_detail(
             tool_meta = store.read_tool_meta(run_id, tool)
             diagnostics = store.read_tool_diagnostics(run_id, tool)
         except FileNotFoundError:
-            message = pyfltr.state.runs.format_tool_result_missing(run_id, tool, show_run=f"`pyfltr show-run {run_id}`")
+            message = pyfltr.state.runs.format_tool_result_missing(tool, show_run=f"`pyfltr show-run {run_id}`")
             sys.stderr.write(f"エラー: {message}\n")
             return 1
         except (OSError, ValueError) as e:
@@ -399,9 +399,8 @@ def _show_tool_output(
     try:
         output = store.read_tool_output(run_id, tool)
     except FileNotFoundError:
-        sys.stderr.write(
-            f"エラー: {pyfltr.state.runs.format_tool_result_missing(run_id, tool, show_run=f'`pyfltr show-run {run_id}`')}\n"
-        )
+        message = pyfltr.state.runs.format_tool_result_missing(tool, show_run=f"`pyfltr show-run {run_id}`")
+        sys.stderr.write(f"エラー: {message}\n")
         return 1
     except (OSError, UnicodeDecodeError) as e:
         message = pyfltr.state.runs.format_tool_result_unreadable(run_id, tool, e, run="`pyfltr run`")

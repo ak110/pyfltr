@@ -150,7 +150,7 @@ async def tool_show_run_diagnostics(
             diagnostics_raw = store.read_tool_diagnostics(resolved, command)
         except FileNotFoundError:
             pyfltr.cli.mcp_errors.raise_mcp_error(
-                pyfltr.state.runs.format_tool_result_missing(resolved, command, show_run="`show_run`ツール")
+                pyfltr.state.runs.format_tool_result_missing(command, show_run=f'`show_run`ツール（run_id="{resolved}"）')
             )
         except (OSError, ValueError) as e:
             pyfltr.cli.mcp_errors.raise_mcp_error(
@@ -229,7 +229,7 @@ async def tool_show_run_output(
             text = store.read_tool_output(resolved, command)
         except FileNotFoundError:
             pyfltr.cli.mcp_errors.raise_mcp_error(
-                pyfltr.state.runs.format_tool_result_missing(resolved, command, show_run="`show_run`ツール")
+                pyfltr.state.runs.format_tool_result_missing(command, show_run=f'`show_run`ツール（run_id="{resolved}"）')
             )
         except (OSError, UnicodeDecodeError) as e:
             pyfltr.cli.mcp_errors.raise_mcp_error(
