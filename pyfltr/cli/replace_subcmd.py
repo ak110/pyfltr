@@ -207,11 +207,11 @@ def _execute_replace(
         return 1
     except pyfltr.grep_.operations.ReplacementExpressionError as exc:
         parser.error(str(exc))
-    except pyfltr.grep_.matcher.PatternError as exc:
-        message = exc.describe(literal_option="`-F`", within_option="`--within`")
-        parser.exit(2, f"{parser.prog}: error: {message}\n")
     except ValueError as exc:
-        parser.error(str(exc))
+        parser.error(
+            f"{exc}。正規表現の該当位置を修正するか、固定文字列には `-F` を指定してください。"
+            "`--from-grep` の読込失敗時は指定パスと読み取り権限を確認してください。"
+        )
     dry_run = args.dry_run
     replace_id = operation.replace_id
     prepared = operation.prepared

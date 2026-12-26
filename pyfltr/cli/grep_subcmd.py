@@ -189,11 +189,8 @@ def _execute_grep(
     except pyfltr.grep_.operations.EncodingError as exc:
         sys.stderr.write(f"エラー: {exc.describe(option='`--encoding`')}\n")
         return 1
-    except pyfltr.grep_.matcher.PatternError as exc:
-        message = exc.describe(literal_option="`-F`", within_option="`--within`")
-        parser.exit(2, f"{parser.prog}: error: {message}\n")
     except ValueError as exc:
-        parser.error(str(exc))
+        parser.error(f"{exc}。パターンの該当位置を修正するか、固定文字列の検索には `-F` を指定してください。")
     expanded = result.expanded
     per_file_counts = result.per_file_counts
     total_matches = result.total_matches
