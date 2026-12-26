@@ -663,3 +663,59 @@ def test_grep_reads_requested_encoding_and_skips_large_files(
     assert pyfltr.cli.main.run(args) == 0
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [record["file"] for record in records if record["kind"] == "match"] == ["small.txt"]
+
+
+@pytest.mark.parametrize(
+    ("content", "options", "expected"),
+    [
+        pytest.param("a\nfoo\nb\nc\n", ["-C", "1"], ["t-1-a", "t:2:1:foo", "t-3-b"], id="both"),
+        pytest.param("a\nfoo\nb\nc\n", ["-A", "2"], ["t:2:1:foo", "t-3-b", "t-4-c"], id="after"),
+        pytest.param("a\nfoo\nb\n", [], ["t:2:1:foo"], id="none"),
+        pytest.param(
+            "a\nfoo1\nb\nfoo2\nfoo3\nc\n",
+            ["-C", "2"],
+            ["t-1-a", "t:2:1:foo1", "t-3-b", "t:4:1:foo2", "t:5:1:foo3", "t-6-c"],
+            id="overlapping",
+        ),
+        pytest.param(
+            f"a\nfoo\n{'x' * 300}\nend\nb\n",
+            ["-U", "-C", "1", "-e", "foo.*end"],
+            ["t-1-a", "t:2:1:foo", "t-5-b"],
+            id="multiline-with-truncated-match-text",
+        ),
+    ],
+)
+def test_grep_text_outputs_context_lines_once(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str,
+    options: list[str],
+    expected: list[str],
+) -> None:
+    (tmp_path / "t").write_text(content, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    pattern = [] if "-e" in options else ["-e", "foo"]
+    assert pyfltr.cli.main.run(["grep", *options, *pattern, "--output-format=text"]) == 0
+    assert [line for line in capsys.readouterr().out.splitlines() if line.startswith(("t:", "t-"))] == expected
+
+
+def test_grep_files_without_match_rejects_max_total(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text("foo\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as exc_info:
+        pyfltr.cli.main.run(["grep", "--files-without-match", "--max-total=1", "foo", "a.txt", "b.txt"])
+    assert exc_info.value.code == 2
+    captured = capsys.readouterr()
+    assert "b.txt" not in captured.out
+    assert "--max-total" in captured.err
+
+
+def test_grep_rejects_unknown_encoding(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    target = tmp_path / "a.txt"
+    target.write_text("foo\n", encoding="utf-8")
+    assert pyfltr.cli.main.run(["grep", "--encoding=nosuch", "foo", str(target)]) == 1
+    assert "--encoding" in capsys.readouterr().err

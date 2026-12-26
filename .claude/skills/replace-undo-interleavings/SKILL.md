@@ -1,5 +1,5 @@
 ---
-verified-digest: eadf1dbe6ed68e82290057ea97bd7e10769d4e478d2ee171633f93808787ea1b
+verified-digest: 32f2c1c4b6295ad7cf861771fb7357e6231cc22908b64ff0d493cb6cc6549ec9
 name: replace-undo-interleavings
 user-invocable: false
 description: 一括置換とundoの履歴保存・書込み・巻戻しを変更するとき、障害と別の編集の順序を有界網羅検査で確かめる。

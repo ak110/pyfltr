@@ -51,6 +51,8 @@ def match_payload(record: MatchRecord, preview: MatchPreview) -> dict[str, typin
     }
     if record.end_col is not None:
         payload["end_col"] = record.end_col
+    if record.end_line != record.line:
+        payload["end_line"] = record.end_line
     if preview.before_lines:
         payload["before"] = list(preview.before_lines)
     if preview.after_lines:

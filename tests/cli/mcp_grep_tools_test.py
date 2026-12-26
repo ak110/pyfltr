@@ -947,7 +947,7 @@ async def test_tool_replace_undo_hash_mismatch_force_restores(tmp_path: pathlib.
 
 
 @pytest.mark.asyncio
-async def test_tool_replace_reports_unreadable_file_warning_without_changing_exit_code(tmp_path: pathlib.Path) -> None:
+async def test_tool_replace_reports_unreadable_file_as_failure_with_warning(tmp_path: pathlib.Path) -> None:
     (tmp_path / "ok.txt").write_text("needle\n", encoding="utf-8")
     (tmp_path / "bad.txt").write_bytes(b"\x81needle\n")
 
@@ -955,7 +955,8 @@ async def test_tool_replace_reports_unreadable_file_warning_without_changing_exi
         pattern="needle", replacement="x", paths=[str(tmp_path)], dry_run=True, no_gitignore=True
     )
 
-    assert result.exit_code == 0
+    assert result.exit_code == 1
+    assert result.files_changed == 1
     assert any("bad.txt" in warning and "対処:" in warning and "`encoding`" in warning for warning in result.warnings)
 
 
@@ -1030,3 +1031,24 @@ async def test_new_tools_keep_stdout_clean(
 
     captured = capsys.readouterr()
     assert captured.out == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("replacement", "encoding", "message"),
+    [
+        pytest.param(r"\1", "utf-8", "置換式", id="invalid-reference"),
+        pytest.param("日本語", "ascii", "`encoding`", id="unencodable"),
+    ],
+)
+async def test_tool_replace_reports_replacement_error(
+    tmp_path: pathlib.Path, replacement: str, encoding: str, message: str
+) -> None:
+    target = tmp_path / "a.txt"
+    target.write_text("foo\n", encoding="utf-8")
+    with pytest.raises(_ToolError, match=message) as exc_info:
+        await pyfltr.cli.mcp_grep_tools.tool_replace(
+            pattern="foo", replacement=replacement, paths=[str(target)], dry_run=False, encoding=encoding
+        )
+    assert "正規表現" not in str(exc_info.value)
+    assert target.read_text(encoding="utf-8") == "foo\n"

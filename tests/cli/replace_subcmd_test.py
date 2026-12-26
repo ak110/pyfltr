@@ -879,3 +879,32 @@ def test_replace_within_undo_round_trip(
     rc = pyfltr.cli.main.run(["replace", "--undo", replace_id])
     assert rc == 0
     assert target.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("replacement", [r"\1", r"\g<name>", r"\q"])
+@pytest.mark.parametrize("content", ["foo\n", "no match\n"])
+def test_replace_rejects_invalid_replacement(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], replacement: str, content: str
+) -> None:
+    target = tmp_path / "a.txt"
+    target.write_text(content, encoding="utf-8")
+    with pytest.raises(SystemExit) as exc_info:
+        pyfltr.cli.main.run(["replace", "foo", replacement, str(target)])
+    assert exc_info.value.code == 2
+    assert "置換式" in capsys.readouterr().err
+    assert target.read_text(encoding="utf-8") == content
+
+
+@pytest.mark.parametrize(
+    ("encoding", "replacement"), [pytest.param("ascii", "日本語", id="unencodable"), pytest.param("nosuch", "x", id="unknown")]
+)
+def test_replace_reports_encoding_error(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], encoding: str, replacement: str
+) -> None:
+    targets = [tmp_path / "a.txt", tmp_path / "b.txt"]
+    for target in targets:
+        target.write_text("foo\n", encoding="utf-8")
+    assert pyfltr.cli.main.run(["replace", f"--encoding={encoding}", "foo", replacement, *map(str, targets)]) == 1
+    error = capsys.readouterr().err
+    assert "--encoding" in error and "正規表現" not in error
+    assert all(target.read_text(encoding="utf-8") == "foo\n" for target in targets)

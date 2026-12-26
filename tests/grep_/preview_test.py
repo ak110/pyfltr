@@ -23,6 +23,7 @@ def _record(
         match_text=match_text,
         before_lines=list(before_lines or []),
         after_lines=list(after_lines or []),
+        end_line=1,
     )
 
 

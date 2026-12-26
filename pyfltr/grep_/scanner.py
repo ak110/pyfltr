@@ -150,6 +150,7 @@ def _scan_text(
                 match_text=m.group(0),
                 before_lines=list(before_lines),
                 after_lines=list(after_lines),
+                end_line=line_no,
             )
             last_after_end_line = after_end
 
@@ -189,6 +190,7 @@ def _scan_multiline(
             match_text=match_text,
             before_lines=list(before_lines),
             after_lines=list(after_lines),
+            end_line=end_line_index + 1,
         )
         last_after_end_line = after_end
 

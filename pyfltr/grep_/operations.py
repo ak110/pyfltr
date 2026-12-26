@@ -25,6 +25,19 @@ class TargetConfigError(ValueError):
     pass
 
 
+class ReplacementExpressionError(ValueError):
+    pass
+
+
+class EncodingError(ValueError):
+    def __init__(self, message: str, *, alternative: str = "") -> None:
+        super().__init__(message)
+        self.alternative = alternative
+
+    def describe(self, *, option: str) -> str:
+        return f"{self}。{self.alternative}{option}に対象ファイルの文字コードを指定してください。"
+
+
 @dataclasses.dataclass
 class TargetRequest:
     paths: list[pathlib.Path]
@@ -138,7 +151,31 @@ def expand_targets(request: TargetRequest) -> tuple[pyfltr.config.model.Config, 
     return config, pyfltr.grep_.scanner.filter_by_globs(expanded, request.globs)
 
 
+def files_without_match_conflict(max_total: int | None, *, summary_option: str, limit_option: str) -> str | None:
+    if max_total is None or max_total <= 0:
+        return None
+    return f"{summary_option} では {limit_option} に正の値を指定できません。{limit_option}を省略するか0を指定してください。"
+
+
+def _check_encoding(encoding: str) -> None:
+    try:
+        "".encode(encoding)
+    except LookupError as exc:
+        raise EncodingError(f"文字コード {encoding!r} は使えません: {exc}") from exc
+
+
+def _check_replacement(pattern: re.Pattern[str], replacement: str) -> None:
+    try:
+        pattern.sub(replacement, "")
+    except (re.error, IndexError) as exc:
+        raise ReplacementExpressionError(
+            f"置換式が不正です: {exc}。検索パターンにあるグループの番号か名前を参照し、"
+            "バックスラッシュ自体を書く場合は2つ重ねてください。"
+        ) from exc
+
+
 def execute_grep(request: GrepRequest) -> GrepResult:
+    _check_encoding(request.encoding)
     compiled = request.compile(request.patterns)
     before_ctx, after_ctx = request.context_widths()
     _config, expanded = expand_targets(request.targets)
@@ -220,13 +257,19 @@ class ReplaceResult:
     prepared: list[tuple[pathlib.Path, pyfltr.grep_.replacer.ReplacementResult]]
     read_failures: int
 
+    @property
+    def exit_code(self) -> int:
+        return 1 if self.read_failures > 0 else 0
+
 
 def execute_replace(
     request: ReplaceRequest,
     *,
     on_start: collections.abc.Callable[[str | None, int], None] | None = None,
 ) -> ReplaceResult:
+    _check_encoding(request.encoding)
     compiled = request.compile([request.pattern])
+    _check_replacement(compiled, request.replacement)
     anchor = request.compile([request.within], multiline=False) if request.within is not None else None
     before_ctx, after_ctx = request.context_widths()
     config, expanded = expand_targets(request.targets)
@@ -272,6 +315,12 @@ def execute_replace(
             pyfltr.grep_.scanner.emit_read_failure_warning("replace", file, exc, encoding=request.encoding)
             read_failures += 1
             continue
+        except UnicodeEncodeError as exc:
+            raise EncodingError(
+                f"置換後の文字列 {exc.object[exc.start : exc.end]!r} を文字コード {request.encoding} で表せないため、"
+                f"どのファイルも変更せずに中止しました: {file}",
+                alternative="置換式からその文字を除くか、",
+            ) from exc
         if result.count == 0:
             continue
         prepared.append((file, result))

@@ -202,6 +202,11 @@ def _execute_replace(
         message = exc.describe(undo=f"`pyfltr replace --undo {exc.replace_id} --force`")
         sys.stderr.write(f"エラー: {message}\n")
         return 1
+    except pyfltr.grep_.operations.EncodingError as exc:
+        sys.stderr.write(f"エラー: {exc.describe(option='`--encoding`')}\n")
+        return 1
+    except pyfltr.grep_.operations.ReplacementExpressionError as exc:
+        parser.error(str(exc))
     except ValueError as exc:
         parser.error(
             f"{exc}。正規表現の該当位置を修正するか、固定文字列には `-F` を指定してください。"
@@ -210,7 +215,6 @@ def _execute_replace(
     dry_run = args.dry_run
     replace_id = operation.replace_id
     prepared = operation.prepared
-    read_failures = operation.read_failures
     files_changed = 0
     total_replacements = 0
     json_records: list[dict[str, typing.Any]] = []
@@ -256,7 +260,7 @@ def _execute_replace(
             json_records.append(entry)
 
     guidance = _build_replace_guidance(replace_id=replace_id, files_changed=files_changed, dry_run=dry_run)
-    exit_code = 1 if read_failures > 0 else 0
+    exit_code = operation.exit_code
 
     fully_excluded = pyfltr.warnings_.filtered_direct_files(reason="excluded")
     missing_targets = pyfltr.warnings_.filtered_direct_files(reason="missing")

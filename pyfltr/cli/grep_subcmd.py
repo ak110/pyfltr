@@ -83,7 +83,13 @@ def register_subparsers(subparsers: typing.Any) -> None:
         help="マッチ行の前後N行を出力する（`-A`/`-B`を一括指定）。",
     )
     parser.add_argument("-m", "--max-count", type=int, default=None, metavar="N", help="ファイル単位の最大マッチ件数。")
-    parser.add_argument("--max-total", type=int, default=None, metavar="N", help="全体での最大マッチ件数（pyfltr独自）。")
+    parser.add_argument(
+        "--max-total",
+        type=int,
+        default=None,
+        metavar="N",
+        help="全体での最大マッチ件数（pyfltr独自）。`--files-without-match`とは併用できない。",
+    )
     parser.add_argument(
         "--max-preview-chars",
         type=int,
@@ -156,6 +162,12 @@ def _execute_grep(
     if not patterns:
         parser.error("パターンが指定されていません。位置引数または `-e` / `-f` を使ってください。")
 
+    conflict = pyfltr.grep_.operations.files_without_match_conflict(
+        args.max_total, summary_option="`--files-without-match`", limit_option="`--max-total`"
+    )
+    if args.files_without_match and conflict is not None:
+        parser.error(conflict)
+
     summary_only_mode = args.files_with_matches or args.count or args.count_matches or args.files_without_match
     request = pyfltr.grep_.operations.GrepRequest(
         patterns=patterns,
@@ -173,6 +185,9 @@ def _execute_grep(
         result = pyfltr.grep_.operations.execute_grep(request)
     except pyfltr.grep_.operations.TargetConfigError as exc:
         sys.stderr.write(f"{pyfltr.config.config.format_config_error(exc, retry='`pyfltr grep`')}\n")
+        return 1
+    except pyfltr.grep_.operations.EncodingError as exc:
+        sys.stderr.write(f"エラー: {exc.describe(option='`--encoding`')}\n")
         return 1
     except ValueError as exc:
         parser.error(f"{exc}。パターンの該当位置を修正するか、固定文字列の検索には `-F` を指定してください。")

@@ -58,7 +58,8 @@ pyfltr grep -F "exact_string" docs/
 
 ### 出力形式
 
-- `text`（既定）: `path:line:col:line_text` 形式
+- `text`（既定）: `path:line:col:line_text` 形式。
+  `-A/-B/-C`で加わる前後の行は`path-line-text`形式
 - `json`: 単一JSONとしてmatches配列とsummaryを返す
 - `jsonl`: 検索完了後にheader、検索結果、警告、summaryの順で出力
 
@@ -278,7 +279,7 @@ CLIでは既存の警告出力、MCPの`replace_undo`では`warnings`に通知�
   `context`は`within`で指定したアンカーの前後幅を一括指定する。
   **`dry_run`の既定値は`True`**（CLI既定の`False`と異なり、LLM暴発防止）。
   `within`にアンカー正規表現を渡すと、`before_context`/`after_context`で定まる領域内のみ置換する（CLIの`--within`相当）。
-  読み込めずにスキップしたファイルは、原因と対処を`warnings`で通知する
+  読み込めずにスキップしたファイルがあれば`exit_code`は1になり、原因と対処を`warnings`で通知する
 - `replace_undo(replace_id, force=False)`: 取り消し。
   旧履歴の復元限界と、手動編集によるスキップ（`force=True`での強制復元の案内）は応答の`warnings`で通知する
 - `replace_history(action, replace_id=None, limit=None)`: `action=list`で履歴一覧、`action=show`で指定履歴の詳細を返す

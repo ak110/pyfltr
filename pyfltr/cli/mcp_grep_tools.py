@@ -161,11 +161,11 @@ async def tool_grep(
         pyfltr.cli.mcp_errors.raise_mcp_error(
             "summary_mode は files_with_matches / count / files_without_match のいずれかを指定してください。"
         )
-    if summary_mode == "files_without_match" and max_total is not None and max_total > 0:
-        pyfltr.cli.mcp_errors.raise_mcp_error(
-            "summary_mode=files_without_match では max_total に正の値を指定できません。"
-            "max_totalを省略するか0を指定してください。"
-        )
+    conflict = pyfltr.grep_.operations.files_without_match_conflict(
+        max_total, summary_option="summary_mode=files_without_match", limit_option="max_total"
+    )
+    if summary_mode == "files_without_match" and conflict is not None:
+        pyfltr.cli.mcp_errors.raise_mcp_error(conflict)
     request = pyfltr.grep_.operations.GrepRequest(
         patterns=collected,
         summary_only=summary_mode is not None,
@@ -187,6 +187,8 @@ async def tool_grep(
         operation = pyfltr.grep_.operations.execute_grep(request)
     except pyfltr.grep_.operations.TargetConfigError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(pyfltr.config.config.format_config_error(exc, retry="`grep`ツール"))
+    except pyfltr.grep_.operations.EncodingError as exc:
+        pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(option="`encoding`"))
     except ValueError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(
             f"{exc}。パターンの該当位置を修正するか、固定文字列には fixed_strings=True を指定してください。"
@@ -354,6 +356,10 @@ async def tool_replace(
         pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(undo=f"`replace_undo(replace_id={exc.replace_id!r}, force=True)`"))
     except pyfltr.grep_.operations.TargetConfigError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(pyfltr.config.config.format_config_error(exc, retry="`replace`ツール"))
+    except pyfltr.grep_.operations.EncodingError as exc:
+        pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(option="`encoding`"))
+    except pyfltr.grep_.operations.ReplacementExpressionError as exc:
+        pyfltr.cli.mcp_errors.raise_mcp_error(str(exc))
     except ValueError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(
             f"{exc}。正規表現の該当位置を修正するか、固定文字列には fixed_strings=True を指定してください。"
@@ -391,7 +397,7 @@ async def tool_replace(
         total_replacements=total_replacements,
         file_changes=file_changes,
         changes=change_records,
-        exit_code=0,
+        exit_code=operation.exit_code,
         fully_excluded_files=pyfltr.warnings_.filtered_direct_files(reason="excluded"),
         missing_targets=pyfltr.warnings_.filtered_direct_files(reason="missing"),
         warnings=[pyfltr.warnings_.format_warning_text(entry) for entry in pyfltr.warnings_.collected_warnings()],

@@ -514,7 +514,7 @@ class ReplaceResultModel(pydantic.BaseModel):
         default_factory=list,
         description="`show_changes=True`時の各置換箇所の変更前後（空リストで省略）。",
     )
-    exit_code: int = pydantic.Field(description="終了コード。0 = 成功。")
+    exit_code: int = pydantic.Field(description="終了コード。0 = 成功、1 = 読み込めずにスキップしたファイルあり。")
     fully_excluded_files: list[str] = pydantic.Field(
         default_factory=list,
         description="直接指定がexclude / .gitignoreで対象外になったファイル一覧。",

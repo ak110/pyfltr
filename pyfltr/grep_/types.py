@@ -12,6 +12,7 @@ class MatchRecord:
     match_text: str
     before_lines: list[str]
     after_lines: list[str]
+    end_line: int
 
 
 @dataclasses.dataclass(frozen=True)

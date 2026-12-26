@@ -234,7 +234,7 @@ def test_documented_grep_types_and_output_modes_match_definitions() -> None:
     fields = {field.name for field in dataclasses.fields(pyfltr.grep_.adaptive.Selection)}
     assert _codes(section) == {name for name in fields if name.startswith(("returned_", "omitted_"))}
     section = _between(source, "- `truncated`:", "\n- `line_text_offset`")
-    record = pyfltr.grep_.types.MatchRecord(pathlib.Path("example"), 1, 1, 4, "long", "long", ["long"], ["long"])
+    record = pyfltr.grep_.types.MatchRecord(pathlib.Path("example"), 1, 1, 4, "long", "long", ["long"], ["long"], 1)
     assert _codes(section) == set(pyfltr.grep_.preview.build_match_preview(record, max_chars=1).truncated_fields)
 
 

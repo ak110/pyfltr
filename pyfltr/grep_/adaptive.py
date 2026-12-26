@@ -247,7 +247,7 @@ def _text_lines(
     file_results: list[dict[str, typing.Any]],
 ) -> list[str]:
     if mode in ("full", "sampled"):
-        return [_format_match(match) for match in matches]
+        return _format_matches(matches)
     lines: list[str] = []
     for result in file_results:
         file = typing.cast(str, result["file"])
@@ -257,7 +257,25 @@ def _text_lines(
             continue
         if mode == "grouped":
             lines.append(f"{file}:{result['count']} match(es) ({len(nested)} representative match(es) shown)")
-        lines.extend(_format_match({"file": file, **match}) for match in nested)
+        lines.extend(_format_matches([{"file": file, **match} for match in nested]))
+    return lines
+
+
+def _format_matches(matches: list[dict[str, typing.Any]]) -> list[str]:
+    lines: list[str] = []
+    for index, match in enumerate(matches):
+        file, line = match["file"], int(match["line"])
+        before = match.get("before", [])
+        # 直前の一致の後文脈が出した行を`before`は含まないため、番号は一致行から逆算する。 pyfltr: allow-comment
+        lines.extend(f"{file}-{number}-{text}" for number, text in enumerate(before, start=line - len(before)))
+        lines.append(_format_match(match))
+        following = matches[index + 1] if index + 1 < len(matches) else None
+        next_line = int(following["line"]) if following is not None and following["file"] == file else None
+        for number, text in enumerate(match.get("after", []), start=int(match.get("end_line", line)) + 1):
+            # 次の一致行以降は、次の一致が出力する。 pyfltr: allow-comment
+            if next_line is not None and number >= next_line:
+                break
+            lines.append(f"{file}-{number}-{text}")
     return lines
 
 
