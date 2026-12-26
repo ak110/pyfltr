@@ -490,6 +490,21 @@ def test_replace_from_grep_filters_files(
     capsys.readouterr()
 
 
+def test_replace_from_grep_keeps_file_matched_across_line_separator(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "a.txt"
+    target.write_text("foo\u2028bar\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    grep_jsonl = tmp_path / "grep.jsonl"
+    common = ["--output-format=jsonl", str(target)]
+
+    assert pyfltr.cli.main.run(["grep", "-U", r"foo\sbar", "--output-file", str(grep_jsonl), *common]) == 0
+    assert pyfltr.cli.main.run(["replace", "foo", "baz", "--from-grep", str(grep_jsonl), *common]) == 0
+
+    assert target.read_text(encoding="utf-8") == "baz\u2028bar\n"
+
+
 def test_replace_from_grep_rejects_adaptively_compressed_output(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,

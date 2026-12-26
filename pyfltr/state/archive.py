@@ -367,7 +367,8 @@ class ArchiveStore:
         if not path.exists():
             raise FileNotFoundError(f"{run_id}/{tool}")
         entries: list[dict[str, typing.Any]] = []
-        for line in path.read_text(encoding="utf-8").splitlines():
+        # `splitlines()`は、JSONの文字列にそのまま入るU+2028などでも分ける。 pyfltr: allow-comment
+        for line in path.read_text(encoding="utf-8").split("\n"):
             if not line:
                 continue
             entries.append(json.loads(line))

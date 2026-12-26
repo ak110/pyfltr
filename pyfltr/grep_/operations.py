@@ -311,7 +311,8 @@ def read_from_grep(jsonl_path: pathlib.Path) -> set[pathlib.Path]:
         raise ValueError(f"--from-grep の読み込みに失敗しました: {jsonl_path}: {exc}") from exc
     files: set[pathlib.Path] = set()
     output_modes: set[str] = set()
-    for line in text.splitlines():
+    # `splitlines()`は、JSONの文字列にそのまま入るU+2028などでも分ける。 pyfltr: allow-comment
+    for line in text.split("\n"):
         line = line.strip()
         if not line:
             continue

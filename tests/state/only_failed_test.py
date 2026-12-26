@@ -58,6 +58,25 @@ def test_apply_filter_builds_per_tool_targets(_only_failed_cache: pathlib.Path) 
     assert targets["mypy"].files == (pathlib.Path("b.py"),)
 
 
+@pytest.mark.parametrize("separator", ["\x85", "\u2028", "\u2029"])
+def test_apply_filter_reads_diagnostics_with_special_line_separators(_only_failed_cache: pathlib.Path, separator: str) -> None:
+    message = f"before{separator}after"
+    run_id = _seed_run(
+        _only_failed_cache,
+        commands=["mypy"],
+        exit_code=1,
+        tool_results=[("mypy", 1, "", [_make_error("mypy", "a.py", 1, message)])],
+    )
+    args = pyfltr.run_options.RunOptions.from_values({"only_failed": True})
+    _, targets, exit_early = _apply_filter(args, ["mypy"], [pathlib.Path("a.py"), pathlib.Path("b.py")])
+
+    assert exit_early is False
+    assert targets is not None
+    assert targets["mypy"].files == (pathlib.Path("a.py"),)
+    diagnostics = pyfltr.state.archive.ArchiveStore().read_tool_diagnostics(run_id, "mypy")
+    assert [m["msg"] for d in diagnostics for m in d["messages"]] == [message]
+
+
 def test_apply_filter_includes_resolution_failed_tools(_only_failed_cache: pathlib.Path) -> None:
     _seed_run(
         _only_failed_cache,

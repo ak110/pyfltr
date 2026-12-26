@@ -175,7 +175,7 @@ def _build_replace_records(
     before_content: str,
     char_ranges: list[tuple[int, int]] | None = None,
 ) -> list[ReplaceRecord]:
-    line_starts = _line_start_offsets(before_content)
+    line_starts = pyfltr.grep_.scanner.line_start_offsets(before_content)
     lines_before = before_content.splitlines()
     records: list[ReplaceRecord] = []
     for m in pattern.finditer(before_content):
@@ -211,18 +211,8 @@ def _build_replace_records(
     return records
 
 
-def _line_start_offsets(text: str) -> list[int]:
-    offsets = [0]
-    position = 0
-    for line in text.splitlines(keepends=True):
-        position += len(line)
-        if line[-1] in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029":
-            offsets.append(position)
-    return offsets
-
-
 def _line_ranges_to_char_ranges(text: str, line_ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    line_starts = _line_start_offsets(text)
+    line_starts = pyfltr.grep_.scanner.line_start_offsets(text)
     result: list[tuple[int, int]] = []
     for start_line, end_line in line_ranges:
         char_start = line_starts[start_line] if start_line < len(line_starts) else len(text)

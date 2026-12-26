@@ -163,10 +163,7 @@ def _scan_multiline(
     before_context: int,
     after_context: int,
 ) -> collections.abc.Iterator[MatchRecord]:
-    line_starts: list[int] = [0]
-    for i, ch in enumerate(text):
-        if ch == "\n":
-            line_starts.append(i + 1)
+    line_starts = line_start_offsets(text)
     last_after_end_line = 0
     for m in pattern.finditer(text):
         start_pos = m.start()
@@ -194,6 +191,16 @@ def _scan_multiline(
             after_lines=list(after_lines),
         )
         last_after_end_line = after_end
+
+
+def line_start_offsets(text: str) -> list[int]:
+    offsets = [0]
+    position = 0
+    for line in text.splitlines(keepends=True):
+        position += len(line)
+        if line[-1] in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029":
+            offsets.append(position)
+    return offsets
 
 
 def find_line_index(line_starts: list[int], pos: int) -> int:

@@ -119,6 +119,21 @@ def test_scan_files_multiline_mode(tmp_path: pathlib.Path) -> None:
     assert rec.match_text == "foo\nbar"
 
 
+@pytest.mark.parametrize("separator", ["\f", "\v", "\x85", "\u2028", "\u2029"])
+@pytest.mark.parametrize("multiline", [False, True])
+def test_scan_files_special_line_separators(tmp_path: pathlib.Path, separator: str, multiline: bool) -> None:
+    target = tmp_path / "a.txt"
+    target.write_text(f"a{separator}b\nneedle here\nafter\n", encoding="utf-8")
+
+    records = _scan([target], re.compile("needle"), before_context=1, after_context=1, multiline=multiline)
+
+    assert len(records) == 1
+    rec = records[0]
+    assert isinstance(rec, pyfltr.grep_.types.MatchRecord)
+    assert (rec.line, rec.col, rec.line_text) == (3, 1, "needle here")
+    assert (rec.before_lines, rec.after_lines) == (["b"], ["after"])
+
+
 def test_scan_files_max_filesize_skips_large(tmp_path: pathlib.Path) -> None:
     small = tmp_path / "small.txt"
     small.write_text("foo\n", encoding="utf-8")
