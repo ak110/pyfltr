@@ -248,15 +248,15 @@ class TestScanText:
     @pytest.mark.parametrize(
         ("dict_line", "expected_replacement"),
         [
-            ("[xy]", None),
-            ("[xy]\t候補", "候補"),
+            ("[甲乙]", None),
+            ("[甲乙]\t候補", "候補"),
         ],
     )
     def test_returns_replacement(self, tmp_path: pathlib.Path, dict_line: str, expected_replacement: str | None) -> None:
         f = tmp_path / "p.txt"
         f.write_text(f"{dict_line}\n", encoding="utf-8")
         deny = pyfltr.colloquial.check.load_patterns(f)
-        hits = pyfltr.colloquial.check.scan_text("abc x def", deny, [])
+        hits = pyfltr.colloquial.check.scan_text("abc 甲 def", deny, [])
         assert hits
         _, _, _, _, replacement = hits[0]
         assert replacement == expected_replacement
@@ -713,3 +713,20 @@ class TestFencedCodeSkipIntegration:
         hits = pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
         assert hits, "フェンス外側の検出が必要"
         assert all(line_no == 4 for line_no, _, _, _, _ in hits)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("abc\n驚くべきことに、速い\n", [(1, 4, "abc\n驚くべきことに、速い")]),
+        ("abc\r\n驚くべきことに、速い\r\n", [(1, 5, "abc\r\n驚くべきことに、速い")]),
+        ("`日本語`\n\n```\n日本語\n```\n驚くべきことに、速い", [(5, 4, "```\n驚くべきことに、速い")]),
+        ("bit\n\n3が立つ\n", []),
+        ("ascii only\n", []),
+    ],
+)
+def test_ascii_lines_keep_positions(
+    text: str, expected: list[tuple[int, int, str]], deny_patterns: _PatternList, allow_patterns: _PatternList
+) -> None:
+    hits = pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
+    assert [(line, column, excerpt) for line, column, _, excerpt, _ in hits] == expected

@@ -1,3 +1,5 @@
+import bisect
+import itertools
 import pathlib
 import re
 
@@ -65,8 +67,8 @@ def mask_inline_code(text: str) -> str:
     return _INLINE_CODE_RE.sub(lambda m: m.group(1) + " " * len(m.group(2)) + m.group(1), text)
 
 
-def _mask_all(text: str, allow_patterns: list[tuple[re.Pattern[str], str | None]]) -> str:
-    return mask_allowed(mask_inline_code(mask_fenced_code_blocks(mask_blockquote_lines(text))), allow_patterns)
+def _mask_syntax(text: str) -> str:
+    return mask_inline_code(mask_fenced_code_blocks(mask_blockquote_lines(text)))
 
 
 def scan_text(
@@ -74,20 +76,27 @@ def scan_text(
     deny_patterns: list[tuple[re.Pattern[str], str | None]],
     allow_patterns: list[tuple[re.Pattern[str], str | None]],
 ) -> list[tuple[int, int, str, str, str | None]]:
-    if not deny_patterns:
+    if not deny_patterns or text.isascii():
         return []
-    masked = _mask_all(text, allow_patterns)
+    syntax_masked = _mask_syntax(text)
+    lines = text.split("\n")
+    # ASCIIだけの行は中身を除く。前の行の改行から一致する語があるため、改行は残す。 pyfltr: allow-comment
+    kept = ["" if line.isascii() else line for line in syntax_masked.split("\n")]
+    starts = [0, *itertools.accumulate(len(line) + 1 for line in kept)]
+    masked = mask_allowed("\n".join(kept), allow_patterns)
     hits: list[tuple[int, int, str, str, str | None]] = []
     for dp, replacement in deny_patterns:
         for m in dp.finditer(masked):
-            line_start = text.rfind("\n", 0, m.start()) + 1
-            line_no = text[: m.start()].count("\n") + 1
-            col = m.start() - line_start + 1
-            line_end = text.find("\n", m.end())
-            if line_end == -1:
-                line_end = len(text)
-            snippet = text[line_start:line_end].rstrip()
-            hits.append((line_no, col, m.group(0), snippet, replacement))
+            first = bisect.bisect_right(starts, m.start()) - 1
+            last = bisect.bisect_right(starts, m.end()) - 1
+            col = m.start() - starts[first] + 1 if kept[first] else len(lines[first]) + 1
+            snippet = "\n".join(lines[first : last + 1]).rstrip()
+            hits.append((first + 1, col, m.group(0), snippet, replacement))
+    if not hits:
+        return []
+    # 許可する語は、除いた行から続けて一致することがあるため、全文でも確かめる。 pyfltr: allow-comment
+    allowed_lines = mask_allowed(syntax_masked, allow_patterns).split("\n")
+    hits = [hit for hit in hits if "\n".join(allowed_lines[hit[0] - 1 :][:2]).startswith(hit[2], hit[1] - 1)]
     hits.sort(key=lambda h: (h[0], h[1]))
     return hits
 
@@ -97,7 +106,4 @@ def first_hit(
     deny_patterns: list[tuple[re.Pattern[str], str | None]],
     allow_patterns: list[tuple[re.Pattern[str], str | None]],
 ) -> bool:
-    if not deny_patterns:
-        return False
-    masked = _mask_all(text, allow_patterns)
-    return any(dp.search(masked) for dp, _ in deny_patterns)
+    return bool(scan_text(text, deny_patterns, allow_patterns))

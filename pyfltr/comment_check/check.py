@@ -96,10 +96,19 @@ def python_comments(source: str) -> Iterator[Comment]:
             line, column = token.start
             yield Comment(line, column + 1, token.string[1:].strip())
     lines = source.split("\n")
-    for node in ast.walk(ast.parse(source)):
+    for node in _statements(ast.parse(source)):
         if isinstance(node, ast.Expr) and isinstance(value := node.value, ast.Constant) and isinstance(value.value, str):
             column = len(lines[node.lineno - 1].encode()[: node.col_offset].decode()) + 1
             yield Comment(node.lineno, column, value.value, docstring=True)
+
+
+def _statements(node: ast.AST) -> Iterator[ast.stmt]:
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.expr):
+            continue
+        if isinstance(child, ast.stmt):
+            yield child
+        yield from _statements(child)
 
 
 def _quoted_end(source: str, start: int, delimiter: str, escape: str, doubled: bool = False) -> int:

@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from pyfltr.comment_check.check import candidates
+from pyfltr.comment_check.check import candidates, extract
 
 
 @pytest.mark.parametrize(
@@ -115,3 +115,13 @@ def test_explicit_exceptions() -> None:
     )
     result = list(candidates(source, ".py", [re.compile(r"^External constraint:")]))
     assert [comment.normalized for comment in result] == ["Unapproved comment"]
+
+
+def test_python_strings_in_every_statement_body_are_found() -> None:
+    source = (
+        "class A:\n    'a'\n    async def f(self, x=lambda: 'no'):\n        'b'\n        match x:\n            case 1:\n"
+        "                'c'\n        try:\n            'd'\n        except* ValueError:\n            'e'\n        else:\n"
+        "            'f'\n        finally:\n            'g'\n"
+    )
+    bodies = [comment.body for comment in extract(source, ".py") if comment.docstring]
+    assert bodies == ["a", "b", "c", "d", "e", "f", "g"]
