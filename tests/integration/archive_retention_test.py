@@ -6,6 +6,7 @@ import psutil
 import pytest
 
 import pyfltr.command.execution_slot
+import pyfltr.command.process
 from tests.integration import concurrent_runs_helper as helper
 
 
@@ -101,7 +102,7 @@ def test_killed_run_is_readable_then_collected(tmp_path: pathlib.Path) -> None:
         processes = [root, *root.children(recursive=True)]
         for process in processes:
             process.kill()
-        psutil.wait_procs(processes, timeout=30)
+        assert not pyfltr.command.process.wait_for_exit(processes, timeout=30)
 
     shown = _show_run_output(run_id, "quick-check")
     assert shown.returncode == 0, shown.stderr

@@ -84,6 +84,31 @@ class TimeoutExceededExecution(Exception):
         self.timeout = timeout
 
 
+def wait_for_exit(processes: typing.Iterable[psutil.Process], *, timeout: float) -> list[psutil.Process]:
+    """プロセスの終了を待ち、時間内に終わらなかったものを返す。 pyfltr: allow-comment
+
+    `psutil.wait_procs`は自分の子でないプロセスのPIDが消えるまで待つ。initのないコンテナでは、
+    親を失って終了したプロセスを回収する主体がなくPIDが残るため、ゾンビを終了済みとして扱う。
+    """
+    deadline = time.monotonic() + timeout
+    alive = list(processes)
+    while True:
+        remaining = max(0.0, deadline - time.monotonic())
+        _, alive = psutil.wait_procs(alive, timeout=min(0.05, remaining))
+        alive = [process for process in alive if not _has_exited(process)]
+        if not alive or remaining <= 0:
+            return alive
+
+
+def _has_exited(process: psutil.Process) -> bool:
+    try:
+        return not process.is_running() or process.status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return True
+    except psutil.AccessDenied:
+        return False
+
+
 def _kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) -> None:
     targets: list[psutil.Process] = []
     if os.name == "nt":

@@ -47,6 +47,15 @@ def test_run_subprocess_file_not_found_returns_127() -> None:
     assert "見つかりません" in result.stdout
 
 
+def test_wait_for_exit_returns_running_process() -> None:
+    with subprocess.Popen([sys.executable, "-c", _SLEEP_BEYOND_TEST_TIMEOUT]) as proc:
+        try:
+            target = psutil.Process(proc.pid)
+            assert pyfltr.command.process.wait_for_exit([target], timeout=0.1) == [target]
+        finally:
+            proc.kill()
+
+
 class _FakePopen:
     last_args_holder: list[list[str]] = []
 

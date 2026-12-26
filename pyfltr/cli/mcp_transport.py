@@ -13,6 +13,7 @@ import psutil
 import pydantic
 
 import pyfltr.cli.run_storage
+import pyfltr.command.process
 import pyfltr.state.archive
 
 _CONTEXT_PARAMETER = "mcp_context"
@@ -148,13 +149,8 @@ def _stop_worker(pid: int) -> bool:
     for target in targets:
         with contextlib.suppress(psutil.NoSuchProcess):
             target.terminate()
-    _, alive = psutil.wait_procs(targets, timeout=5)
+    alive = pyfltr.command.process.wait_for_exit(targets, timeout=5)
     for target in alive:
         with contextlib.suppress(psutil.NoSuchProcess):
             target.kill()
-    _, remaining = psutil.wait_procs(alive, timeout=5)
-    for target in remaining:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            if target.status() != psutil.STATUS_ZOMBIE:
-                return False
-    return True
+    return not pyfltr.command.process.wait_for_exit(alive, timeout=5)

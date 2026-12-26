@@ -364,6 +364,38 @@ def test_stdio_records_cancelled_run_waiting_for_slot(monkeypatch: pytest.Monkey
         assert store.read_meta(completed["run_id"])["status"] == "completed"
 
 
+_NON_REAPING_LAUNCHER = """import ctypes
+import subprocess
+import sys
+
+PR_SET_CHILD_SUBREAPER = 36
+if ctypes.CDLL(None, use_errno=True).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
+    raise OSError(ctypes.get_errno(), "prctl")
+sys.exit(subprocess.call(sys.argv[1:]))
+"""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="親を失ったプロセスの引き取り先を変えるprctlはLinux専用")
+def test_stdio_cancel_does_not_wait_for_unreaped_descendants(tmp_path: pathlib.Path) -> None:
+    project = _project(tmp_path, "project-first")
+    interrupted = tmp_path / "archive-interruption-recorded"
+    launcher = tmp_path / "launcher.py"
+    launcher.write_text(_NON_REAPING_LAUNCHER, encoding="utf-8")
+    server = _slot_wait_server(tmp_path, tmp_path / "slot-waiting", interrupted=interrupted)
+
+    with _client(tmp_path, [sys.executable, str(launcher), *server]) as client:
+        _run_request(client, 2, project)
+        _wait_for(lambda: (project / "child-started").exists() and (project / "started.json").exists())
+        child = json.loads((project / "started.json").read_text(encoding="utf-8"))["child"]
+        cancelled_at = time.monotonic()
+        client.send("notifications/cancelled", {"requestId": 2})
+        _wait_for(interrupted.exists)
+        elapsed = time.monotonic() - cancelled_at
+        assert psutil.Process(child).status() == psutil.STATUS_ZOMBIE
+        # 停止の待ちの上限は1回5秒で、ゾンビを待つと必ずこれを超える。 pyfltr: allow-comment
+        assert elapsed < 5
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("encoding", ["cp1252", "cp932"])
 async def test_mcp_worker_uses_utf8_with_non_utf8_standard_streams(

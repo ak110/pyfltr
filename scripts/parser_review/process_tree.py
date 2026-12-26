@@ -10,6 +10,8 @@ import typing
 
 import psutil
 
+import pyfltr.command.process
+
 Outcome = typing.Literal["exited", "timeout", "interrupted", "start_failed"]
 
 
@@ -84,17 +86,11 @@ def _stop(processes: list[psutil.Process], *, group_leader: int | None, grace: f
     for process in processes:
         with contextlib.suppress(psutil.Error):
             process.terminate()
-    _, alive = psutil.wait_procs(processes, timeout=grace)
+    alive = pyfltr.command.process.wait_for_exit(processes, timeout=grace)
     for process in alive:
         with contextlib.suppress(psutil.Error):
             process.kill()
-    _, still_alive = psutil.wait_procs(alive, timeout=grace)
-    survivors: list[int] = []
-    for process in still_alive:
-        with contextlib.suppress(psutil.Error):
-            if process.is_running() and process.status() != psutil.STATUS_ZOMBIE:
-                survivors.append(process.pid)
-    return survivors
+    return [process.pid for process in pyfltr.command.process.wait_for_exit(alive, timeout=grace)]
 
 
 def run_tracked(
