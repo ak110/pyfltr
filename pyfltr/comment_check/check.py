@@ -102,13 +102,15 @@ def python_comments(source: str) -> Iterator[Comment]:
             yield Comment(node.lineno, column, value.value, docstring=True)
 
 
-def _statements(node: ast.AST) -> Iterator[ast.stmt]:
-    for child in ast.iter_child_nodes(node):
-        if isinstance(child, ast.expr):
-            continue
-        if isinstance(child, ast.stmt):
-            yield child
-        yield from _statements(child)
+def _statements(root: ast.AST) -> Iterator[ast.stmt]:
+    pending = [root]
+    while pending:
+        for child in ast.iter_child_nodes(pending.pop()):
+            if isinstance(child, ast.expr):
+                continue
+            if isinstance(child, ast.stmt):
+                yield child
+            pending.append(child)
 
 
 def _quoted_end(source: str, start: int, delimiter: str, escape: str, doubled: bool = False) -> int:

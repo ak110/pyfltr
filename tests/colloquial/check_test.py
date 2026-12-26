@@ -147,7 +147,7 @@ class TestLoadPatterns:
         )
 
 
-class TestFirstHit:
+class TestDetectionPolicy:
     @pytest.mark.parametrize(
         ("line", "expected"),
         [
@@ -168,7 +168,6 @@ class TestFirstHit:
         text = f"\n{line}\n"
         hits = pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
         assert [hit[2] for hit in hits] == expected
-        assert pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns) == bool(expected)
 
     @pytest.mark.parametrize("particle", ["を", "へ", "に", "が", "は", "も", "と", "で", "から", "まで", "より"])
     def test_standalone_words_after_particles(
@@ -177,7 +176,6 @@ class TestFirstHit:
         for word in ("知らせる", "減らせる"):
             text = f"関係者{particle}{word}。"
             assert not pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
-            assert not pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns)
 
     @pytest.mark.parametrize(
         "following",
@@ -186,29 +184,28 @@ class TestFirstHit:
     def test_recipient_noun(self, following: str, deny_patterns: _PatternList, allow_patterns: _PatternList) -> None:
         text = f"受け手{following}"
         assert not pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
-        assert not pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns)
 
     def test_detects_isolated_deny(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, overlap_sample: tuple[str, str]
     ) -> None:
         _, deny_sub = overlap_sample
         text = f"概要は{deny_sub}該当する。"
-        assert pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns)
+        assert pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
 
     def test_swallowed_by_allow(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, overlap_sample: tuple[str, str]
     ) -> None:
         allow_sample, _ = overlap_sample
         text = f"概要は{allow_sample}該当する。"
-        assert not pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns)
+        assert not pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
 
     def test_clean_text(self, deny_patterns: _PatternList, allow_patterns: _PatternList) -> None:
         text = "plain ASCII content without Japanese characters.\n"
-        assert not pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns)
+        assert not pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
 
-    def test_empty_deny_returns_false(self, allow_patterns: _PatternList) -> None:
+    def test_empty_deny_detects_nothing(self, allow_patterns: _PatternList) -> None:
         text = "全てのパターンが未登録なら検出は発生しない"
-        assert not pyfltr.colloquial.check.first_hit(text, [], allow_patterns)
+        assert not pyfltr.colloquial.check.scan_text(text, [], allow_patterns)
 
 
 class TestScanText:
@@ -268,9 +265,9 @@ class TestScanText:
         sample = _expand_pattern(raw_pattern)
         if not re.compile(raw_pattern).search(sample):
             pytest.skip(f"サンプル生成不能: {raw_pattern}")
-        if not pyfltr.colloquial.check.first_hit(sample, deny_patterns, []):
+        if not pyfltr.colloquial.check.scan_text(sample, deny_patterns, []):
             pytest.skip(f"denylistと重複しないエントリ: {raw_pattern}")
-        assert not pyfltr.colloquial.check.first_hit(sample, deny_patterns, allow_patterns)
+        assert not pyfltr.colloquial.check.scan_text(sample, deny_patterns, allow_patterns)
 
     @pytest.mark.parametrize("text", ["蓄積も", "集積も", "面積も"])
     def test_compound_followed_by_particle_is_not_detected(
@@ -593,12 +590,12 @@ class TestMaskInlineCode:
 
 
 class TestInlineCodeSkipIntegration:
-    def test_first_hit_skips_inside_inline_code(
+    def test_scan_text_skips_inside_inline_code(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, overlap_sample: tuple[str, str]
     ) -> None:
         _, deny_sub = overlap_sample
         text = f"説明 `{deny_sub}` の解説\n"
-        assert pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns) is False
+        assert not pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)
 
     def test_scan_text_detects_outside_inline_code(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, overlap_sample: tuple[str, str]
@@ -629,7 +626,6 @@ class TestPotentialFormPolicy:
         for raw, entry in zip(_read_patterns_text(pyfltr.colloquial.check.DENY_PATH), deny_patterns, strict=True):
             sample = _expand_pattern(raw)
             if sample:
-                assert pyfltr.colloquial.check.first_hit(sample, [entry], allow_patterns), raw
                 assert pyfltr.colloquial.check.scan_text(sample, [entry], allow_patterns) == [(1, 1, sample, sample, entry[1])]
 
 
@@ -661,7 +657,7 @@ class TestBlockquoteSkipIntegration:
             ("文中の > {sub}該当\n", True),
         ],
     )
-    def test_first_hit_blockquote_handling(
+    def test_scan_text_blockquote_handling(
         self,
         deny_patterns: _PatternList,
         allow_patterns: _PatternList,
@@ -671,7 +667,7 @@ class TestBlockquoteSkipIntegration:
     ) -> None:
         _, deny_sub = overlap_sample
         text = template.format(sub=deny_sub)
-        assert pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns) is should_hit
+        assert bool(pyfltr.colloquial.check.scan_text(text, deny_patterns, allow_patterns)) is should_hit
 
     def test_scan_text_skips_blockquote_line(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, overlap_sample: tuple[str, str]
@@ -691,13 +687,6 @@ class TestBlockquoteSkipIntegration:
 
 
 class TestFencedCodeSkipIntegration:
-    def test_first_hit_skips_inside_fence(
-        self, deny_patterns: _PatternList, allow_patterns: _PatternList, overlap_sample: tuple[str, str]
-    ) -> None:
-        _, deny_sub = overlap_sample
-        text = f"```\n{deny_sub}該当\n```\n"
-        assert pyfltr.colloquial.check.first_hit(text, deny_patterns, allow_patterns) is False
-
     def test_scan_text_skips_inside_fence(
         self, deny_patterns: _PatternList, allow_patterns: _PatternList, overlap_sample: tuple[str, str]
     ) -> None:

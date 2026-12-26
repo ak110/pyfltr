@@ -125,3 +125,9 @@ def test_python_strings_in_every_statement_body_are_found() -> None:
     )
     bodies = [comment.body for comment in extract(source, ".py") if comment.docstring]
     assert bodies == ["a", "b", "c", "d", "e", "f", "g"]
+
+
+def test_long_elif_chain_is_extracted() -> None:
+    source = "if x == 0:\n    pass\n" + "".join(f"elif x == {i}:\n    pass\n" for i in range(1, 1200))
+    source += "else:\n    'last'  # note\n"
+    assert [(comment.line, comment.body) for comment in extract(source, ".py")] == [(2402, "last"), (2402, "note")]

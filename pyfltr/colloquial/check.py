@@ -99,11 +99,3 @@ def scan_text(
     hits = [hit for hit in hits if "\n".join(allowed_lines[hit[0] - 1 :][:2]).startswith(hit[2], hit[1] - 1)]
     hits.sort(key=lambda h: (h[0], h[1]))
     return hits
-
-
-def first_hit(
-    text: str,
-    deny_patterns: list[tuple[re.Pattern[str], str | None]],
-    allow_patterns: list[tuple[re.Pattern[str], str | None]],
-) -> bool:
-    return bool(scan_text(text, deny_patterns, allow_patterns))
