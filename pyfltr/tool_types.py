@@ -30,7 +30,7 @@ class StructuredOutputSpec:
     inject: list[str]
     """注入する引数"""
     conflicts: list[str]
-    """commandlineから除去する引数プレフィクス"""
+    """commandlineから除去するオプション名 pyfltr: allow-comment"""
     lint_only: bool = False
     """Trueのときfixモードでは注入しない"""
     before_argument: str | None = None

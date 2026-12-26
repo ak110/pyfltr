@@ -691,6 +691,26 @@ hints = ["Replace colloquial expressions.", "See SKILL.md for guidance."]
     ]
 
 
+@pytest.mark.parametrize("value", ["true", "false"])
+@pytest.mark.parametrize("key", ["jobs", "ruff-check-timeout"])
+def test_integer_setting_rejects_boolean(tmp_path: pathlib.Path, key: str, value: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(f"[tool.pyfltr]\n{key} = {value}\n")
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    default = pyfltr.config.model.DEFAULT_CONFIG[key]
+    assert config[key] == default and type(config[key]) is type(default)
+    assert "型が不正" in (_find_config_warning(key) or "")
+
+
+def test_custom_command_definition_must_be_table(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pyfltr]\njobs = 3\n[tool.pyfltr.custom-commands]\nfoo = "bar"\nvalid = { type = "linter" }\n'
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert "foo" not in config.commands and "valid" in config.commands
+    assert config["jobs"] == 3
+    assert "`foo`" in (_find_config_warning("テーブル") or "")
+
+
 def test_custom_commands_table_invalid_type_warns(tmp_path: pathlib.Path) -> None:
     (tmp_path / "pyproject.toml").write_text('[tool.pyfltr]\ncustom-commands = "bogus"\n')
     config = pyfltr.config.config.load_config(config_dir=tmp_path)

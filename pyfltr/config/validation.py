@@ -33,10 +33,10 @@ def register_custom_commands(
         if reserved or key not in config.values or key not in tool_pyfltr:
             continue
         value = tool_pyfltr[key]
-        if not isinstance(value, bool) and extract_removed_command(key) is None:
+        if extract_removed_command(key) is None:
             continue
         del tool_pyfltr[key]
-        if isinstance(value, int) and not isinstance(value, bool):
+        if _matches_type(value, config.values[key]):
             config.values[key] = value
             continue
         emit_config_warning(
@@ -46,6 +46,12 @@ def register_custom_commands(
                 "このキーは無視し、既定値で続行しました"
             ),
         )
+
+
+def _matches_type(value: typing.Any, default: typing.Any) -> bool:
+    if isinstance(value, bool) != isinstance(default, bool):
+        return False
+    return isinstance(value, type(default))
 
 
 def normalize_config_values(
@@ -129,7 +135,7 @@ def normalize_config_values(
                 message=format_unknown_key_message(key, config.values.keys()),
             )
             continue
-        if not isinstance(value, type(config.values[key])):
+        if not _matches_type(value, config.values[key]):
             expected_label = japanese_type_label(config.values[key])
             actual_label = japanese_type_label(value)
             emit_config_warning(
@@ -246,7 +252,7 @@ def warn_precommit_prek_conflict(config: Config) -> None:
 def register_custom_command(
     config: Config,
     name: str,
-    definition: dict[str, typing.Any],
+    definition: typing.Any,
     emit_config_warning: ConfigWarningEmitter,
     *,
     timeout_reserved: bool,
@@ -263,6 +269,10 @@ def register_custom_command(
                 f"別名へ変更するか、ビルトインの `{name}-args` などでビルトイン側の設定を上書きしてください"
             ),
         )
+        return
+
+    if not isinstance(definition, dict):
+        _skip_registration(f"カスタムコマンド `{name}` はテーブルで指定してください: 例 [tool.pyfltr.custom-commands.{name}]")
         return
 
     cmd_type = definition.get("type")
