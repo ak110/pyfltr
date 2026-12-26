@@ -1123,12 +1123,12 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
 
 ## モノレポでの動作
 
-起点cwd配下に複数のマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`）を検出した場合、
+起点cwd配下に複数のマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を検出した場合、
 サブプロジェクト単位でツールを分割実行する（モノレポモード）。
 
 - 検出: 起点cwd配下を再帰探索する。
   マーカーを持つディレクトリをサブプロジェクトとして扱う。
-  マーカーは固定ファイル名`pyproject.toml`・`Cargo.toml`と、globパターン`*.csproj`・`*.sln`とする。
+  マーカーは固定ファイル名`pyproject.toml`・`Cargo.toml`と、globパターン`*.csproj`・`*.sln`・`*.slnx`とする。
   `[tool.pyfltr]`の有無は問わない。
   `[tool.uv.workspace] members` glob展開は`pyproject.toml`側のみに適用する。
   `.gitignore`を尊重する。
@@ -1141,7 +1141,7 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
   `[tool.pyfltr]`の記述先が無いため、最近接祖先の`pyproject.toml`（無ければ起点で解決した設定）を継承する
 - Cargo workspace root配下の登録member crateは重複実行防止のため独立サブプロジェクトとして検出しない。
   workspace rootは`[workspace]`テーブルを持つ`Cargo.toml`で判定する。
-  `.sln`所在ディレクトリ配下の登録csprojも同様に検出しない。
+  `.sln`・`.slnx`所在ディレクトリ配下の登録csprojも同様に検出しない。
   workspace root・solution所在ディレクトリで一括実行する。
   ただし登録member・登録projectであっても、他のマーカー（`pyproject.toml`・
   登録csproj所在ディレクトリの`Cargo.toml`）を併有するディレクトリは、

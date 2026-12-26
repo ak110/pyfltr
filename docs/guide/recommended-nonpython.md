@@ -255,13 +255,13 @@ Rust用の`.pre-commit-config.yaml`の例を以下に示す。
 
 Pythonプロジェクトルート直下に`rust/<crate>/Cargo.toml`のようなRust crateを
 サブディレクトリとして持つ構成にも対応する。
-サブプロジェクト検出はマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`）の
+サブプロジェクト検出はマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）の
 存在で判定する。
 そのため`Cargo.toml`単独ディレクトリもサブプロジェクトとして認識し、
 `cargo-clippy`・`cargo-check`・`cargo-test`・`cargo-deny`はそのディレクトリを
 cwdとして起動する。
 同じ仕組みはPythonルート＋`.NET`のプロジェクトファイル
-（`*.csproj`・`*.sln`）単独ディレクトリにも適用される。
+（`*.csproj`・`*.sln`・`*.slnx`）単独ディレクトリにも適用される。
 
 PythonルートとRustサブディレクトリを併用する`pyproject.toml`の例を以下に示す。
 `rust/<crate>/`側への`pyproject.toml`追加は不要である。
@@ -340,14 +340,14 @@ extend-exclude = [
       - id: pyfltr
         name: pyfltr
         entry: uvx --from pyfltr2 pyfltr fast
-        types_or: [c#, csproj, sln, msbuild, editorconfig, markdown, toml, yaml]
+        types_or: [c#, csproj, sln, slnx, msbuild, editorconfig, markdown, toml, yaml]
         require_serial: true
         language: system
 ```
 
 ポイント:
 
-- `types_or`にC#関連のタグ（`c#`、`csproj`、`sln`、`msbuild`、`editorconfig`）を含める
+- `types_or`にC#関連のタグ（`c#`、`csproj`、`sln`、`slnx`、`msbuild`、`editorconfig`）を含める
     - dotnet系コマンドは`pass-filenames = false`でプロジェクト全体をチェックするが、
     pre-commitはtypes_orに一致するファイルがコミットに含まれないとhook自体を起動しない
     - identifyライブラリのタグ名は`csharp`ではなく`c#`であることに注意

@@ -369,14 +369,14 @@ Windowsで`js-runner`系の値（`direct`を除く）に解決されたツール
 
 ### モノレポ対応
 
-起点cwd配下に複数のマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`）を検出した場合、
+起点cwd配下に複数のマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を検出した場合、
 サブプロジェクト単位でツールを分割実行する。
 検出ロジック・分類・uv workspace解釈・`uv.lock` 親方向探索は `pyfltr/command/subprojects.py` に集約する。
 
 設計上の判断:
 
 - 検出はマーカー（固定ファイル名`pyproject.toml`・`Cargo.toml`、globパターン`*.csproj`・
-  `*.sln`）の存在で判定する（`[tool.pyfltr]`の有無は問わない）。
+  `*.sln`・`*.slnx`）の存在で判定する（`[tool.pyfltr]`の有無は問わない）。
   これにより既存モノレポを
   移行する際、各サブプロジェクトに設定追加を強いない。
   マーカー一覧は
@@ -407,7 +407,7 @@ Windowsで`js-runner`系の値（`direct`を除く）に解決されたツール
   workspace rootは`[workspace]`テーブルを持つ`Cargo.toml`で判定する。
   除外対象は`members`glob展開結果から`exclude`glob展開結果を差し引いたディレクトリとする。
   無登録crateは独立サブプロジェクトとして残す。
-  `.sln`（.NET solution）所在ディレクトリでは、`.sln`ファイル内で登録されたproject所在ディレクトリのみ除外する。
+  `.sln`・`.slnx`（.NET solution）所在ディレクトリでは、そのファイル内で登録されたproject所在ディレクトリのみ除外する。
   無登録csprojは独立サブプロジェクトとして残す。
   登録member・登録projectであっても、他のマーカー（`pyproject.toml`・
   登録csproj所在ディレクトリの`Cargo.toml`）を併有するディレクトリは、

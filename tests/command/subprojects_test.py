@@ -6,6 +6,7 @@ import typing
 import pytest
 
 import pyfltr.command.subprojects
+import pyfltr.command.targets
 import pyfltr.config.config
 
 
@@ -177,7 +178,7 @@ def test_uv_workspace_members_glob_expansion(tmp_path: pathlib.Path) -> None:
     assert {s.relative for s in members} == {"crates/alpha", "crates/beta"}
 
 
-@pytest.mark.parametrize("marker_name", ["MyApp.csproj", "MySolution.sln"])
+@pytest.mark.parametrize("marker_name", ["MyApp.csproj", "MySolution.sln", "MySolution.slnx"])
 def test_is_subproject_dir_dotnet_marker_only(tmp_path: pathlib.Path, marker_name: str) -> None:
     assert not pyfltr.command.subprojects.is_subproject_dir(tmp_path)
     (tmp_path / marker_name).write_text("", encoding="utf-8")
@@ -239,3 +240,24 @@ def test_discover_subprojects_dotnet_solution_excludes_registered_projects(tmp_p
     config = pyfltr.config.config.create_default_config()
     subs = pyfltr.command.subprojects.discover_subprojects(tmp_path, config, git_check_ignore=lambda _start, _candidates: set())
     assert {s.relative for s in subs} == {".", "dotnet", "dotnet/orphan"}
+
+
+def test_discover_subprojects_slnx_excludes_registered_projects(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "App.slnx").write_text(
+        '<Solution>\n  <!-- <Project Path="orphan/orphan.csproj" /> -->\n  <Folder Name="/src/">\n'
+        '    <Project Type="x" Path="a/a.csproj" />\n  </Folder>\n  <Project Path="b\\\\b.csproj"/>\n</Solution>\n',
+        encoding="utf-8",
+    )
+    for name in ("a", "b", "orphan"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / f"{name}.csproj").touch()
+    config = pyfltr.config.config.create_default_config()
+    subs = pyfltr.command.subprojects.discover_subprojects(tmp_path, config, git_check_ignore=lambda _start, _candidates: set())
+    assert {s.relative for s in subs} == {".", "orphan"}
+
+
+@pytest.mark.parametrize("command", ["dotnet-format", "dotnet-build", "dotnet-test"])
+def test_dotnet_tools_target_slnx(command: str) -> None:
+    config = pyfltr.config.config.create_default_config()
+    targets = pyfltr.command.targets.filter_by_globs([pathlib.Path("App.slnx")], config.commands[command].target_globs())
+    assert targets == [pathlib.Path("App.slnx")]

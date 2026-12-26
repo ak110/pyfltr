@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import html
 import logging
 import pathlib
 import re
@@ -44,7 +45,7 @@ _SUBPROJECT_MARKER_NAMES: tuple[str, ...] = ("pyproject.toml", "Cargo.toml")
 言語別に複数許容する設計とする。新言語対応時は本タプルへの追加のみで拡張できる。
 """
 
-_SUBPROJECT_MARKER_GLOBS: tuple[str, ...] = ("*.csproj", "*.sln")
+_SUBPROJECT_MARKER_GLOBS: tuple[str, ...] = ("*.csproj", "*.sln", "*.slnx")
 """globパターンで判定するサブプロジェクト検出マーカー。
 
 `.NET`のプロジェクト/ソリューションファイルは利用者ごとにファイル名が異なるため、
@@ -95,10 +96,13 @@ _DOTNET_SLN_PROJECT_LINE = re.compile(
 """`.sln`の`Project(...) = ..., "relative/path/to/AppA.csproj", ...`行を抽出する正規表現。"""
 
 
+_DOTNET_SLNX_PROJECT = re.compile(r"""<!--.*?-->|<Project\b[^>]*?\bPath\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.DOTALL)
+
+
 def _read_dotnet_solution_projects(path: pathlib.Path) -> set[pathlib.Path]:
     result: set[pathlib.Path] = set()
     try:
-        sln_files = list(path.glob("*.sln"))
+        sln_files = [*path.glob("*.sln"), *path.glob("*.slnx")]
     except OSError:
         return result
     for sln in sln_files:
@@ -106,9 +110,14 @@ def _read_dotnet_solution_projects(path: pathlib.Path) -> set[pathlib.Path]:
             text = sln.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             continue
-        for match in _DOTNET_SLN_PROJECT_LINE.finditer(text):
-            rel = match.group(1).replace("\\", "/")
-            project_path = (path / rel).resolve()
+        if sln.suffix == ".slnx":
+            projects = [
+                html.unescape(double or single) for double, single in _DOTNET_SLNX_PROJECT.findall(text) if double or single
+            ]
+        else:
+            projects = _DOTNET_SLN_PROJECT_LINE.findall(text)
+        for project in projects:
+            project_path = (path / project.replace("\\", "/")).resolve()
             result.add(project_path.parent)
     return result
 

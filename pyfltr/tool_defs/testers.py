@@ -97,7 +97,7 @@ COMMANDS: dict[str, CommandInfo] = {
     "dotnet-test": CommandInfo(
         parser=FunctionRef[[str], list[ErrorLocation]]("pyfltr.parsing.native", "parse_dotnet_test"),
         type="tester",
-        targets=["*.cs", "*.csproj", "*.sln", "Directory.Build.props"],
+        targets=["*.cs", "*.csproj", "*.sln", "*.slnx", "Directory.Build.props"],
         serial_group="dotnet",
         fixed_cost=5.0,
         allows_external_paths=False,

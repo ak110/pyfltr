@@ -79,7 +79,7 @@ COMMANDS: dict[str, CommandInfo] = {
     "dotnet-build": CommandInfo(
         parser=FunctionRef[[str], list[ErrorLocation]]("pyfltr.parsing.native", "parse_dotnet_build"),
         type="linter",
-        targets=["*.cs", "*.csproj", "*.sln", "Directory.Build.props"],
+        targets=["*.cs", "*.csproj", "*.sln", "*.slnx", "Directory.Build.props"],
         serial_group="dotnet",
         fixed_cost=5.0,
         bin_spec=BinToolSpec(bin_name="dotnet", mise_backend="dotnet"),

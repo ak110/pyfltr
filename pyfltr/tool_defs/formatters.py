@@ -121,7 +121,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "dotnet-format": CommandInfo(
         type="formatter",
-        targets=["*.cs", "*.csproj", "*.sln", "Directory.Build.props", ".editorconfig"],
+        targets=["*.cs", "*.csproj", "*.sln", "*.slnx", "Directory.Build.props", ".editorconfig"],
         serial_group="dotnet",
         fixed_cost=2.0,
         bin_spec=BinToolSpec(bin_name="dotnet", mise_backend="dotnet"),
