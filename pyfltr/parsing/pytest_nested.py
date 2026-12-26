@@ -10,7 +10,8 @@ PYTEST_SESSION_END_RE = re.compile(r"^=+ .* in \d+(?:\.\d+)?s.*=+$")
 
 
 PYTEST_QUIET_SESSION_END_RE = re.compile(
-    r"^(?:\d+ \w+(?:, \d+ \w+)*|no tests ran) in \d+(?:\.\d+)?s(?: \((?:\d+ days?, )?\d+:\d{2}:\d{2}\))?$"
+    r"^(?:\d+ (?:subtests )?\w+(?:, \d+ (?:subtests )?\w+)*|no tests ran)"
+    r" in \d+(?:\.\d+)?s(?: \((?:\d+ days?, )?\d+:\d{2}:\d{2}\))?$"
 )
 
 
@@ -27,16 +28,20 @@ PYTEST_NESTED_RUN_MARKER_RES = (
 )
 
 
+def _plain_line(line: str) -> str:
+    return pyfltr.parsing.pytest_common.ANSI_SGR_RE.sub("", line).rstrip()
+
+
 def pytest_parent_summary_start(output: str) -> int:
     lines = output.split("\n")
     limit = pytest_parent_tail_index(lines)
     for following in range(limit + 1, len(lines)):
-        if PYTEST_SESSION_START_RE.fullmatch(lines[following].rstrip("\r")):
+        if PYTEST_SESSION_START_RE.fullmatch(_plain_line(lines[following])):
             break
         if is_pytest_nested_run_marker(lines[following]):
             limit = len(lines)
             break
-    heads = [index for index, line in enumerate(lines[:limit]) if PYTEST_SUMMARY_HEAD_RE.fullmatch(line.rstrip())]
+    heads = [index for index, line in enumerate(lines[:limit]) if PYTEST_SUMMARY_HEAD_RE.fullmatch(_plain_line(line))]
     for index in reversed(heads):
         if any(is_pytest_nested_run_marker(lines[following]) for following in range(index + 1, limit)):
             continue
@@ -45,11 +50,12 @@ def pytest_parent_summary_start(output: str) -> int:
 
 
 def is_pytest_nested_run_marker(line: str) -> bool:
-    return any(pattern.fullmatch(line.rstrip("\r")) for pattern in PYTEST_NESTED_RUN_MARKER_RES)
+    plain = pyfltr.parsing.pytest_common.ANSI_SGR_RE.sub("", line).rstrip("\r")
+    return any(pattern.fullmatch(plain) for pattern in PYTEST_NESTED_RUN_MARKER_RES)
 
 
 def has_pytest_summary_head(output: str) -> bool:
-    return any(PYTEST_SUMMARY_HEAD_RE.fullmatch(line.rstrip()) for line in output.split("\n"))
+    return any(PYTEST_SUMMARY_HEAD_RE.fullmatch(_plain_line(line)) for line in output.split("\n"))
 
 
 def pytest_child_run_ranges(
@@ -65,9 +71,7 @@ def pytest_child_run_ranges(
             limit = len(lines)
             break
     parent_header_index = -1
-    if limit < len(lines) and PYTEST_SESSION_END_RE.fullmatch(
-        pyfltr.parsing.pytest_common.ANSI_SGR_RE.sub("", lines[limit]).rstrip()
-    ):
+    if limit < len(lines) and PYTEST_SESSION_END_RE.fullmatch(_plain_line(lines[limit])):
         first = next(
             (
                 index
@@ -76,12 +80,10 @@ def pytest_child_run_ranges(
             ),
             -1,
         )
-        if first >= 0 and not any(
-            _is_pytest_result_line(pyfltr.parsing.pytest_common.ANSI_SGR_RE.sub("", line).rstrip()) for line in lines[:first]
-        ):
+        if first >= 0 and not any(_is_pytest_result_line(_plain_line(line)) for line in lines[:first]):
             depth_stack: list[int] = []
             for index, line in enumerate(lines[: limit + 1]):
-                clean = pyfltr.parsing.pytest_common.ANSI_SGR_RE.sub("", line).rstrip()
+                clean = _plain_line(line)
                 if re.search(r"=+ test session starts =+$", clean):
                     depth_stack.append(index)
                 elif PYTEST_SESSION_END_RE.fullmatch(clean) and depth_stack and depth_stack.pop() == first:
@@ -93,7 +95,7 @@ def pytest_child_run_ranges(
     summary_start = pytest_parent_summary_start(output)
     parent_tests = summary_tests(output[summary_start:]) if summary_start >= 0 else set()
     for index, line in enumerate(lines):
-        clean = pyfltr.parsing.pytest_common.ANSI_SGR_RE.sub("", line).rstrip()
+        clean = _plain_line(line)
         if re.search(r"=+ test session starts =+$", clean):
             if index != parent_header_index:
                 stack.append(index)
@@ -104,7 +106,7 @@ def pytest_child_run_ranges(
                 parent_files = {file for file, _ in parent_tests}
                 if not parent_files:
                     prefix = "\n".join(lines[:start])
-                    failures_start = prefix.find("= FAILURES =")
+                    failures_start = pyfltr.parsing.pytest_common.pytest_section_start(prefix, "FAILURES")
                     if failures_start >= 0:
                         parent_files = {
                             pyfltr.paths.normalize_separators(location["file"])
@@ -168,7 +170,7 @@ def mask_pytest_captured_child_runs(output: str, *, paths: pyfltr.parsing.pytest
 
 def pytest_parent_tail_index(lines: list[str]) -> int:
     for i in range(len(lines) - 1, -1, -1):
-        stripped = lines[i].rstrip()
+        stripped = _plain_line(lines[i])
         if PYTEST_SESSION_END_RE.fullmatch(stripped) or PYTEST_QUIET_SESSION_END_RE.fullmatch(stripped):
             return i
     return len(lines)

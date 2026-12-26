@@ -2,6 +2,7 @@ import collections.abc
 import dataclasses
 import pathlib
 import re
+import typing
 
 import pyfltr.paths
 from pyfltr.parsing.common import is_project_path
@@ -194,11 +195,21 @@ def pytest_traceback(block: str) -> str:
 ANSI_SGR_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
+def pytest_section_start(output: str, title: typing.Literal["ERRORS", "FAILURES"]) -> int:
+    match = re.search(rf"^={{3,}} {title} ={{3,}}[ \t\r]*$", output, re.MULTILINE)
+    return match.start() if match is not None else -1
+
+
+def pytest_block_name(test_id: str) -> str:
+    function, bracket, parameters = test_id.partition("[")
+    return function.replace("::", ".") + bracket + parameters
+
+
 def parse_pytest_summary(output: str) -> dict[tuple[str, str], str | None]:
     summary: dict[tuple[str, str], str | None] = {}
     for match in PYTEST_SUMMARY_RE.finditer(output):
         file_path = pyfltr.paths.normalize_separators(match.group("file"))
-        test_name = match.group("test").replace("::", ".")
+        test_name = pytest_block_name(match.group("test"))
         raw_message = match.group("message")
         summary[(file_path, test_name)] = raw_message.strip() if raw_message is not None else None
     return summary
@@ -208,7 +219,7 @@ def parse_pytest_error_summary(output: str) -> dict[tuple[str, str], str | None]
     errors: dict[tuple[str, str], str | None] = {}
     for match in PYTEST_ERROR_SUMMARY_RE.finditer(output):
         file_path = pyfltr.paths.normalize_separators(match.group("file"))
-        test_name = (match.group("test") or "").replace("::", ".")
+        test_name = pytest_block_name(match.group("test") or "")
         raw_message = match.group("message")
         errors[(file_path, test_name)] = raw_message.strip() if raw_message is not None else None
     return errors

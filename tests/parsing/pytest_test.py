@@ -2128,3 +2128,88 @@ ERROR parent_test.py::test_p2 - RuntimeError: parent fixture boom
         ("parent_test.py", 0, "test_p1: setup error: RuntimeError: parent fixture boom (conftest.py:8)"),
         ("parent_test.py", 0, "test_p2: setup error: RuntimeError: parent fixture boom (conftest.py:8)"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "summary"),
+    [
+        ("double-colon", "2 failed, 1 passed, 1 error in 0.04s"),
+        ("double-colon-quiet-color", "2 failed, 1 passed, 1 error, 1 subtests passed in 0.08s"),
+    ],
+)
+def test_section_titles_in_output_and_double_colon_ids(name: str, summary: str) -> None:
+    fixtures = json.loads(pathlib.Path(__file__).with_name("data").joinpath("pytest_runs.json").read_text(encoding="utf-8"))
+    output = fixtures[name]
+    assert pyfltr.parsing.pytest.summarize_pytest(output) == summary
+    assert [(error.file, error.line, error.message) for error in pyfltr.parsing.pytest.parse_pytest(output)] == [
+        ("a_test.py", 7, "TestFoo.test_bar[a::b]: AssertionError: assert 'a::b' == 'x'"),
+        ("a_test.py", 25, "test_out: AssertionError: assert '= FAILURES =' == 'y'"),
+        ("a_test.py", 14, "test_err[c::d]: setup error: RuntimeError: setup"),
+    ]
+
+
+def test_crashed_test_with_double_colon_id_is_reported_once() -> None:
+    output = (
+        "=================================== FAILURES ===================================\n"
+        "________________________________ crash_test.py _________________________________\n"
+        "[gw0] linux -- Python 3.15.3 /sample/bin/python\n"
+        "worker 'gw0' crashed while running 'crash_test.py::TestFoo::test_crash[a::b]'\n"
+        "=========================== short test summary info ============================\n"
+        "FAILED crash_test.py::TestFoo::test_crash[a::b] - worker 'gw0' crashed while running '...\n"
+        "1 failed in 1.09s\n"
+    )
+    errors = pyfltr.parsing.pytest.parse_pytest(output)
+    assert len(errors) == 1
+    assert "TestFoo::test_crash[a::b]" in errors[0].message
+
+
+@pytest.mark.parametrize("summary", ["no tests ran in 0.01s", "1 passed in 61.00s (0:01:01)", "3 passed, 1 warning in 0.10s"])
+def test_quiet_summary(summary: str) -> None:
+    assert pyfltr.parsing.pytest.summarize_pytest(f".  [100%]\n{summary}\n") == summary
+
+
+def test_colored_parent_summary_position() -> None:
+    fixtures = json.loads(pathlib.Path(__file__).with_name("data").joinpath("pytest_runs.json").read_text(encoding="utf-8"))
+    output = fixtures["double-colon-quiet-color"]
+    start = pyfltr.parsing.pytest_nested.pytest_parent_summary_start(output)
+    assert (
+        output[start:].splitlines()[0]
+        == "\x1b[36m\x1b[1m=========================== short test summary info ============================\x1b[0m"
+    )
+
+
+def test_error_section_ends_before_failures_in_line_style() -> None:
+    output = (
+        "EF                                                                       [100%]\n"
+        "==================================== ERRORS ====================================\n"
+        "__________________________ ERROR at setup of test_err __________________________\n"
+        "E   RuntimeError: setup\n"
+        "=================================== FAILURES ===================================\n"
+        "E   AssertionError\n"
+        "line_test.py:14: AssertionError\n"
+        "=========================== short test summary info ============================\n"
+        "FAILED line_test.py::test_fail - AssertionError\n"
+        "ERROR line_test.py::test_err - RuntimeError: setup\n"
+        "1 failed, 1 error in 0.01s\n"
+    )
+    assert [(error.line, error.message) for error in pyfltr.parsing.pytest.parse_pytest(output)] == [
+        (14, "test_fail: AssertionError"),
+        (0, "test_err: setup error: RuntimeError: setup"),
+    ]
+
+
+@pytest.mark.parametrize("name", ["nested-quiet-child-line", "nested-quiet-color-child-line", "nested-quiet-color-both-line"])
+def test_quiet_child_does_not_hide_or_add_failures(name: str) -> None:
+    fixtures = json.loads(pathlib.Path(__file__).with_name("data").joinpath("pytest_runs.json").read_text(encoding="utf-8"))
+    errors = pyfltr.parsing.pytest.parse_pytest(fixtures[name])
+    assert [(error.line, error.message.split(":")[0]) for error in errors] == [
+        (5, "test_first"),
+        (10, "test_runs_child"),
+        (14, "test_last"),
+    ]
+
+
+def test_colored_quiet_child_keeps_parent_failures_without_summary() -> None:
+    fixtures = json.loads(pathlib.Path(__file__).with_name("data").joinpath("pytest_runs.json").read_text(encoding="utf-8"))
+    errors = pyfltr.parsing.pytest.parse_pytest(fixtures["nested-quiet-color-child-line-rN"])
+    assert [error.line for error in errors if error.file == "p_yes_test.py"] == [5, 10, 14]

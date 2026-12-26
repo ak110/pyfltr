@@ -60,7 +60,7 @@ def parse_pytest_errors(
 ) -> list[ErrorLocation]:
     consumed: set[tuple[str, str]] = set()
     results: list[ErrorLocation] = []
-    errors_start = output.find("= ERRORS =")
+    errors_start = pyfltr.parsing.pytest_common.pytest_section_start(output, "ERRORS")
     if errors_start >= 0 and not 0 <= failures_start < errors_start:
         section = output[errors_start : summary_start if summary_start > errors_start else len(output)]
         frame_re = re.compile(
@@ -74,6 +74,9 @@ def parse_pytest_errors(
         for index, block_head in enumerate(blocks):
             block_end = blocks[index + 1].start() if index + 1 < len(blocks) else len(section)
             block = section[block_head.end() : block_end]
+            next_section = pyfltr.parsing.pytest_common.pytest_section_start(block, "FAILURES")
+            if next_section >= 0:
+                block = block[:next_section]
             owner = _pytest_error_owner(block_head)
             if owner is None:
                 continue
@@ -236,7 +239,7 @@ def parse_pytest(
     end = prepared.summary_start if prepared.summary_start > prepared.failures_start else len(prepared.output)
     section = prepared.output[prepared.failures_start : end]
     blocks = list(pyfltr.parsing.pytest_common.PYTEST_BLOCK_HEAD_RE.finditer(section))
-    if blocks:
+    if _has_parent_failure_block(section, blocks, prepared):
         results = _parse_pytest_failure_blocks(
             section, blocks, prepared.summary, consumed, prepared.paths, prepared.summary_start
         )
@@ -245,6 +248,19 @@ def parse_pytest(
     results.extend(parse_pytest_from_summary(prepared.summary, consumed))
     results.extend(prepared.error_results)
     return results
+
+
+def _has_parent_failure_block(section: str, blocks: list[re.Match[str]], prepared: "_PytestInput") -> bool:
+    known_tests = {test for _, test in prepared.summary} if prepared.summary and prepared.summary_start >= 0 else None
+    first_captured = pyfltr.parsing.pytest_common.PYTEST_CAPTURED_SECTION_RE.search(section)
+    return any(
+        not pyfltr.parsing.pytest_nested.is_unlisted_child_block(
+            known_tests,
+            after_captured=first_captured is not None and block.start() > first_captured.start(),
+            test_name=block.group("test_name").strip().removeprefix("[doctest] "),
+        )
+        for block in blocks
+    )
 
 
 @dataclasses.dataclass
@@ -258,10 +274,12 @@ class _PytestInput:
 
 
 def _prepare_pytest_input(output: str, path_base: pathlib.Path | None, start_cwd: pathlib.Path | None) -> _PytestInput:
+    if pyfltr.parsing.pytest_common.ANSI_SGR_RE.search(output.rstrip().rsplit("\n", 1)[-1]) is not None:
+        output = pyfltr.parsing.pytest_common.ANSI_SGR_RE.sub("", output)
     paths = pyfltr.parsing.pytest_common.pytest_paths(output, path_base, start_cwd)
     output = pyfltr.parsing.pytest_nested.mask_pytest_captured_child_runs(output, paths=paths)
 
-    failures_start = output.find("= FAILURES =")
+    failures_start = pyfltr.parsing.pytest_common.pytest_section_start(output, "FAILURES")
     summary_start = pyfltr.parsing.pytest_nested.pytest_parent_summary_start(output)
 
     if summary_start >= 0:
@@ -326,6 +344,13 @@ def _parse_pytest_lines(
                     break
         if matched_key is None:
             matched_key = pyfltr.parsing.pytest_common.match_truncated_summary(summary, consumed, message)
+        if (
+            captured
+            and matched_key is None
+            and summary
+            and not dataclasses.replace(paths, known_files={file for file, _ in summary}).known(file_path)
+        ):
+            continue
         if pyfltr.parsing.pytest_common.PYTEST_LEGACY_FILE_RE.fullmatch(file_path) is None:
             if doctest_location:
                 continue
@@ -475,7 +500,7 @@ def _parse_pytest_crash(
     file_path = pyfltr.paths.normalize_separators(crash_match.group("file"))
     crashed_test = crash_match.group("test")
     if pyfltr.parsing.pytest_common.PYTEST_LEGACY_FILE_RE.fullmatch(file_path) is None:
-        crashed_name = crashed_test.replace("::", ".")
+        crashed_name = pyfltr.parsing.pytest_common.pytest_block_name(crashed_test)
         block_name = pyfltr.paths.normalize_separators(test_name)
         if block_name not in (file_path, crashed_name):
             return None
@@ -485,7 +510,7 @@ def _parse_pytest_crash(
         if not dataclasses.replace(paths, known_files=owners).known(file_path):
             return None
     if pyfltr.parsing.pytest_nested.is_unlisted_child_block(
-        known_tests, after_captured=after_captured, test_name=crashed_test.replace("::", ".")
+        known_tests, after_captured=after_captured, test_name=pyfltr.parsing.pytest_common.pytest_block_name(crashed_test)
     ):
         return None
     result = ErrorLocation(
@@ -495,13 +520,16 @@ def _parse_pytest_crash(
         command="pytest",
         message=(f"{crashed_test}: worker '{crash_match.group('worker')}' crashed while running {file_path}::{crashed_test}"),
     )
-    pyfltr.parsing.pytest_common.consume_summary_test(summary, consumed, crashed_test.replace("::", "."), file_path)
+    pyfltr.parsing.pytest_common.consume_summary_test(
+        summary, consumed, pyfltr.parsing.pytest_common.pytest_block_name(crashed_test), file_path
+    )
 
     return result
 
 
 def summarize_pytest(output: str) -> str | None:
-    match = re.search(r"=+ (.+?) =+\s*$", output)
-    if match is None:
-        return None
-    return match.group(1)
+    last_line = pyfltr.parsing.pytest_common.ANSI_SGR_RE.sub("", output).rstrip().rsplit("\n", 1)[-1]
+    match = re.search(r"=+ (.+?) =+$", last_line)
+    if match is not None:
+        return match.group(1)
+    return last_line if pyfltr.parsing.pytest_nested.PYTEST_QUIET_SESSION_END_RE.fullmatch(last_line) else None
