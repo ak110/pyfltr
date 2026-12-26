@@ -1321,3 +1321,28 @@ def test_summary_completion_fields(tmp_path: pathlib.Path) -> None:
     assert early_exit["files_reached"] == 0
     assert not early_exit["completed_commands"]
     assert not early_exit["incomplete_commands"]
+
+
+@pytest.mark.parametrize("max_chars", [1, 10, 17, 18, 19, 40, 100])
+@pytest.mark.parametrize("max_lines", [0, 2])
+def test_message_truncation_stays_within_small_limit(max_chars: int, max_lines: int) -> None:
+    output = "".join(f"line {index}\n" for index in range(50))
+    result = pyfltr.command.core_.CommandResult(
+        command="shellcheck",
+        command_type="linter",
+        commandline=["shellcheck"],
+        returncode=1,
+        files=1,
+        output=output,
+        elapsed=0.1,
+        archived=True,
+    )
+    config = pyfltr.config.config.create_default_config()
+    config.values["jsonl-message-max-chars"] = max_chars
+    config.values["jsonl-message-max-lines"] = max_lines
+    record = json.loads(pyfltr.output.jsonl.build_command_lines(result, config)[-1])
+
+    assert 0 < len(record["message"]) <= max_chars
+    truncated = record["truncated"]
+    assert truncated["chars"] == len(output)
+    assert truncated["head_chars"] + truncated["tail_chars"] <= max_chars

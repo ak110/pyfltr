@@ -17,12 +17,13 @@ _SEVERITY_TO_KIND: dict[str | None, str] = {
 
 def build_workflow_command(error: pyfltr.diagnostics.ErrorLocation) -> str:
     kind = _SEVERITY_TO_KIND.get(error.severity, "warning")
-    props = [f"file={_escape_property(error.file)}", f"line={error.line}"]
-    if error.end_line is not None:
-        props.append(f"endLine={error.end_line}")
+    begin, end = pyfltr.output.positions.publishable_lines(error)
+    props = [f"file={_escape_property(error.file)}", f"line={begin}"]
+    if end is not None:
+        props.append(f"endLine={end}")
     if pyfltr.output.positions.is_publishable_column(error, error.col):
         props.append(f"col={error.col}")
-    if pyfltr.output.positions.is_publishable_column(error, error.end_col):
+    if end == error.end_line and pyfltr.output.positions.is_publishable_column(error, error.end_col):
         props.append(f"endColumn={error.end_col}")
     title = f"{error.command}: {error.rule}" if error.rule else error.command
     props.append(f"title={_escape_property(title)}")

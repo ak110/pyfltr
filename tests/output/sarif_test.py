@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import pyfltr.config.config
 import pyfltr.output.sarif
 import pyfltr.parsing.entry
@@ -128,6 +130,23 @@ def test_build_sarif_omits_columns_less_than_one() -> None:
 
     region = sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"]
     assert region == {"startLine": 10, "endLine": 10}
+
+
+@pytest.mark.parametrize(
+    ("line", "end_line", "expected"),
+    [
+        (0, None, {"startLine": 1}),
+        (0, 0, {"startLine": 1}),
+        (5, 3, {"startLine": 5, "startColumn": 2}),
+    ],
+)
+def test_build_sarif_keeps_region_within_schema(line: int, end_line: int | None, expected: dict[str, int]) -> None:
+    error = _make_error("pytest", "tests/a_test.py", line, "msg", col=2)
+    error.end_line = end_line
+    error.end_col = 4 if end_line is not None else None
+    result = _make_result("pytest", returncode=1, errors=[error])
+    sarif = pyfltr.output.sarif.build_sarif([result], pyfltr.config.config.create_default_config(), exit_code=1)
+    assert sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"] == expected
 
 
 def test_build_sarif_omits_textlint_columns() -> None:

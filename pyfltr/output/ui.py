@@ -147,6 +147,9 @@ class UIApp(App):
         self._only_failed_targets = only_failed_targets
         self.results: list[pyfltr.command.core_.CommandResult] = []
         self.lock = threading.Lock()
+        """画面側も取得する状態のロック。保持したまま`call_from_thread`を呼ぶとデッドロックする。 pyfltr: allow-comment"""
+        self._completion_lock = threading.Lock()
+        """ツールの完了表示を1件ずつ画面へ送るロック。ワーカーだけが取得する。 pyfltr: allow-comment"""
         self.ctrl_c_timeout: float = 1.0
         self._start_times: dict[str, float] = {}
         self._phase: _Running | _Stopping | _Exited = _Running()
@@ -274,7 +277,9 @@ class UIApp(App):
 
     def _update_elapsed_times(self) -> None:
         table = self.query_one("#summary-table", DataTable)
-        for command, start_time in self._start_times.items():
+        with self.lock:
+            start_times = list(self._start_times.items())
+        for command, start_time in start_times:
             elapsed = time.perf_counter() - start_time
             table.update_cell(command, "time", f"{elapsed:.1f}s…")
 
@@ -375,7 +380,8 @@ class UIApp(App):
                     command, self.config, reason="Ctrl+C により中断しました。", interrupted=True
                 )
 
-            self._start_times[command] = time.perf_counter()
+            with self.lock:
+                self._start_times[command] = time.perf_counter()
             self._safe_call_from_thread(self._update_summary, command, "running")
 
             self._safe_call_from_thread(
@@ -416,8 +422,9 @@ class UIApp(App):
                     command, self.config, reason="Ctrl+C により中断しました。", interrupted=True
                 )
 
-        with self.lock:
-            self._start_times.pop(command, None)
+        with self._completion_lock:
+            with self.lock:
+                self._start_times.pop(command, None)
 
             self._safe_call_from_thread(
                 self._update_summary,

@@ -5,6 +5,7 @@ import typing
 
 import pyfltr.command.core_
 import pyfltr.diagnostics
+import pyfltr.output.positions
 import pyfltr.parsing.entry
 
 _SEVERITY_MAP: dict[str | None, str] = {
@@ -27,10 +28,10 @@ def build_code_quality_payload(
 
 def _build_issue(error: pyfltr.diagnostics.ErrorLocation) -> dict[str, typing.Any]:
     check_name = f"{error.command}:{error.rule}" if error.rule else error.command
-    begin = error.line if error.line else 1
+    begin, end = pyfltr.output.positions.publishable_lines(error)
     lines: dict[str, int] = {"begin": begin}
-    if error.end_line is not None and error.end_line >= begin:
-        lines["end"] = error.end_line
+    if end is not None:
+        lines["end"] = end
     return {
         "description": error.message,
         "check_name": check_name,

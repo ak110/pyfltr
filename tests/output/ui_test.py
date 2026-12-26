@@ -1,5 +1,7 @@
+import asyncio
 import inspect
 import time
+import typing
 import unittest.mock
 
 import pytest
@@ -320,3 +322,46 @@ def test_run_commands_with_ui_uses_textual_exit_code(monkeypatch: pytest.MonkeyP
     )
     outcome = pyfltr.output.ui.run_commands_with_ui([], args, base_ctx)
     assert outcome.returncode == 130
+
+
+@pytest.mark.asyncio
+async def test_completion_does_not_block_screen_while_it_reads_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values["pylint"] = True
+    base_ctx = pyfltr.command.core_.ExecutionBaseContext(config=config, all_files=[], cache_store=None, cache_run_id=None)
+    app = pyfltr.output.ui.UIApp(["pylint"], pyfltr.run_options.RunOptions.from_values({"keep_ui": True}), base_ctx)
+    result = pyfltr.command.core_.CommandResult(
+        command="pylint", command_type="linter", commandline=[], returncode=0, files=0, output="", elapsed=0.1
+    )
+    monkeypatch.setattr("pyfltr.command.dispatcher.execute_command", lambda *_args, **_kwargs: result)
+    monkeypatch.setattr(app, "_run_commands", lambda: None)
+    held: list[bool] = []
+    update_summary = app._update_summary  # pylint: disable=protected-access  # 完了表示の最中に画面側から状態を読む順序を固定する。
+
+    def update_while_reading(*args: typing.Any) -> None:
+        held.append(app.lock.locked())
+        update_summary(*args)
+
+    monkeypatch.setattr(app, "_update_summary", update_while_reading)
+    async with app.run_test():
+        await asyncio.to_thread(app._execute_command, "pylint")  # pylint: disable=protected-access  # 上と同じ理由。
+    assert held == [False, False]
+
+
+def test_elapsed_update_tolerates_tools_starting_and_finishing(monkeypatch: pytest.MonkeyPatch) -> None:
+    base_ctx = pyfltr.command.core_.ExecutionBaseContext(
+        config=pyfltr.config.config.create_default_config(), all_files=[], cache_store=None, cache_run_id=None
+    )
+    app = pyfltr.output.ui.UIApp([], pyfltr.run_options.RunOptions.from_values({}), base_ctx)
+    start_times = app._start_times  # pylint: disable=protected-access  # 反復の途中に別のツールの開始を割り込ませる。
+    start_times.update({"pylint": 0.0, "mypy": 0.0})
+    updated: list[str] = []
+
+    def update_cell(command: str, *_args: object) -> None:
+        updated.append(command)
+        start_times.pop("mypy", None)
+        start_times["ruff-check"] = 0.0
+
+    monkeypatch.setattr(app, "query_one", lambda *_args: unittest.mock.Mock(update_cell=update_cell))
+    app._update_elapsed_times()  # pylint: disable=protected-access  # 上と同じ理由。
+    assert updated == ["pylint", "mypy"]

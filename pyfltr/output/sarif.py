@@ -86,12 +86,13 @@ def _build_result_record(
     error: pyfltr.diagnostics.ErrorLocation,
     rule_index: dict[str, int],
 ) -> dict[str, typing.Any]:
-    region: dict[str, typing.Any] = {"startLine": error.line}
+    begin, end = pyfltr.output.positions.publishable_lines(error)
+    region: dict[str, typing.Any] = {"startLine": begin}
     if pyfltr.output.positions.is_publishable_column(error, error.col):
         region["startColumn"] = error.col
-    if error.end_line is not None:
-        region["endLine"] = error.end_line
-    if pyfltr.output.positions.is_publishable_column(error, error.end_col):
+    if end is not None:
+        region["endLine"] = end
+    if end == error.end_line and pyfltr.output.positions.is_publishable_column(error, error.end_col):
         region["endColumn"] = error.end_col
     record: dict[str, typing.Any] = {
         "level": _SEVERITY_TO_LEVEL.get(error.severity, "warning"),

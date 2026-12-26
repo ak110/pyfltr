@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import pyfltr.output.github_annotations
 import pyfltr.parsing.entry
 from tests.conftest import make_error_location as _make_error
@@ -32,6 +34,17 @@ def test_build_workflow_command_without_rule() -> None:
     assert "title=mypy" in line
     assert "[mypy]" in line
     assert "title=mypy%3A" not in line
+
+
+@pytest.mark.parametrize(
+    ("line", "end_line", "position"),
+    [(0, None, "line=1,title="), (0, 0, "line=1,title="), (5, 3, "line=5,col=2,title=")],
+)
+def test_build_workflow_command_keeps_valid_range(line: int, end_line: int | None, position: str) -> None:
+    error = _make_error("pytest", "a_test.py", line, "msg", col=2)
+    error.end_line = end_line
+    error.end_col = 4 if end_line is not None else None
+    assert f"file=a_test.py,{position}" in pyfltr.output.github_annotations.build_workflow_command(error)
 
 
 def test_build_workflow_command_message_escaping() -> None:

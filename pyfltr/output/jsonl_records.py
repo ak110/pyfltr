@@ -424,18 +424,17 @@ def _truncate_message(
         return output, False, 0, 0
 
     char_budget = max_chars if max_chars > 0 else len(output)
-    head_size = max(1, int(char_budget * _DEFAULT_HEAD_RATIO))
-    tail_size = char_budget - head_size
-    overhead = len(_TRUNCATED_MARKER)
-    if tail_size > overhead:
-        tail_size -= overhead
+    content_size = char_budget - len(_TRUNCATED_MARKER)
+    marker = _TRUNCATED_MARKER if content_size > 0 else ""
+    head_size = min(max(1, int(char_budget * _DEFAULT_HEAD_RATIO)), content_size) if marker else 0
+    tail_size = content_size - head_size if marker else char_budget
 
     head_block = output[:head_size]
-    tail_block = output[-tail_size:] if tail_size < len(output) else output
+    tail_block = output[max(0, len(output) - tail_size) :]
 
     if max_lines > 0:
         tail_lines = tail_block.splitlines()
         if len(tail_lines) > max_lines:
             tail_block = "\n".join(tail_lines[-max_lines:])
 
-    return head_block + _TRUNCATED_MARKER + tail_block, True, len(head_block), len(tail_block)
+    return head_block + marker + tail_block, True, len(head_block), len(tail_block)
