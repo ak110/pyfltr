@@ -53,6 +53,10 @@ def test_compile_pattern_ignore_case() -> None:
         ("foo", "FOO", True),
         ("Foo", "foo", False),
         ("Foo", "Foo", True),
+        (r"using\s\S", "USING q", True),
+        (r"Using\s\S", "using q", False),
+        (r"(?P<Name>foo)(?P=Name)", "FOOFOO", True),
+        (r"\\Server", r"\server", False),
     ],
 )
 def test_compile_pattern_smart_case(needle: str, target: str, should_match: bool) -> None:

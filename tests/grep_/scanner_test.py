@@ -245,6 +245,26 @@ def test_filter_by_globs_basic() -> None:
     assert result == [pathlib.Path("a.py"), pathlib.Path("c.py")]
 
 
+@pytest.mark.parametrize(
+    ("glob", "expected"),
+    [
+        ("src/**/*.py", {"src/m.py", "src/a/one.py", "src/a/b/two.py"}),
+        ("**/*.py", {"top.py", "src/m.py", "src/a/one.py", "src/a/b/two.py"}),
+        ("src/**", {"src/m.py", "src/a/one.py", "src/a/b/two.py", "src/a/c.txt"}),
+        ("src/**/b/*.py", {"src/a/b/two.py"}),
+        ("src/*.py", {"src/m.py"}),
+    ],
+)
+@pytest.mark.parametrize("absolute", [False, True])
+def test_filter_by_globs_recursive(tmp_path: pathlib.Path, glob: str, expected: set[str], *, absolute: bool) -> None:
+    root = tmp_path if absolute else pathlib.Path()
+    files = [root / name for name in ("top.py", "src/m.py", "src/a/one.py", "src/a/b/two.py", "src/a/c.txt")]
+    assert set(pyfltr.grep_.scanner.filter_by_globs(files, [glob])) == {root / name for name in expected}
+    if absolute:
+        rooted = str(root / glob)
+        assert set(pyfltr.grep_.scanner.filter_by_globs(files, [rooted])) == {root / name for name in expected}
+
+
 def test_filter_by_globs_empty_returns_all() -> None:
     files = [pathlib.Path("a.py"), pathlib.Path("b.txt")]
     assert pyfltr.grep_.scanner.filter_by_globs(files, []) == files

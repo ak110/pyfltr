@@ -278,6 +278,8 @@ def execute_replace(
     compiled = request.compile([request.pattern])
     _check_replacement(compiled, request.replacement)
     anchor = request.compile([request.within], multiline=False) if request.within is not None else None
+    # 改行を明示したパターンは、`-U`がなくても行をまたぐ置換として使われる。 pyfltr: allow-comment
+    whole_text = request.multiline or pyfltr.grep_.matcher.names_newline(request.pattern, fixed_strings=request.fixed_strings)
     before_ctx, after_ctx = request.context_widths()
     config, expanded = expand_targets(request.targets)
     excluded = {path.resolve() for path in request.exclude_files}
@@ -310,6 +312,7 @@ def execute_replace(
                     before_context=before_ctx,
                     after_context=after_ctx,
                     encoding=request.encoding,
+                    whole_text=whole_text,
                 )
             else:
                 result = pyfltr.grep_.replacer.apply_replace_to_file(
@@ -317,6 +320,7 @@ def execute_replace(
                     compiled,
                     request.replacement,
                     encoding=request.encoding,
+                    whole_text=whole_text,
                 )
         except (UnicodeDecodeError, OSError) as exc:
             pyfltr.grep_.scanner.emit_read_failure_warning("replace", file, exc, encoding=request.encoding)

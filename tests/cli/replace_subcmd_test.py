@@ -908,3 +908,78 @@ def test_replace_reports_encoding_error(
     error = capsys.readouterr().err
     assert "--encoding" in error and "正規表現" not in error
     assert all(target.read_text(encoding="utf-8") == "foo\n" for target in targets)
+
+
+@pytest.mark.parametrize(
+    ("content", "pattern", "options"),
+    [
+        ("import a\nimport b\n", "^import", []),
+        ("a  \nb\n\nc \n", " +$", []),
+        ("a  \n\n\nb\n", r"\s+$", []),
+        ("a\nb\n", r"\Aa|\Ab", []),
+        ("a\nb\n", r"[^\n]+$", []),
+        ("a\u2028b\n", "^b", []),
+        ("\ufeffusing b;\nusing c;\n", "^using", []),
+        ("\ufeffusing b;\nusing c;\n", "using .*", ["-x"]),
+        ("\ufeffusing b;\nusing c;\n", "^using", ["-U"]),
+        ("USING q\nusing r\n", r"using\s\S", ["-S"]),
+        ("", "^", []),
+    ],
+)
+def test_replace_changes_same_positions_as_grep(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str,
+    pattern: str,
+    options: list[str],
+) -> None:
+    target = tmp_path / "sample.txt"
+    original = content.encode("utf-8")
+    target.write_bytes(original)
+    monkeypatch.chdir(tmp_path)
+
+    def run(*args: str) -> list[dict]:
+        pyfltr.cli.main.run([*args, *options, "--output-format=jsonl", str(target)])
+        return [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+
+    matches = [record for record in run("grep", pattern) if record["kind"] == "match"]
+    preview = run("replace", pattern, "X", "--dry-run", "--show-changes")
+    changes = [change for record in preview if record["kind"] == "file_change" for change in record["changes"]]
+    assert [(change["line"], change["col"], change["before_line"]) for change in changes] == [
+        (match["line"], match["col"], match["line_text"]) for match in matches
+    ]
+    assert preview[-1]["total_replacements"] == len(matches)
+    assert bool(matches) is bool(content)
+
+    summary = run("replace", pattern, "X")[-1]
+    if content:
+        assert target.read_bytes().startswith(b"\xef\xbb\xbf") is content.startswith("\ufeff")
+        assert pyfltr.cli.main.run(["replace", "--undo", summary["replace_id"]]) == 0
+    assert target.read_bytes() == original
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_replace_undo_from_another_directory(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    force: bool,
+) -> None:
+    source = tmp_path / "src"
+    other = tmp_path / "sub"
+    (source / "a").mkdir(parents=True)
+    (other / "a").mkdir(parents=True)
+    target = source / "a" / "deep.py"
+    target.write_bytes(b"foo\r\n")
+    monkeypatch.chdir(source)
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--output-format=jsonl", "a"]) == 0
+    replace_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    assert target.read_bytes() == b"bar\r\n"
+
+    monkeypatch.chdir(other)
+    assert pyfltr.cli.main.run(["replace", "--undo", replace_id, *(["--force"] if force else [])]) == 0
+
+    assert target.read_bytes() == b"foo\r\n"
+    assert not list((other / "a").iterdir())

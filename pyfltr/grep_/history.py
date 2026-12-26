@@ -149,6 +149,7 @@ class ReplaceHistoryStore:
         meta = {
             "replace_id": replace_id,
             "saved_at": pyfltr.timestamps.now_iso(),
+            "cwd": pyfltr.paths.normalize_separators(pathlib.Path.cwd()),
             "command": _command_meta_to_dict(command_meta),
             "files": files_meta,
         }
@@ -219,13 +220,13 @@ class ReplaceHistoryStore:
 
         # 照合に使ったバイト列をそのまま書込みの照合元にし、読み直さない。  pyfltr: allow-comment
         # 読み直すと、照合と読み直しの間に入った別の編集を照合元に取り込み、上書きしてしまう。  pyfltr: allow-comment
+        paths = [_entry_path(meta, entry) for entry in entries]
         currents: list[bytes | None] = []
-        for entry in entries:
-            file_path = pathlib.Path(entry["file"])
+        for file_path in paths:
             currents.append(file_path.read_bytes() if file_path.exists() else None)
 
         if not force:
-            mismatched: list[pathlib.Path] = []
+            mismatched = False
             for entry, current in zip(entries, currents, strict=True):
                 current_hash: str | None = None
                 if current is not None:
@@ -235,13 +236,12 @@ class ReplaceHistoryStore:
                     else:
                         current_hash = hashlib.sha256(_decode_like_read_text(current, encoding).encode("utf-8")).hexdigest()
                 if current_hash != entry["after_hash"]:
-                    mismatched.append(pathlib.Path(entry["file"]))
+                    mismatched = True
             if mismatched:
-                return [], [pathlib.Path(entry["file"]) for entry in entries], warnings
+                return [], paths, warnings
 
         updates: list[pyfltr.grep_.transaction.FileUpdate] = []
-        for entry, current in zip(entries, currents, strict=True):
-            file_path = pathlib.Path(entry["file"])
+        for entry, file_path, current in zip(entries, paths, currents, strict=True):
             before_bytes_path = files_dir / entry["sanitized"] / _BEFORE_BYTES_FILENAME
             restored_bytes = (
                 before_bytes_path.read_bytes() if before_bytes_path.exists() else entry["before_content"].encode(encoding)
@@ -289,6 +289,14 @@ class ReplaceHistoryStore:
             meta_filename=_META_FILENAME,
             timestamp_key="saved_at",
         )
+
+
+def _entry_path(meta: dict[str, typing.Any], entry: dict[str, typing.Any]) -> pathlib.Path:
+    file = pathlib.Path(entry["file"])
+    base = meta.get("cwd")
+    if not isinstance(base, str) or pathlib.Path(base) == pathlib.Path.cwd():
+        return file
+    return pathlib.Path(base) / file
 
 
 def _decode_like_read_text(data: bytes, encoding: str) -> str:
