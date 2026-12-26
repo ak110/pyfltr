@@ -212,9 +212,9 @@ async def test_show_run_diagnostics_returns_requested_message_range(tmp_path: pa
     ("tool_name", "use_existing_run", "expected_message"),
     [
         ("show_run_diagnostics", False, "run_id が見つかりません"),
-        ("show_run_diagnostics", True, "`show_run`ツール でrun"),
+        ("show_run_diagnostics", True, "`show_run`"),
         ("show_run_output", False, "run_id が見つかりません"),
-        ("show_run_output", True, "`show_run`ツール でrun"),
+        ("show_run_output", True, "`show_run`"),
     ],
     ids=["diagnostics-unknown-run", "diagnostics-unsaved-command", "output-unknown-run", "output-unsaved-command"],
 )
@@ -226,7 +226,11 @@ async def test_tool_error_message_reaches_client(
         result = await client.call_tool(tool_name, {"run_id": run_id, "commands": ["textlint"]})
     assert result.is_error
     texts = [content.text for content in result.content if isinstance(content, mcp_types.TextContent)]
-    assert any(expected_message in text for text in texts), texts
+    message = "\n".join(texts)
+    assert expected_message in message
+    if use_existing_run:
+        assert "textlint" in message
+        assert message.count(run_id) == 1
 
 
 def test_execute_mcp_start_failure_guides_troubleshooting(
