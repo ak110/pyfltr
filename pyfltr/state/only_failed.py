@@ -201,7 +201,7 @@ def _extract_failed_files_for_tool(
         diagnostics = []
 
     failed_files = {d["file"] for d in diagnostics if isinstance(d.get("file"), str)}
-    if not failed_files:
+    if not failed_files or "" in failed_files:
         return ToolTargets.fallback_default()
 
     failed_keys = {pyfltr.paths.to_match_key(f, start_cwd=start_cwd) for f in failed_files}

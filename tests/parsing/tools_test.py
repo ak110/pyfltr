@@ -1553,6 +1553,15 @@ def test_parse_semgrep_json() -> None:
     assert errors[1].severity == "warning"
 
 
+@pytest.mark.parametrize(
+    ("severity", "expected"), [("CRITICAL", "error"), ("HIGH", "error"), ("MEDIUM", "warning"), ("LOW", "info")]
+)
+def test_parse_semgrep_json_severity(severity: str, expected: str) -> None:
+    result = {"check_id": "rule", "path": "a.py", "start": {"line": 1}, "extra": {"severity": severity, "message": "m"}}
+    errors = pyfltr.parsing.entry.parse_errors("semgrep", json.dumps({"results": [result], "errors": []}))
+    assert [error.severity for error in errors] == [expected]
+
+
 def test_parse_semgrep_json_empty() -> None:
     assert pyfltr.parsing.entry.parse_errors("semgrep", json.dumps({"results": [], "errors": []})) == []
     assert pyfltr.parsing.entry.parse_errors("semgrep", "not json") == []

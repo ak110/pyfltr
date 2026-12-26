@@ -58,6 +58,18 @@ def test_apply_filter_builds_per_tool_targets(_only_failed_cache: pathlib.Path) 
     assert targets["mypy"].files == (pathlib.Path("b.py"),)
 
 
+@pytest.mark.parametrize("files", [[""], ["", "a.py"]])
+def test_apply_filter_reruns_whole_tool_for_diagnostic_without_file(_only_failed_cache: pathlib.Path, files: list[str]) -> None:
+    errors = [_make_error("mypy", file, 1, "e") for file in files]
+    _seed_run(_only_failed_cache, commands=["mypy"], exit_code=1, tool_results=[("mypy", 1, "", errors)])
+    args = pyfltr.run_options.RunOptions.from_values({"only_failed": True})
+    commands, targets, exit_early = _apply_filter(args, ["mypy"], [pathlib.Path("a.py"), pathlib.Path("b.py")])
+
+    assert exit_early is False
+    assert commands == ["mypy"]
+    assert targets == {"mypy": pyfltr.command.only_failed.ToolTargets.fallback_default()}
+
+
 @pytest.mark.parametrize("separator", ["\x85", "\u2028", "\u2029"])
 def test_apply_filter_reads_diagnostics_with_special_line_separators(_only_failed_cache: pathlib.Path, separator: str) -> None:
     message = f"before{separator}after"

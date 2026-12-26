@@ -63,7 +63,7 @@ def normalize_severity(value: typing.Any) -> str | None:
     lowered = value.strip().lower()
     if not lowered:
         return None
-    if lowered in ("error", "fatal", "high"):
+    if lowered in ("error", "fatal", "critical", "high"):
         return "error"
     if lowered in ("warning", "warn", "medium"):
         return "warning"
@@ -137,9 +137,9 @@ def parse_with_pattern(command: str, output: str, pattern: str) -> list[ErrorLoc
         if match is None:
             continue
         groups = match.groupdict()
-        file_path = groups.get(ErrorPatternGroup.FILE, "")
-        line_str = groups.get(ErrorPatternGroup.LINE, "0")
-        message = groups.get(ErrorPatternGroup.MESSAGE) or ""
+        file_path = groups.get(ErrorPatternGroup.FILE) or ""
+        line_str = groups.get(ErrorPatternGroup.LINE) or "0"
+        message = groups.get(ErrorPatternGroup.MESSAGE) or match.group()
         try:
             line_num = int(line_str)
         except ValueError:

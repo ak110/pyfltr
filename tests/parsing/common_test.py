@@ -1,3 +1,5 @@
+import pytest
+
 import pyfltr.diagnostics
 import pyfltr.output.diagnostics
 import pyfltr.parsing.entry
@@ -28,6 +30,21 @@ def test_parse_errors_custom_pattern_normalizes_end_position() -> None:
     assert errors[0].end_col is None
     assert errors[1].end_line == 5
     assert errors[1].end_col == 9
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        ("a.txt:3: problem", ("a.txt", 3, "problem")),
+        ("a.txt: problem", ("a.txt", 0, "problem")),
+        (":3: problem", ("", 3, "problem")),
+        ("a.txt:3: ", ("a.txt", 3, "a.txt:3:")),
+    ],
+)
+def test_parse_errors_keeps_diagnostic_without_required_group(output: str, expected: tuple[str, int, str]) -> None:
+    pattern = r"^(?P<file>[^:\s]+)?(?::(?P<line>\d+))?: (?P<message>.+)?"
+    errors = pyfltr.parsing.entry.parse_errors("custom-tool", output, error_pattern=pattern)
+    assert [(error.file, error.line, error.message) for error in errors] == [expected]
 
 
 def test_extract_last_line_skips_separators() -> None:

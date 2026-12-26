@@ -400,3 +400,38 @@ def test_builtin_fix_processing_failure_survives_normal_success(
     run_id = store.list_runs(limit=1)[0].run_id
     assert store.read_tool_meta(run_id, "ruff-check")["status"] == "failed"
     assert "Permission denied" in store.read_tool_output(run_id, "ruff-check")
+
+
+def test_custom_diagnostic_without_line_is_reported_with_other_records(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], mocker: typing.Any
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[tool.pyfltr.custom-commands.whole-file]
+type = "linter"
+path = "whole-file"
+targets = ["*.txt"]
+error-pattern = '(?P<file>[^:\\s]+)(?::(?P<line>\\d+))?: (?P<message>.+)'
+""".lstrip(),
+        encoding="utf-8",
+    )
+    (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
+    process = subprocess.CompletedProcess(
+        ["whole-file"], returncode=1, stdout="a.txt: file level problem\na.txt:2: line problem\n"
+    )
+    mocker.patch("pyfltr.command.process.run_subprocess", return_value=process)
+
+    exit_code = pyfltr.cli.main.run(
+        ["ci", "--work-dir", str(tmp_path), "--commands=whole-file", "--no-cache", "--no-gitignore", "--output-format=jsonl"]
+    )
+
+    assert exit_code == 1
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    (diagnostic,) = [record for record in records if record["kind"] == "diagnostic"]
+    assert diagnostic["file"] == "a.txt"
+    assert [(message["line"], message["msg"]) for message in diagnostic["messages"]] == [
+        (0, "file level problem"),
+        (2, "line problem"),
+    ]
+    assert [record["status"] for record in records if record["kind"] == "command"] == ["failed"]
+    assert records[-1]["kind"] == "summary"
