@@ -1159,7 +1159,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10
         with:
           python-version: ${{ matrix.python-version }}
-          enable-cache: true
+          enable-cache: false
       - uses: actions/setup-node@v7
         with:
           node-version: "lts/*"
@@ -1173,12 +1173,13 @@ jobs:
         run: uvx --from pyfltr2 pyfltr ci --output-format=github-annotations
       - if: ${{ matrix.python-version != '3.15' }}
         run: uvx --from pyfltr2 pyfltr ci --commands=pytest --output-format=github-annotations
-      - run: uv cache prune --ci
 ```
 
-`uv cache prune --ci`はプレビルドwheelをキャッシュから除去し、ソースビルドwheelのみ保持する。
-GitHub Actionsのような高帯域環境ではキャッシュサイズを削減できる。
-帯域が限られる環境では`--ci`を外し、プレビルドwheelもキャッシュに残す方が再取得を回避できる。
+依存が全てwheelで配布されていれば、uvのキャッシュは使わない。
+GitHubが提供するrunnerでは、キャッシュの復元より取り直しの方が短く済むことが多い。
+ソースからビルドする依存がある場合は、`enable-cache: true`とし、最後のステップに`uv cache prune --ci`を加える。
+ビルド済みの結果だけがキャッシュに残り、次の実行でビルドを省ける。
+PyPIからの取得が遅い自前runnerでは、`enable-cache: true`とし、`uv cache prune --ci`は加えずにwheelもキャッシュに残す。
 
 ### コンテナ実行とホスト実行を比べる場合
 

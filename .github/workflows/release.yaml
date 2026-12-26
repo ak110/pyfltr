@@ -154,7 +154,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.14"
-          enable-cache: true
+          enable-cache: false
 
       # タグ作成前に候補版を指定してビルドし、検査した同じ配布物を公開する。
       # 本リポジトリ固有の配布工程であり、利用者向けCI設定例には含めない。
@@ -184,9 +184,7 @@ jobs:
           cp "${wheels[0]}" docker/candidate/
           echo "wheel=candidate/$(basename "${wheels[0]}")" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
+      # 同じランナーで起動を確かめるだけのため、setup-buildx-actionのビルダー（ファイル経由で読み込み直す）と層の圧縮を使わない。
       - name: Pre-flight Docker build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -194,7 +192,7 @@ jobs:
           file: docker/Dockerfile
           platforms: linux/amd64
           push: false
-          load: true
+          outputs: type=docker,compression=uncompressed
           tags: pyfltr-preflight:candidate
           build-args: |
             PYFLTR_WHEEL=${{ steps.candidate.outputs.wheel }}
@@ -246,9 +244,6 @@ jobs:
             dist/pyfltr2-*.tar.gz
           if-no-files-found: error
           overwrite: true
-
-      - name: Prune uv cache for CI
-        run: uv cache prune --ci
 
   # 構築ジョブで検査した配布物に署名付き来歴証明とPEP 740証明を付けてから、Trusted PublishingでPyPIへ公開する。
   # PyPIのTrusted Publisherには、このworkflow（release.yaml）とenvironment pypiを登録する。

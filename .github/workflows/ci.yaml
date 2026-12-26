@@ -191,9 +191,6 @@ jobs:
           path: ${{ env.PYFLTR_CACHE_DIR }}/runs
           retention-days: 7
 
-      - name: Prune uv cache for CI
-        run: uv cache prune --ci
-
   # Linuxの基準のバージョンと同じ理由で、pytestとそれ以外の検査を別ジョブへ分ける。
   test-windows:
     runs-on: windows-latest
@@ -213,9 +210,8 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.15"
-          enable-cache: true
-          # 同じキーを2つのpartが重ねて保存しないよう、pytestのpartだけが保存する。
-          save-cache: ${{ matrix.part == 'pytest' }}
+          # 依存は全てwheelで配布されており、キャッシュの復元と整理は取り直しより時間がかかるため使わない。
+          enable-cache: false
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -267,13 +263,7 @@ jobs:
         # tests/integration/smoke_test.py が起動するmise経由ツールをWindows runnerでも揃える。
         # Linux jobは公式pyfltrイメージに同梱済みのため不要。
         # 既定シェル（PowerShell）でもbash継続`\`に依存せず動くよう単一行で記述する。
-        run: mise use --global shfmt@latest actionlint@latest pinact@latest github:editorconfig-checker/editorconfig-checker@latest taplo@latest hadolint@latest gitleaks@latest
-
-      - name: Install shellcheck via chocolatey
-        # shellcheckはmise registryでもインストールできるが、Windowsではzip内サブディレクトリ
-        # （shellcheck-vX.Y.Z\shellcheck.exe）構造に対応せず`mise exec`でバイナリを解決できない。
-        # windows-latestに同梱のchocolateyで直接配置してPATH上の素のバイナリとして利用する。
-        run: choco install -y shellcheck
+        run: mise use --global shellcheck@latest shfmt@latest actionlint@latest pinact@latest github:editorconfig-checker/editorconfig-checker@latest taplo@latest hadolint@latest gitleaks@latest
 
       - name: Install smoke test tooling via uv
         # いずれもpyfltr本体依存に含まれるが、smoke testでのPATH解決を
@@ -315,6 +305,3 @@ jobs:
           name: pyfltr-archive-${{ runner.os }}-${{ matrix.part }}
           path: ${{ env.PYFLTR_CACHE_DIR }}/runs
           retention-days: 7
-
-      - name: Prune uv cache for CI
-        run: uv cache prune --ci
