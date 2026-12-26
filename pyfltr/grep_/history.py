@@ -207,7 +207,7 @@ class ReplaceHistoryStore:
         except pyfltr.grep_.transaction.WriteFailure as exc:
             raise ReplaceFailure(exc.describe(), replace_id=replace_id) from exc
         try:
-            self.cleanup(policy)
+            self.cleanup(policy, current_replace_id=replace_id)
         except OSError as exc:
             pyfltr.warnings_.emit_warning(
                 source="replace-history",
@@ -287,7 +287,7 @@ class ReplaceHistoryStore:
                 continue
         return result
 
-    def cleanup(self, policy: ReplaceHistoryPolicy) -> list[str]:
+    def cleanup(self, policy: ReplaceHistoryPolicy, *, current_replace_id: str | None = None) -> list[str]:
         retention_policy = pyfltr.state.retention.RetentionPolicy(
             max_entries=policy.max_entries,
             max_size_bytes=policy.max_size_bytes,
@@ -298,6 +298,7 @@ class ReplaceHistoryStore:
             retention_policy,
             meta_filename=_META_FILENAME,
             timestamp_key="saved_at",
+            is_active=lambda path: path.name == current_replace_id,
         )
 
 

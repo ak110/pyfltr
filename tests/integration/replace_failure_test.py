@@ -54,6 +54,30 @@ def _write_original(path: pathlib.Path, data: bytes) -> int:
 
 
 @pytest.mark.parametrize("mode", ["cli", "mcp"])
+def test_replace_over_history_size_limit_preserves_current_undo(
+    mode: str, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "pyproject.toml").write_text("[tool.pyfltr]\nreplace-history-max-size-bytes = 8\n", encoding="utf-8")
+    files = [tmp_path / "a.txt", tmp_path / "b.txt"]
+    files[0].write_bytes(b"foo\r\n")
+    files[1].write_bytes(b"foo\n")
+
+    rc, replace_id, error = _replace(mode, files, capsys)
+    assert rc == 0, error
+    assert replace_id is not None
+    assert [file.read_bytes() for file in files] == [b"bar\r\n", b"bar\n"]
+    rc, error = _undo(mode, replace_id, capsys)
+    assert rc == 0, error
+    assert [file.read_bytes() for file in files] == [b"foo\r\n", b"foo\n"]
+
+    rc, next_id, error = _replace(mode, files, capsys)
+    assert rc == 0, error
+    assert next_id is not None and next_id != replace_id
+    history = pyfltr.grep_.history.ReplaceHistoryStore().list_replaces()
+    assert [entry["replace_id"] for entry in history] == [next_id]
+
+
+@pytest.mark.parametrize("mode", ["cli", "mcp"])
 @pytest.mark.parametrize("failed_name", ["before.bin", "changes.json", "meta.json"])
 def test_replace_history_failure_keeps_all_targets(
     mode: str, failed_name: str, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
