@@ -77,7 +77,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "textlint-json",
             StructuredOutputSpec(
                 inject=["--format", "json"],
-                conflicts=["--format"],
+                conflicts=["--format", "-f"],
                 lint_only=True,
             ),
         ),

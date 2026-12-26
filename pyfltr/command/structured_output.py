@@ -28,10 +28,10 @@ def apply_structured_output(commandline: list[str], spec: StructuredOutputSpec) 
         if skip_next:
             skip_next = False
             continue
-        matched = False
+        matched = any(arg == flag or arg.startswith(f"{flag}=") for flag in spec.conflict_flags)
         for prefix in spec.conflicts:
             if arg == prefix:
-                if i + 1 < len(commandline) and not commandline[i + 1].startswith("-"):
+                if i + 1 < len(commandline) and (commandline[i + 1] == "-" or not commandline[i + 1].startswith("-")):
                     skip_next = True
                 matched = True
                 break

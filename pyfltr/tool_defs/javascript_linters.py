@@ -34,7 +34,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "eslint-json",
             StructuredOutputSpec(
                 inject=["--format", "json"],
-                conflicts=["--format"],
+                conflicts=["--format", "-f"],
             ),
         ),
         language="javascript",

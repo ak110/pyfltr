@@ -34,7 +34,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "shellcheck-json",
             StructuredOutputSpec(
                 inject=["-f", "json"],
-                conflicts=["-f"],
+                conflicts=["-f", "--format"],
             ),
         ),
         defaults={
@@ -168,7 +168,8 @@ COMMANDS: dict[str, CommandInfo] = {
             "gitleaks-structured",
             StructuredOutputSpec(
                 inject=["--report-format=json", "--report-path=-", "--redact"],
-                conflicts=["--report-format", "--report-path", "--redact"],
+                conflicts=["--report-format", "--report-path"],
+                conflict_flags=["--redact"],
             ),
         ),
         type="linter",

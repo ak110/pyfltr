@@ -18,7 +18,7 @@ COMMANDS: dict[str, CommandInfo] = {
             "pylint-json",
             StructuredOutputSpec(
                 inject=["--output-format=json2"],
-                conflicts=["--output-format"],
+                conflicts=["--output-format", "-f"],
             ),
         ),
         language="python",
@@ -90,7 +90,8 @@ COMMANDS: dict[str, CommandInfo] = {
             "pyright-json",
             StructuredOutputSpec(
                 inject=["--outputjson"],
-                conflicts=["--outputjson"],
+                conflicts=[],
+                conflict_flags=["--outputjson"],
             ),
         ),
         language="python",
@@ -129,7 +130,8 @@ COMMANDS: dict[str, CommandInfo] = {
             "arid-json",
             StructuredOutputSpec(
                 inject=["--format=json"],
-                conflicts=["--format", "--json"],
+                conflicts=["--format"],
+                conflict_flags=["--json"],
             ),
         ),
         language="python",

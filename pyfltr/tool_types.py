@@ -30,7 +30,9 @@ class StructuredOutputSpec:
     inject: list[str]
     """注入する引数"""
     conflicts: list[str]
-    """commandlineから除去するオプション名 pyfltr: allow-comment"""
+    """commandlineから値ごと除去するオプション名 pyfltr: allow-comment"""
+    conflict_flags: list[str] = dataclasses.field(default_factory=list)
+    """commandlineから除去する、値を別の引数で取らないオプション名 pyfltr: allow-comment"""
     lint_only: bool = False
     """Trueのときfixモードでは注入しない"""
     before_argument: str | None = None
