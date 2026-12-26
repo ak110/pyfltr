@@ -36,7 +36,7 @@ def test_heartbeat_emits_running_for_active_commands() -> None:
 
 def test_heartbeat_does_not_emit_when_silence_below_threshold() -> None:
     emitted_running: list[tuple[str, float]] = []
-    last_output_time = [time.monotonic()]
+    last_output_time = [100.0]
 
     monitor = pyfltr.output.heartbeat.HeartbeatMonitor(
         threshold=10.0,
@@ -47,14 +47,15 @@ def test_heartbeat_does_not_emit_when_silence_below_threshold() -> None:
         set_last_output_time=lambda value: last_output_time.__setitem__(0, value),
     )
     monitor.on_command_start("pytest")
-    monitor.tick(time.monotonic())
+    monitor.tick(100.5)
 
     assert not emitted_running
+    assert last_output_time[0] == 100.0
 
 
 def test_heartbeat_skips_emission_when_no_running_commands() -> None:
     emitted_running: list[tuple[str, float]] = []
-    last_output_time = [time.monotonic() - 1.0]
+    last_output_time = [99.0]
 
     monitor = pyfltr.output.heartbeat.HeartbeatMonitor(
         threshold=0.1,
@@ -64,10 +65,10 @@ def test_heartbeat_skips_emission_when_no_running_commands() -> None:
         get_last_output_time=lambda: last_output_time[0],
         set_last_output_time=lambda value: last_output_time.__setitem__(0, value),
     )
-    monitor.tick(time.monotonic())
+    monitor.tick(100.0)
 
     assert not emitted_running
-    assert last_output_time[0] >= time.monotonic() - 0.5
+    assert last_output_time[0] == 100.0
 
 
 def test_heartbeat_on_command_end_removes_from_running_set() -> None:
