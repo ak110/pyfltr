@@ -190,7 +190,7 @@ async def tool_grep(
     except pyfltr.grep_.operations.EncodingError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(option="`encoding`"))
     except pyfltr.grep_.matcher.PatternError as exc:
-        pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(literal_option="fixed_strings=True", within_option="within"))
+        pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe_grep(pattern=pattern, extra=patterns or [], cli=False))
     except ValueError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(str(exc))
     expanded = operation.expanded
@@ -361,7 +361,9 @@ async def tool_replace(
     except pyfltr.grep_.operations.ReplacementExpressionError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(str(exc))
     except pyfltr.grep_.matcher.PatternError as exc:
-        pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(literal_option="fixed_strings=True", within_option="within"))
+        pyfltr.cli.mcp_errors.raise_mcp_error(
+            exc.describe(literal_option="fixed_strings=True", source="within" if exc.anchor else "pattern")
+        )
     except ValueError as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(str(exc))
     replace_id = operation.replace_id

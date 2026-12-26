@@ -175,6 +175,7 @@ def _execute_replace(
 
     def emit_header(replace_id: str | None, files_count: int) -> None:
         if output_format == "jsonl":
+            pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
             pyfltr.grep_.jsonl_records.emit_replace_header(
                 pattern=args.pattern,
                 replacement=args.replacement,
@@ -208,7 +209,7 @@ def _execute_replace(
     except pyfltr.grep_.operations.ReplacementExpressionError as exc:
         parser.error(str(exc))
     except pyfltr.grep_.matcher.PatternError as exc:
-        message = exc.describe(literal_option="`-F`", within_option="`--within`")
+        message = exc.describe(literal_option="`-F`", source="`--within`" if exc.anchor else "検索パターン")
         parser.exit(2, f"{parser.prog}: error: {message}\n")
     except ValueError as exc:
         parser.error(str(exc))

@@ -190,7 +190,7 @@ def _execute_grep(
         sys.stderr.write(f"エラー: {exc.describe(option='`--encoding`')}\n")
         return 1
     except pyfltr.grep_.matcher.PatternError as exc:
-        message = exc.describe(literal_option="`-F`", within_option="`--within`")
+        message = exc.describe_grep(pattern=args.pattern, extra=args.regexp, cli=True)
         parser.exit(2, f"{parser.prog}: error: {message}\n")
     except ValueError as exc:
         parser.error(str(exc))
@@ -203,6 +203,7 @@ def _execute_grep(
     pattern_repr = "|".join(patterns) if len(patterns) > 1 else patterns[0]
 
     if output_format == "jsonl":
+        pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
         pyfltr.grep_.jsonl_records.emit_grep_header(
             pattern=pattern_repr,
             files=files_scanned,
@@ -233,6 +234,7 @@ def _execute_grep(
         warning_entries = pyfltr.warnings_.collected_warnings()
         for warning_entry in warning_entries:
             pyfltr.grep_.jsonl_records.emit_warning(warning_entry)
+            pyfltr.warnings_.mark_delivered([warning_entry])
         adaptive_summary: dict[str, typing.Any] = (
             {}
             if summary_only_mode
@@ -254,7 +256,6 @@ def _execute_grep(
             warning_count=len(warning_entries),
             **adaptive_summary,
         )
-        pyfltr.warnings_.mark_delivered(warning_entries)
     elif output_format == "json":
         warning_entries = pyfltr.warnings_.collected_warnings()
         warning_records: list[dict[str, typing.Any]] = []

@@ -10,13 +10,25 @@ _NEWLINE = re.compile(r"\n|\\(?:(n)|.)", re.DOTALL)
 
 
 class PatternError(ValueError):
-    def __init__(self, message: str, *, anchor: bool = False) -> None:
+    def __init__(self, message: str, *, anchor: bool = False, index: int | None = None) -> None:
         super().__init__(message)
         self.anchor = anchor
+        self.index = index
 
-    def describe(self, *, literal_option: str, within_option: str) -> str:
-        source = f"{within_option} の" if self.anchor else "検索パターンの"
-        return f"{source}{self}。パターンを修正するか、固定文字列を探すには {literal_option} を指定してください。"
+    def describe_grep(self, *, pattern: str | None, extra: list[str], cli: bool) -> str:
+        source = "検索パターン"
+        if self.index is not None:
+            offset = self.index - int(pattern is not None)
+            if offset < 0:
+                source = "引数 `pattern`" if cli else "pattern"
+            elif offset < len(extra):
+                source = f"{'`-e`' if cli else 'patterns'} の{offset + 1}番目のパターン"
+            else:
+                source = f"{'`-f`' if cli else 'pattern_file'} の空行を除いた{offset - len(extra) + 1}番目のパターン"
+        return self.describe(literal_option="`-F`" if cli else "fixed_strings=True", source=source)
+
+    def describe(self, *, literal_option: str, source: str) -> str:
+        return f"{source}の{self}。パターンを修正するか、固定文字列を探すには {literal_option} を指定してください。"
 
 
 def compile_pattern(
@@ -54,15 +66,16 @@ def compile_pattern(
         raise PatternError(f"正規表現が処理できる上限を超えています: {exc}") from exc
     except re.error as exc:
         location = ""
+        pattern_index = None
         if exc.pos is not None and not fixed_strings:
             start = len(prefix)
-            for index, pattern in enumerate(patterns, 1):
+            for index, pattern in enumerate(patterns):
                 if start <= exc.pos < start + len(pattern):
-                    label = f"{index}番目のパターンの" if len(patterns) > 1 else ""
-                    location = f"（{label}{exc.pos - start + 1}文字目）"
+                    pattern_index = index
+                    location = f"（{exc.pos - start + 1}文字目）"
                     break
                 start += len(pattern) + len(separator)
-        raise PatternError(f"正規表現に誤りがあります{location}: {exc.msg}") from exc
+        raise PatternError(f"正規表現に誤りがあります{location}: {exc.msg}", index=pattern_index) from exc
     for notice in notices:
         warnings.warn_explicit(notice.message, notice.category, notice.filename, notice.lineno)
     return compiled

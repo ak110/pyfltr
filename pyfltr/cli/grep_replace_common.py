@@ -75,14 +75,25 @@ def setup_output(parser: argparse.ArgumentParser, args: argparse.Namespace) -> p
     else:
         pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.WARNING)
 
-    if output_format == "jsonl":
-        pyfltr.output.logging_.configure_structured_output(
-            args.output_file or sys.stdout, stop_on_broken_pipe=args.subcommand == "grep"
-        )
+    if (
+        output_format == "jsonl"
+        and args.subcommand == "replace"
+        and (args.undo or args.list_history or args.show_history is not None)
+    ):
+        open_jsonl(parser, args)
     else:
         pyfltr.output.logging_.configure_structured_output(None)
 
     return resolution
+
+
+def open_jsonl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    try:
+        pyfltr.output.logging_.configure_structured_output(
+            args.output_file or sys.stdout, stop_on_broken_pipe=args.subcommand == "grep"
+        )
+    except OSError as exc:
+        parser.exit(1, f"JSONLの出力先を開けません: {exc}。出力先のパスと書き込み権限を確認してください。\n")
 
 
 def print_json(payload: dict[str, typing.Any], output_file: pathlib.Path | None) -> None:

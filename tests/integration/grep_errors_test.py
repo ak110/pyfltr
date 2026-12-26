@@ -1,3 +1,5 @@
+import io
+import json
 import os
 import pathlib
 import subprocess
@@ -8,6 +10,7 @@ import pytest
 
 import pyfltr.cli.main
 import pyfltr.cli.mcp_grep_tools
+import pyfltr.output.logging_
 
 
 def test_grep_jsonl_closed_pipe(tmp_path: pathlib.Path) -> None:
@@ -33,7 +36,8 @@ def test_grep_jsonl_closed_pipe(tmp_path: pathlib.Path) -> None:
     "args,location",
     [
         (["grep", "["], "1文字目"),
-        (["grep", "-w", "-x", "abc", "-e", "あ["], "2番目のパターンの2文字目"),
+        (["grep", "-w", "-x", "abc", "-e", "あ["], "`-e` の1番目のパターンの正規表現に誤りがあります（2文字目）"),
+        (["grep", "-e", "あ[", "abc"], "`-e` の1番目"),
         (["replace", "[", "x"], "1文字目"),
         (["grep", "("], None),
         (["grep", "[["], "1文字目"),
@@ -47,7 +51,7 @@ def test_invalid_pattern(
     target = tmp_path / "sample.txt"
     target.write_bytes(b"[abc\n")
     with pytest.raises(SystemExit) as error:
-        pyfltr.cli.main.run([*args, str(target)])
+        pyfltr.cli.main.run([*args, str(target), "--output-format=jsonl", f"--output-file={target}"])
     assert error.value.code == 2
     message = capsys.readouterr().err
     assert "正規表現" in message and "-F" in message
@@ -64,10 +68,37 @@ def test_invalid_pattern(
 async def test_mcp_invalid_pattern(tmp_path: pathlib.Path) -> None:
     target = tmp_path / "sample.txt"
     target.write_bytes(b"abc\n")
-    with pytest.raises(mcp.server.mcpserver.exceptions.ToolError, match="2番目のパターンの2文字目.*fixed_strings=True"):
-        await pyfltr.cli.mcp_grep_tools.tool_grep(patterns=["abc", "あ["], paths=[str(target)])
+    with pytest.raises(mcp.server.mcpserver.exceptions.ToolError, match="patterns の1番目.*2文字目.*fixed_strings=True"):
+        await pyfltr.cli.mcp_grep_tools.tool_grep(pattern="abc", patterns=["あ["], paths=[str(target)])
     with pytest.raises(mcp.server.mcpserver.exceptions.ToolError, match="within.*2文字目.*fixed_strings=True"):
         await pyfltr.cli.mcp_grep_tools.tool_replace(
             pattern="abc", replacement="X", within="あ[", paths=[str(target)], dry_run=False
         )
+    assert target.read_bytes() == b"abc\n"
+
+
+def test_grep_pipe_closed_after_warning(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    class ReaderStopsAfterWarning(io.StringIO):
+        def write(self, s: str, /) -> int:
+            if json.loads(s)["kind"] == "summary":
+                raise BrokenPipeError
+            return super().write(s)
+
+    output = ReaderStopsAfterWarning()
+    monkeypatch.setattr(sys, "stdout", output)
+    with pytest.raises(pyfltr.output.logging_.OutputPipeClosed):
+        pyfltr.cli.main.run(["grep", "foo", "--output-format=jsonl", str(tmp_path / "missing.py")])
+    warning = json.loads(output.getvalue().splitlines()[-1])
+    assert warning["kind"] == "warning"
+    assert warning["msg"] not in caplog.text
+
+
+def test_replace_unwritable_output(tmp_path: pathlib.Path) -> None:
+    target = tmp_path / "sample.txt"
+    target.write_bytes(b"abc\n")
+    with pytest.raises(SystemExit) as error:
+        pyfltr.cli.main.run(["replace", "abc", "x", str(target), "--output-format=jsonl", f"--output-file={tmp_path}"])
+    assert error.value.code == 1
     assert target.read_bytes() == b"abc\n"
