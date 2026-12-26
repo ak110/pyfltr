@@ -244,6 +244,8 @@ def inspect(text: str, *, fix: bool = False) -> tuple[list[Issue], dict[int, str
                 depth += 1
             elif char == "）":
                 depth = max(0, depth - 1)
+            elif token.type == "table_open" and (char == "\n" or (char == "|" and masked[index - 1 : index] != "\\")):
+                depth = 0
         if token.type != "inline" or not paragraph or token.content.lstrip().startswith("逐語引用:"):
             continue
         first_content = token.content.split("\n", maxsplit=1)[0]

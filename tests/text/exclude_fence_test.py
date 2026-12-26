@@ -4,6 +4,7 @@ import pytest
 
 import pyfltr.parsing.entry
 import pyfltr.text.exclude_fence
+import pyfltr.text.fences
 
 
 def test_mask_fenced_blocks_under_heading_masks_inner_lines_only() -> None:
@@ -104,3 +105,26 @@ def test_mask_fenced_blocks_does_not_open_at_inline_code() -> None:
     masked = pyfltr.text.exclude_fence.mask_fenced_blocks_under_headings(text, ["## 背景"])
 
     assert masked == text.replace("mask\n", "\n")
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "- ```bash\n  code\n  ```",
+        "* ```bash\n  code\n  ```",
+        "1. ```bash\n   code\n   ```",
+        "- ~~~\n  code\n  ~~~",
+        "- 甲\n  - ```bash\n    code\n    ```",
+        "- - ```bash\n    code\n    ```",
+        "- 甲\n\n  ```bash\n  code\n  ```",
+        "- ```bash\n  code",
+    ],
+)
+@pytest.mark.parametrize("heading", ["## 背景", "## 対象外", None])
+def test_text_after_fence_in_list_is_kept(block: str, heading: str | None) -> None:
+    text = f"{heading or '## 節'}\n\n{block}\n\n本文。\n"
+
+    masked = pyfltr.text.fences.mask_fenced_blocks(text, headings=["## 背景"] if heading is not None else None)
+
+    assert masked.endswith("\n\n本文。\n")
+    assert ("code" in masked) is (heading == "## 対象外")

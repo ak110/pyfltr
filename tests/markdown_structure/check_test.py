@@ -48,3 +48,10 @@ def test_break_in_list_keeps_continuation_indent(source: str, expected: str) -> 
     for position, indent in sorted(insertions.items(), reverse=True):
         fixed = f"{fixed[:position]}\n{indent}{fixed[position:]}"
     assert fixed == expected
+
+
+def test_unclosed_parenthesis_does_not_affect_other_table_cells() -> None:
+    head = "| 甲 | 乙 |\n| --- | --- |\n"
+    assert not check.inspect(head + "| 値（注 | 次（注） |\n| 値（注） | 次（注） |\n")[0]
+    issues, _ = check.inspect(head + "| 値 | 外（甲 \\| 内（注）） |\n")
+    assert len(issues) == 1
