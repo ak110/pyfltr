@@ -217,7 +217,7 @@ async def tool_run(
             config, commands_list = pyfltr.cli.pipeline.prepare_run(
                 args, archive_required=True, list_commands=pyfltr.cli.command_selection.MCP_LIST_COMMANDS
             )
-        except ValueError as exc:
+        except (ValueError, OSError) as exc:
             pyfltr.cli.mcp_errors.raise_mcp_error(pyfltr.config.config.format_config_error(exc, retry="`run`ツール"))
 
         sink = progress_sink.get()

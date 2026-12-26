@@ -174,7 +174,13 @@ def _collect_failed_tools(
             continue
         try:
             meta = store.read_tool_meta(run_id, tool)
-        except OSError:
+        except (OSError, ValueError) as e:
+            pyfltr.warnings_.emit_warning(
+                source="only-failed",
+                message=f"{tool}: 直前 run の記録を読み取れず成否が分からないため、再実行の対象に含めました: {e}",
+                hint="実行は継続するため対応不要です。",
+            )
+            failed.append(tool)
             continue
         if pyfltr.command.core_.is_failed_status(meta.get("status")):
             failed.append(tool)
@@ -191,7 +197,7 @@ def _extract_failed_files_for_tool(
 ) -> ToolTargets | None:
     try:
         diagnostics = store.read_tool_diagnostics(run_id, tool)
-    except OSError:
+    except (OSError, ValueError):
         diagnostics = []
 
     failed_files = {d["file"] for d in diagnostics if isinstance(d.get("file"), str)}

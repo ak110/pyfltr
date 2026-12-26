@@ -15,11 +15,38 @@ import pyfltr.config.model
 import pyfltr.diagnostics
 import pyfltr.parsing.entry
 import pyfltr.paths
+import pyfltr.state.json_file
 import pyfltr.user_cache
 
 logger = logging.getLogger(__name__)
 
 _CACHE_DIRNAME = "cache"
+
+_OPTIONAL_STR = (str, type(None))
+_RESULT_FIELD_TYPES: dict[str, tuple[type, ...]] = {
+    "source_run_id": (str,),
+    "command": (str,),
+    "command_type": (str,),
+    "commandline": (list,),
+    "returncode": (int, type(None)),
+    "files": (int,),
+    "output": (str,),
+    "elapsed": (int, float),
+    "errors": (list,),
+    "target_files": (list,),
+}
+_ERROR_FIELD_TYPES: dict[str, tuple[type, ...]] = {
+    "command": (str,),
+    "file": (str,),
+    "line": (int,),
+    "col": (int, type(None)),
+    "rule": _OPTIONAL_STR,
+    "rule_url": _OPTIONAL_STR,
+    "severity": _OPTIONAL_STR,
+    "fix": _OPTIONAL_STR,
+    "hint": _OPTIONAL_STR,
+    "message": (str,),
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -90,19 +117,21 @@ class CacheStore:
         if not path.exists():
             return None
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            return _deserialize_result(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             logger.debug("cache: 破損したエントリをスキップ: %s", path)
             return None
-        return _deserialize_result(data)
 
     def put(self, command: str, key: str, result: pyfltr.command.core_.CommandResult, *, run_id: str | None) -> None:
         if run_id is None:
             return
         path = self._entry_path(command, key)
-        path.parent.mkdir(parents=True, exist_ok=True)
         payload = _serialize_result(result, source_run_id=run_id)
-        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            pyfltr.state.json_file.write_json_replacing(path, payload)
+        except OSError:
+            logger.debug("cache: 書き込めないエントリをスキップ: %s", path, exc_info=True)
 
     def cleanup(self, policy: CachePolicy) -> list[pathlib.Path]:
         if not self._cache_dir.exists():
@@ -112,7 +141,7 @@ class CacheStore:
         now = dt.datetime.now(dt.UTC).timestamp()
         age_limit = policy.max_age_hours * 3600
         removed: list[pathlib.Path] = []
-        for entry in self._cache_dir.rglob("*.json"):
+        for entry in self._cache_dir.rglob("*.json*"):
             try:
                 mtime = entry.stat().st_mtime
             except OSError:
@@ -168,22 +197,36 @@ def _serialize_result(result: pyfltr.command.core_.CommandResult, *, source_run_
     }
 
 
-def _deserialize_result(data: dict[str, typing.Any]) -> pyfltr.command.core_.CommandResult:
-    errors = [_dict_to_error(e) for e in data.get("errors", [])]
-    target_files = [pathlib.Path(p) for p in data.get("target_files", [])]
+def _deserialize_result(data: typing.Any) -> pyfltr.command.core_.CommandResult:
+    fields = _checked_fields(data, _RESULT_FIELD_TYPES)
     return pyfltr.command.core_.CommandResult(
-        command=data["command"],
-        command_type=data["command_type"],
-        commandline=list(data["commandline"]),
-        returncode=data["returncode"],
-        files=data["files"],
-        output=data["output"],
-        elapsed=data["elapsed"],
-        errors=errors,
-        target_files=target_files,
+        command=fields["command"],
+        command_type=fields["command_type"],
+        commandline=_checked_strings(fields["commandline"]),
+        returncode=fields["returncode"],
+        files=fields["files"],
+        output=fields["output"],
+        elapsed=fields["elapsed"],
+        errors=[_dict_to_error(e) for e in fields["errors"]],
+        target_files=[pathlib.Path(p) for p in _checked_strings(fields["target_files"])],
         cached=True,
-        cached_from=data.get("source_run_id"),
+        cached_from=fields["source_run_id"],
     )
+
+
+def _checked_fields(data: typing.Any, types: dict[str, tuple[type, ...]]) -> dict[str, typing.Any]:
+    if not isinstance(data, dict):
+        raise ValueError("JSONオブジェクトではありません")
+    for key, expected in types.items():
+        if key not in data or not isinstance(data[key], expected) or isinstance(data[key], bool):
+            raise ValueError(f"{key}が無いか、型が違います")
+    return data
+
+
+def _checked_strings(values: list[typing.Any]) -> list[str]:
+    if not all(isinstance(value, str) for value in values):
+        raise ValueError("文字列でない要素があります")
+    return list(values)
 
 
 def _error_to_dict(error: pyfltr.diagnostics.ErrorLocation) -> dict[str, typing.Any]:
@@ -201,16 +244,6 @@ def _error_to_dict(error: pyfltr.diagnostics.ErrorLocation) -> dict[str, typing.
     }
 
 
-def _dict_to_error(data: dict[str, typing.Any]) -> pyfltr.diagnostics.ErrorLocation:
-    return pyfltr.diagnostics.ErrorLocation(
-        command=data["command"],
-        file=data["file"],
-        line=data["line"],
-        col=data.get("col"),
-        rule=data.get("rule"),
-        rule_url=data.get("rule_url"),
-        severity=data.get("severity"),
-        fix=data.get("fix"),
-        hint=data.get("hint"),
-        message=data["message"],
-    )
+def _dict_to_error(data: typing.Any) -> pyfltr.diagnostics.ErrorLocation:
+    fields = _checked_fields(data, _ERROR_FIELD_TYPES)
+    return pyfltr.diagnostics.ErrorLocation(**{key: fields[key] for key in _ERROR_FIELD_TYPES})

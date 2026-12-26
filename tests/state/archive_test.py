@@ -744,3 +744,8 @@ def test_archive_writes_no_raw_arguments_and_excludes_only_retired_fields(tmp_pa
     assert "argv" not in read_meta
     assert store.read_tool_meta(run_id, "mypy") == {**raw_tool, "future": True}
     assert store.list_runs()[0].exit_code == 0
+
+
+def test_list_runs_rejects_negative_limit(tmp_path: pathlib.Path) -> None:
+    with pytest.raises(ValueError, match="0以上"):
+        pyfltr.state.archive.ArchiveStore(cache_root=tmp_path).list_runs(limit=-1)

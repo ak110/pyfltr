@@ -110,6 +110,29 @@ def test_apply_filter_fallback_for_missing_diagnostics(_only_failed_cache: pathl
     assert targets["pytest"].mode == "fallback"
 
 
+@pytest.mark.parametrize("name", ["tool.json", "diagnostics.jsonl"])
+@pytest.mark.parametrize("content", ['{"file": "a', "[]"])
+def test_apply_filter_reruns_whole_tool_for_broken_record(_only_failed_cache: pathlib.Path, name: str, content: str) -> None:
+    run_id = _seed_run(
+        _only_failed_cache,
+        commands=["mypy", "ruff-check"],
+        exit_code=1,
+        tool_results=[("mypy", 1, "", []), ("ruff-check", 0, "", [])],
+    )
+    tool_dir = pyfltr.state.archive.ArchiveStore().runs_dir / run_id / "tools" / "mypy"
+    (tool_dir / name).write_text(content, encoding="utf-8")
+    if name == "tool.json":
+        (tool_dir / "diagnostics.jsonl").unlink()
+    args = pyfltr.run_options.RunOptions.from_values({"only_failed": True})
+    commands, targets, exit_early = _apply_filter(args, ["mypy", "ruff-check"], [pathlib.Path("a.py")])
+
+    assert exit_early is False
+    assert commands == ["mypy"]
+    assert targets is not None and targets["mypy"].mode == "fallback"
+    warnings = [w["message"] for w in pyfltr.warnings_.collected_warnings() if w["source"] == "only-failed"]
+    assert len(warnings) == (1 if name == "tool.json" else 0)
+
+
 def test_apply_filter_skip_for_empty_targets_intersection(_only_failed_cache: pathlib.Path) -> None:
     _seed_run(
         _only_failed_cache,

@@ -57,12 +57,16 @@ def format_project_config_missing(path: pathlib.Path, *, use_global: str) -> str
 def format_config_error(error: Exception, *, retry: str) -> str:
     if _is_toml_syntax_error(error):
         return f"{error}。{config_error_action(error, retry=retry)}"
+    if isinstance(error, OSError):
+        return f"設定ファイルを読み書きできません: {error}。{config_error_action(error, retry=retry)}"
     return str(error)
 
 
 def config_error_action(error: Exception, *, retry: str) -> str:
     if _is_toml_syntax_error(error):
         return f"表示されたファイルの該当位置をTOMLの構文に直し、{retry}を再実行してください"
+    if isinstance(error, OSError):
+        return f"表示されたパスと読み書きの権限を確認し、{retry}を再実行してください"
     return f"表示された設定値を直し、{retry}を再実行してください"
 
 

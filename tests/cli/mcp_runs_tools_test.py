@@ -65,6 +65,16 @@ async def test_tool_list_runs_limit(tmp_path: pathlib.Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_list_runs_rejects_negative_limit(tmp_path: pathlib.Path) -> None:
+    run_id = _seed_run(tmp_path)
+    server = pyfltr.cli.mcp_server.build_server()
+    with pytest.raises(_ToolError) as exc_info:
+        await server.call_tool("list_runs", {"limit": -1})
+    assert "limit" in str(exc_info.value)
+    assert run_id not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
 async def test_tool_show_run_overview(tmp_path: pathlib.Path) -> None:
     run_id = _seed_run(
         tmp_path,

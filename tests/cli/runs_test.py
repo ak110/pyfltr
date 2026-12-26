@@ -61,6 +61,17 @@ def test_list_runs_limit(
     assert len(lines) == 3
 
 
+@pytest.mark.parametrize("limit", ["-1", "abc"])
+def test_list_runs_rejects_invalid_limit(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], limit: str) -> None:
+    run_id = _seed_run(tmp_path)
+    with pytest.raises(SystemExit) as exc_info:
+        pyfltr.cli.main.run(["list-runs", f"--limit={limit}"])
+    assert exc_info.value.code == 2
+    captured = capsys.readouterr()
+    assert run_id not in captured.out
+    assert "0以上の整数" in captured.err
+
+
 def test_list_runs_json(
     tmp_path: pathlib.Path,
     capsys: pytest.CaptureFixture[str],

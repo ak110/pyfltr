@@ -1,6 +1,10 @@
+import json
 import os
 import pathlib
 import time
+import typing
+
+import pytest
 
 import pyfltr.command.cache_policy
 import pyfltr.command.core_
@@ -209,3 +213,39 @@ def test_compute_key_reads_relative_target_from_explicit_base(tmp_path: pathlib.
     )
 
     assert first_key != second_key
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda data: [data],
+        lambda data: {key: value for key, value in data.items() if key != "returncode"},
+        lambda data: {**data, "output": None},
+        lambda data: {**data, "commandline": [1]},
+        lambda data: {**data, "errors": ["broken"]},
+        lambda data: {**data, "errors": [{**data["errors"][0], "line": "1"}]},
+    ],
+)
+def test_get_treats_malformed_entry_as_miss(tmp_path: pathlib.Path, change: typing.Callable[[dict], object]) -> None:
+    store = _make_store(tmp_path)
+    result = _make_result("mypy", returncode=1, errors=[_make_error("mypy", "a.py", 1, "e")])
+    store.put("mypy", "key", result, run_id="01ABCDEFGH")
+    assert store.get("mypy", "key") is not None
+    path = store.cache_dir / "mypy" / "key.json"
+    path.write_text(json.dumps(change(json.loads(path.read_text(encoding="utf-8")))), encoding="utf-8")
+    assert store.get("mypy", "key") is None
+
+
+def test_failed_put_keeps_previous_entry(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = _make_store(tmp_path)
+    store.put("mypy", "key", _make_result("mypy", returncode=0, output="before"), run_id="01ABCDEFGH")
+
+    def fail(*_args: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(os, "replace", fail)
+    store.put("mypy", "key", _make_result("mypy", returncode=0, output="after"), run_id="01ABCDEFGH")
+
+    restored = store.get("mypy", "key")
+    assert restored is not None and restored.output == "before"
+    assert [path.name for path in (store.cache_dir / "mypy").iterdir()] == ["key.json"]

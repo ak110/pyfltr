@@ -20,6 +20,7 @@ import pyfltr.cli.mcp_server
 import pyfltr.cli.pipeline
 import pyfltr.command.completion
 import pyfltr.command.slow_tests
+import pyfltr.config.config
 import pyfltr.grep_.history
 import pyfltr.grep_.preview
 import pyfltr.grep_.replacer
@@ -472,6 +473,22 @@ async def test_tool_run_only_failed_unresolved_from_run(tmp_path: pathlib.Path) 
     assert result.skipped_reason is not None
     assert "from_run 'ZZZZZZ' を解決できない" in result.skipped_reason
     assert "直前の run が無い" not in result.skipped_reason
+
+
+@pytest.mark.asyncio
+async def test_tool_run_reports_unreadable_config(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config_path = tmp_path / "pyproject.toml"
+
+    def fail(**_kwargs: object) -> None:
+        raise PermissionError(13, "Permission denied", str(config_path))
+
+    monkeypatch.setattr(pyfltr.config.config, "load_config", fail)
+    with pytest.raises(_ToolError) as exc_info:
+        await pyfltr.cli.mcp_run_tools.tool_run(paths=[str(tmp_path)], commands=["mypy"], work_dir=str(tmp_path))
+    message = str(exc_info.value)
+    assert "設定ファイルを読み書きできません" in message
+    assert config_path.name in message
+    assert "権限を確認し、`run`ツールを再実行" in message
 
 
 @pytest.mark.asyncio

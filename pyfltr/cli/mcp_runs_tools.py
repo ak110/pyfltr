@@ -70,7 +70,7 @@ ArchivedCommandsArg = typing.Annotated[
 
 
 async def tool_list_runs(
-    limit: typing.Annotated[int, pydantic.Field(description="返すrunの最大件数。既定は20件。")] = 20,
+    limit: typing.Annotated[int, pydantic.Field(ge=0, description="返すrunの最大件数。既定は20件。")] = 20,
 ) -> list[RunSummaryModel]:
     store = pyfltr.state.archive.ArchiveStore()
     summaries = store.list_runs(limit=limit)

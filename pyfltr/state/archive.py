@@ -8,7 +8,6 @@ import pathlib
 import posixpath
 import re
 import sys
-import tempfile
 import threading
 import typing
 
@@ -20,6 +19,7 @@ import pyfltr.file_lock
 import pyfltr.output.jsonl_records
 import pyfltr.parsing.entry
 import pyfltr.paths
+import pyfltr.state.json_file
 import pyfltr.state.retention
 import pyfltr.timestamps
 import pyfltr.user_cache
@@ -138,7 +138,7 @@ class ArchiveStore:
         }
         if verification_input is not None:
             meta["verification_input"] = verification_input
-        _write_json_replacing(run_dir / _META_FILENAME, meta)
+        pyfltr.state.json_file.write_json_replacing(run_dir / _META_FILENAME, meta, indent=2)
 
     def write_tool_result(
         self,
@@ -192,9 +192,10 @@ class ArchiveStore:
         status = "recorded" if result.execution_units else "not_started"
         if result.execution_interrupted:
             status = "interrupted"
-        _write_json_replacing(
+        pyfltr.state.json_file.write_json_replacing(
             path,
             {"command": result.command, "status": status, "units": [unit.to_dict() for unit in result.execution_units]},
+            indent=2,
         )
 
     def read_execution_details(self, run_id: str, tool: str) -> dict[str, typing.Any]:
@@ -283,9 +284,11 @@ class ArchiveStore:
             except FileNotFoundError:
                 return
             if update(meta):
-                _write_json_replacing(meta_path, meta)
+                pyfltr.state.json_file.write_json_replacing(meta_path, meta, indent=2)
 
     def list_runs(self, *, limit: int | None = None) -> list[RunSummary]:
+        if limit is not None and limit < 0:
+            raise ValueError(f"limitには0以上の整数を指定してください: {limit}")
         if not self._runs_dir.exists():
             return []
         entries = sorted(
@@ -349,6 +352,8 @@ class ArchiveStore:
         if not path.exists():
             raise FileNotFoundError(f"{run_id}/{tool}")
         meta = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(meta, dict):
+            raise ValueError(f"ツールの記録がJSONオブジェクトではありません: {path}")
         pyfltr.timestamps.localize_fields(meta, "started_at", "finished_at", "launch_boundary_at")
         fix_stage = meta.get("fix_stage")
         if isinstance(fix_stage, dict):
@@ -371,7 +376,10 @@ class ArchiveStore:
         for line in path.read_text(encoding="utf-8").split("\n"):
             if not line:
                 continue
-            entries.append(json.loads(line))
+            entry = json.loads(line)
+            if not isinstance(entry, dict):
+                raise ValueError(f"診断の記録がJSONオブジェクトではありません: {path}")
+            entries.append(entry)
         if self._saved_subproject_relative_diagnostics(run_id):
             try:
                 output = self.read_tool_output(run_id, tool)
@@ -423,17 +431,6 @@ def _terminal_status(meta: dict[str, typing.Any]) -> RunStatus | None:
     if meta.get(_TRACKS_RUN_STATUS) and meta.get("interruption_reason") in ("keyboard_interrupt", "mcp_cancelled"):
         return "interrupted"
     return None
-
-
-def _write_json_replacing(path: pathlib.Path, data: dict[str, typing.Any]) -> None:
-    text = json.dumps(data, ensure_ascii=False, indent=2)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", delete=False) as file:
-        file.write(text)
-        temp_path = pathlib.Path(file.name)
-    try:
-        os.replace(temp_path, path)
-    finally:
-        temp_path.unlink(missing_ok=True)
 
 
 def _run_lock_path(run_dir: pathlib.Path) -> pathlib.Path:

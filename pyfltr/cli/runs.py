@@ -23,9 +23,9 @@ def register_subparsers(subparsers: typing.Any) -> None:
     )
     lr.add_argument(
         "--limit",
-        type=int,
+        type=_non_negative_int,
         default=_DEFAULT_LIST_LIMIT,
-        help=f"表示する最大件数 (既定: {_DEFAULT_LIST_LIMIT})。",
+        help=f"表示する最大件数。0以上の整数 (既定: {_DEFAULT_LIST_LIMIT})。",
     )
     lr.add_argument(
         "--output-format",
@@ -77,6 +77,16 @@ def register_subparsers(subparsers: typing.Any) -> None:
             f" > {' / '.join(pyfltr.cli.output_format.AGENT_INDICATOR_ENVS)} > text)。"
         ),
     )
+
+
+def _non_negative_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        number = -1
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"0以上の整数を指定してください: {value!r}")
+    return number
 
 
 def execute_list_runs(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
