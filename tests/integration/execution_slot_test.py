@@ -620,6 +620,18 @@ def test_cli_reports_slot_wait_progress_and_resume(
     monkeypatch.setattr(pyfltr.command.stage_runner, "_SLOT_PROGRESS_INTERVAL", 0.2)
     holding = threading.Event()
     release = threading.Event()
+    messages = 0
+    # pylint: disable-next=protected-access  # 次の文面を作る時点で、1回目の表示は終わっている。
+    waiting_message = pyfltr.command.stage_runner._slot_waiting_message
+
+    def _release_after_first_message(elapsed: float, done: int, total: int) -> str:
+        nonlocal messages
+        messages += 1
+        if messages == 2:
+            release.set()
+        return waiting_message(elapsed, done, total)
+
+    monkeypatch.setattr(pyfltr.command.stage_runner, "_slot_waiting_message", _release_after_first_message)
 
     def _holder() -> None:
         with pyfltr.command.execution_slot.hold(label="external-check"):
@@ -628,16 +640,13 @@ def test_cli_reports_slot_wait_progress_and_resume(
 
     thread = threading.Thread(target=_holder)
     thread.start()
-    timer = threading.Timer(1.5, release.set)
     try:
         assert holding.wait(30)
-        timer.start()
         returncode = pyfltr.cli.main.run(
             ["run", f"--commands={helper.PROBE_COMMAND}", "--output-format=text", "--work-dir", str(project), str(project)]
         )
     finally:
         release.set()
-        timer.cancel()
         thread.join(30)
     out = capsys.readouterr().out
     assert returncode == 0

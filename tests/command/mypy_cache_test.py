@@ -349,10 +349,15 @@ class TestHold:
     def test_termination_request_stops_waiting(self, tmp_path: pathlib.Path) -> None:
         target = tmp_path / "cache"
         outcome: list[str] = []
+        waiting = threading.Event()
+
+        def mark_waiting() -> bool:
+            waiting.set()
+            return False
 
         def wait() -> None:
             try:
-                with pyfltr.command.mypy_cache.hold(target):
+                with pyfltr.command.mypy_cache.hold(target, should_abort=mark_waiting):
                     outcome.append("acquired")
             except pyfltr.command.process.InterruptedExecution:
                 outcome.append("interrupted")
@@ -360,7 +365,7 @@ class TestHold:
         with _holder(target, 30):
             waiter = threading.Thread(target=wait)
             waiter.start()
-            time.sleep(0.5)
+            assert waiting.wait(timeout=10)
             pyfltr.command.process.terminate_active_processes()
             waiter.join(timeout=10)
         assert outcome == ["interrupted"]

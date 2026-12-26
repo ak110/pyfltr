@@ -103,7 +103,8 @@ def test_probe_distinguishes_fallback_reasons(
     timed_out: bool,
 ) -> None:
     _use_probe_script(monkeypatch, script, prefix)
-    result = pytest_impact.probe(["uv", "run", "pytest"], "uv", tmp_path, {**os.environ}, [], record=False, timeout=0.5)
+    timeout = 0.5 if timed_out else 20.0
+    result = pytest_impact.probe(["uv", "run", "pytest"], "uv", tmp_path, {**os.environ}, [], record=False, timeout=timeout)
     assert result.reason.startswith(expected)
     assert result.timed_out is timed_out
     if timed_out:

@@ -673,7 +673,7 @@ async def test_tool_run_completion_timeout(tmp_path: pathlib.Path) -> None:
     _write_custom_commands_project(
         work_dir,
         {"always-ok": "pass", "too-slow": "import time; time.sleep(300)"},
-        extra="command-timeout = 1",
+        extra="too-slow-timeout = 1",
     )
 
     result = await pyfltr.cli.mcp_run_tools.tool_run(
