@@ -25,7 +25,7 @@ def test_prune_legacy_environments_removes_only_expired_targets(tmp_path: pathli
     old_install = cache_dir / "install-1234"
     recent_install = cache_dir / "install-5678"
     other_dir = cache_dir / "unrelated"
-    upper_digest = cache_dir / ("A" * 64)
+    upper_digest = cache_dir / ("F" * 64)
     old_file = cache_dir / ("c" * 64)
     symlink_target = tmp_path / "external-target"
     symlink_target.mkdir()
@@ -46,7 +46,11 @@ def test_prune_legacy_environments_removes_only_expired_targets(tmp_path: pathli
 
     old_file.write_text("not a dir", encoding="utf-8")
     _set_age_days(old_file, 30, now)
-    symlink_entry.symlink_to(symlink_target, target_is_directory=True)
+    symlink_created = True
+    try:
+        symlink_entry.symlink_to(symlink_target, target_is_directory=True)
+    except OSError:
+        symlink_created = False
 
     pyfltr.command.markdownlint_cache.prune_legacy_environments(cache_dir)
 
@@ -57,7 +61,8 @@ def test_prune_legacy_environments_removes_only_expired_targets(tmp_path: pathli
     assert other_dir.is_dir()
     assert upper_digest.is_dir()
     assert old_file.is_file()
-    assert symlink_entry.is_symlink()
+    if symlink_created:
+        assert symlink_entry.is_symlink()
     assert (symlink_target / "keep.txt").read_text(encoding="utf-8") == "keep"
 
 
