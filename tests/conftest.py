@@ -11,6 +11,7 @@ import pytest
 import pyfltr.cli.output_format
 import pyfltr.command.core_
 import pyfltr.command.execution_slot
+import pyfltr.command.markdownlint_cache
 import pyfltr.command.mise
 import pyfltr.command.mypy_cache
 import pyfltr.command.only_failed
@@ -92,6 +93,7 @@ def _isolate_cache_root(
 ) -> pathlib.Path:
     cache_root = tmp_path_factory.mktemp("cache_root_isolation")
     monkeypatch.setenv("PYFLTR_CACHE_DIR", str(cache_root))
+    monkeypatch.setenv(pyfltr.command.markdownlint_cache.CACHE_DIR_ENV, str(cache_root / "markdownlint"))
     return cache_root
 
 

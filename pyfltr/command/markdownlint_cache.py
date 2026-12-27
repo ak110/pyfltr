@@ -1,18 +1,25 @@
+__lazy_modules__ = ["platformdirs"]
+
 import collections.abc
 import os
 import pathlib
 import shutil
 import time
 
+import platformdirs
+
 import pyfltr.file_lock
-import pyfltr.user_cache
 
 CACHE_RETENTION_SECONDS = 7 * 24 * 60 * 60
+CACHE_DIR_ENV = "_PYFLTR_MARKDOWNLINT_CACHE_DIR"
 _HEX_CHARS = frozenset("0123456789abcdef")
 
 
 def default_cache_dir() -> pathlib.Path:
-    return pyfltr.user_cache.default_cache_root() / "markdownlint"
+    override = os.environ.get(CACHE_DIR_ENV)
+    if override:
+        return pathlib.Path(override)
+    return pathlib.Path(platformdirs.user_cache_dir("pyfltr", appauthor=False)) / "markdownlint"
 
 
 def _is_link(path: pathlib.Path) -> bool:

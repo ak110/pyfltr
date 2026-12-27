@@ -143,3 +143,45 @@ def test_markdownlint_run_prunes_legacy_cache_and_keeps_recent(tmp_path: pathlib
     assert rc == 0
     assert not old_env.exists()
     assert recent_env.is_dir()
+
+
+def test_markdownlint_run_prunes_platform_cache_even_with_pyfltr_cache_dir(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "sample.md"
+    target.write_text("# Sample\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text("[tool.pyfltr]\nmarkdownlint = true\n", encoding="utf-8")
+
+    platform_cache_root = tmp_path / "platform-cache" / "pyfltr"
+    legacy_dir = platform_cache_root / "markdownlint"
+    legacy_dir.mkdir(parents=True)
+    now = time.time()
+    old_env = legacy_dir / ("a" * 64)
+    recent_env = legacy_dir / ("b" * 64)
+    old_env.mkdir()
+    recent_env.mkdir()
+    _set_age_days(old_env, 10, now)
+    _set_age_days(recent_env, 2, now)
+
+    monkeypatch.delenv(pyfltr.command.markdownlint_cache.CACHE_DIR_ENV, raising=False)
+    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(tmp_path / "other-pyfltr-cache"))
+    monkeypatch.setattr(
+        pyfltr.command.markdownlint_cache.platformdirs,
+        "user_cache_dir",
+        lambda *_args, **_kwargs: str(platform_cache_root),
+    )
+    monkeypatch.setattr(
+        pyfltr.command.process,
+        "run_process_loop",
+        lambda argv, *_args, **_kwargs: pyfltr.command.process.CompletedProcessWithTimeoutInfo(
+            args=argv, returncode=0, stdout="", timeout_exceeded=False
+        ),
+    )
+
+    rc = pyfltr.cli.main.run(
+        ["run", str(target), "--work-dir", str(tmp_path), "--commands=markdownlint", "--no-fix", "--no-cache"]
+    )
+
+    assert rc == 0
+    assert not old_env.exists()
+    assert recent_env.is_dir()
