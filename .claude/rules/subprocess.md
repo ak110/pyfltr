@@ -1,11 +1,10 @@
 ---
 paths:
   - "pyfltr/executable.py"
-  - "pyfltr/command/process.py"
-  - "pyfltr/command/env.py"
-  - "pyfltr/command/runner.py"
-  - "pyfltr/command/mise.py"
+  - "pyfltr/verification_sync.py"
+  - "pyfltr/command/**/*.py"
   - "pyfltr/cli/main.py"
+  - "pyfltr/cli/pipeline.py"
   - "tests/command/process_test.py"
 ---
 

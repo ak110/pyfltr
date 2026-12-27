@@ -30,7 +30,8 @@ fast = true
 
 - `type`（必須）: `"formatter"` / `"linter"` / `"tester"`
     - formatterは直列実行、linter/testerは並列実行
-- `path`: 実行コマンド（省略時はコマンド名）
+- `path`: 実行コマンド（省略時はコマンド名）。
+  名前だけの値はPATHから探すため、起点cwdのファイルは`./mytool.cmd`のように区切りを付けて指定する
 - `args`: 追加引数（省略時は空）
 - `extend-args`: `args`の末尾へ追加する引数（省略時は空）。
   `args`既定値を保ったまま要素を足したい場合に使う
