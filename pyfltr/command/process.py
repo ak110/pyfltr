@@ -30,10 +30,14 @@ class ProcessRegistry:
         self.stopped: set[subprocess.Popen[typing.Any]] = set()
         self.lock = threading.Lock()
         self.terminations = 0
+        self.shutdown_deadline: float | None = None
 
-    def add(self, proc: subprocess.Popen[typing.Any]) -> None:
+    def add(self, proc: subprocess.Popen[typing.Any], *, before_launch: int) -> bool:
         with self.lock:
+            if self.terminations != before_launch:
+                return False
             self.processes.append(proc)
+            return True
 
     def remove(self, proc: subprocess.Popen[typing.Any]) -> None:
         with self.lock, contextlib.suppress(ValueError):
@@ -97,17 +101,17 @@ def stop_processes(processes: typing.Sequence[psutil.Process], *, timeout: float
 def wait_for_exit(processes: typing.Iterable[psutil.Process], *, timeout: float) -> list[psutil.Process]:
     """プロセスの終了を待ち、時間内に終わらなかったものを返す。 pyfltr: allow-comment
 
-    `psutil.wait_procs`は自分の子でないプロセスのPIDが消えるまで待つ。initのないコンテナでは、
+    子の回収は起動元に任せる。起動元の回収と並行してpsutil.wait_procsを呼ぶとpidfd_openが失敗することがある。initのないコンテナでは、
     親を失って終了したプロセスを回収する主体がなくPIDが残るため、ゾンビを終了済みとして扱う。
     """
     deadline = time.monotonic() + timeout
     alive = list(processes)
     while True:
-        remaining = max(0.0, deadline - time.monotonic())
-        _, alive = psutil.wait_procs(alive, timeout=min(0.05, remaining))
         alive = [process for process in alive if not _has_exited(process)]
+        remaining = deadline - time.monotonic()
         if not alive or remaining <= 0:
             return alive
+        time.sleep(min(0.05, remaining))
 
 
 def _has_exited(process: psutil.Process) -> bool:
@@ -120,6 +124,8 @@ def _has_exited(process: psutil.Process) -> bool:
 
 
 def _kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) -> None:
+    if _DEFAULT_REGISTRY.shutdown_deadline is not None:
+        timeout = min(timeout, max(0.0, _DEFAULT_REGISTRY.shutdown_deadline - time.monotonic()))
     targets: list[psutil.Process] = []
     if os.name == "nt":
         with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
@@ -130,59 +136,92 @@ def _kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) ->
         for child in targets:
             with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
                 child.terminate()
+        with contextlib.suppress(psutil.NoSuchProcess):
+            targets.append(psutil.Process(proc.pid))
+        _, targets = psutil.wait_procs(targets, timeout=timeout)
+        for child in targets:
+            with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
+                child.kill()
     else:
-        # os.killpg / os.getpgid / signal.SIGKILLはPOSIX専用でWindows型スタブに未定義。
-        # os.nameガード下なので実行時は安全。型チェッカーの誤検知だけ局所コメントで抑止する。
+        # start_new_session=Trueで起動するため、本体の終了後も起動時のPIDがグループIDになる。 pyfltr: allow-comment
+        # os.killpgとsignal.SIGKILLはWindowsの型スタブにない。 pyfltr: allow-comment
+        if proc.returncode is not None and psutil.pid_exists(proc.pid):
+            return
         try:
-            pgid = os.getpgid(proc.pid)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
+            os.killpg(proc.pid, signal.SIGTERM)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
         except ProcessLookupError:
-            pgid = proc.pid
+            return
+
+        deadline = time.monotonic() + timeout
         with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(pgid, signal.SIGTERM)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
+            while (remaining := deadline - time.monotonic()) > 0:
+                proc.poll()
+                os.killpg(proc.pid, 0)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
+                time.sleep(min(0.05, remaining))
+            if proc.poll() is None or not psutil.pid_exists(proc.pid):
+                os.killpg(proc.pid, signal.SIGKILL)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
+        if proc.poll() is None:
+            with contextlib.suppress(psutil.NoSuchProcess):
+                targets.append(psutil.Process(proc.pid))
 
-    wait_targets: list[psutil.Process] = list(targets)
-    with contextlib.suppress(psutil.NoSuchProcess):
-        wait_targets.append(psutil.Process(proc.pid))
-
-    _, alive = psutil.wait_procs(wait_targets, timeout=timeout)
-
-    if alive:
-        if os.name == "nt":
-            for child in alive:
-                with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
-                    child.kill()
-        else:
-            try:
-                pgid = os.getpgid(proc.pid)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
-            except ProcessLookupError:
-                pgid = proc.pid
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(pgid, signal.SIGKILL)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
-        _, still_alive = psutil.wait_procs(alive, timeout=timeout)
-        if still_alive:
-            remaining_pids = [p.pid for p in still_alive]
-            logger.warning(
-                "プロセスツリーの停止を試みましたが終了しないプロセスが残っています: pids=%s。"
-                "表示したPIDをWindowsでは `Get-Process -Id <PID>`、POSIXでは `ps -p <PID> -o pid,args` で確認し、"
-                "この実行のプロセスが残っている場合は `Stop-Process -Id <PID> -Force` または "
-                "`kill -KILL <PID>` で停止してください",
-                remaining_pids,
-            )
+    still_alive = wait_for_exit(targets, timeout=timeout)
+    if still_alive:
+        remaining_pids = [p.pid for p in still_alive]
+        logger.warning(
+            "プロセスツリーの停止を試みましたが終了しないプロセスが残っています: pids=%s。"
+            "表示したPIDをWindowsでは `Get-Process -Id <PID>`、POSIXでは `ps -p <PID> -o pid,args` で確認し、"
+            "この実行のプロセスが残っている場合は `Stop-Process -Id <PID> -Force` または "
+            "`kill -KILL <PID>` で停止してください",
+            remaining_pids,
+        )
 
 
 atexit.register(_DEFAULT_REGISTRY.cleanup)
 
 
 def kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) -> None:
-    with contextlib.suppress(OSError):
+    with defer_interrupts(), contextlib.suppress(OSError):
         _kill_process_tree(proc, timeout=timeout)
 
 
 @contextlib.contextmanager
-def tracked_process_tree(proc: subprocess.Popen[typing.Any]) -> typing.Generator[None]:
-    _DEFAULT_REGISTRY.add(proc)
-    try:
+def defer_interrupts() -> typing.Generator[None]:
+    if os.name != "posix" or threading.current_thread() is not threading.main_thread():
         yield
+        return
+    pending: list[int] = []
+    with contextlib.ExitStack() as handlers:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            previous = signal.getsignal(sig)
+            if callable(previous):
+                handlers.callback(signal.signal, sig, previous)
+                signal.signal(sig, lambda number, _: pending.append(number))
+        yield
+    for number in pending:
+        signal.raise_signal(number)
+
+
+@contextlib.contextmanager
+def tracked_process_tree(
+    commandline: list[str], env: dict[str, str], **kwargs: typing.Any
+) -> typing.Generator[subprocess.Popen[typing.Any]]:
+    before_launch = termination_count()
+    arguments = pyfltr.executable.launch_arguments(commandline, env)
+    with contextlib.ExitStack() as stack:
+        with defer_interrupts():
+            proc = stack.enter_context(subprocess.Popen(arguments, env=env, **kwargs))
+            stack.enter_context(_registered_process(proc, before_launch))
+        yield proc
+
+
+@contextlib.contextmanager
+def _registered_process(proc: subprocess.Popen[typing.Any], before_launch: int) -> typing.Generator[None]:
+    try:
+        if not _DEFAULT_REGISTRY.add(proc, before_launch=before_launch):
+            raise InterruptedExecution
+        yield
+    except TimeoutExceededExecution:
+        raise
     except BaseException:
         kill_process_tree(proc, timeout=5.0)
         with contextlib.suppress(subprocess.TimeoutExpired):
@@ -196,7 +235,8 @@ def tracked_process_tree(proc: subprocess.Popen[typing.Any]) -> typing.Generator
 
 
 def terminate_active_processes(*, timeout: float = 5.0) -> None:
-    _DEFAULT_REGISTRY.terminate_all(timeout=timeout)
+    with defer_interrupts():
+        _DEFAULT_REGISTRY.terminate_all(timeout=timeout)
 
 
 def termination_count() -> int:
@@ -205,12 +245,9 @@ def termination_count() -> int:
         return _DEFAULT_REGISTRY.terminations
 
 
-def _terminate_and_drop(proc: subprocess.Popen[str]) -> None:
-    with contextlib.suppress(OSError):
-        _kill_process_tree(proc, timeout=5.0)
-    with contextlib.suppress(subprocess.TimeoutExpired, OSError):
-        proc.wait(timeout=5.0)
-    _DEFAULT_REGISTRY.remove(proc)
+def interrupt_worker(*, timeout: float) -> typing.Never:
+    _DEFAULT_REGISTRY.shutdown_deadline = time.monotonic() + timeout
+    raise SystemExit(1)
 
 
 def _on_timeout(proc: subprocess.Popen[str], fired: threading.Event) -> None:
@@ -244,18 +281,17 @@ def run_subprocess(
     timer: threading.Timer | None = None
     start_monotonic = time.monotonic()
     try:
-        with subprocess.Popen(
-            pyfltr.executable.launch_arguments(commandline, env),
+        with tracked_process_tree(
+            commandline,
+            env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            env=env,
             text=True,
             encoding="utf-8",
             errors="backslashreplace",
             cwd=str(cwd) if cwd is not None else None,
             **popen_extra,
         ) as proc:
-            _DEFAULT_REGISTRY.add(proc)
             subprocess_started = False
 
             try:
@@ -263,7 +299,6 @@ def run_subprocess(
                     on_subprocess_start()
                 subprocess_started = True
                 if is_interrupted is not None and is_interrupted():
-                    _terminate_and_drop(proc)
                     raise InterruptedExecution
 
                 if timeout_active:
@@ -276,7 +311,6 @@ def run_subprocess(
                 assert proc.stdout is not None
                 for line in proc.stdout:
                     if is_interrupted is not None and is_interrupted():
-                        _terminate_and_drop(proc)
                         raise InterruptedExecution
                     output_lines.append(line)
                     if on_output is not None:
@@ -301,7 +335,6 @@ def run_subprocess(
                     timer.cancel()
                 if subprocess_started and on_subprocess_end is not None:
                     on_subprocess_end()
-                _DEFAULT_REGISTRY.remove(proc)
     except FileNotFoundError as e:
         message = (
             f"実行ファイルが見つかりません: {commandline[0]} ({e})。PATHと対象ツールの `<command>-path` 設定を確認し、"

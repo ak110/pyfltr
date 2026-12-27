@@ -258,15 +258,36 @@ def _run_request(client: _Client, identifier: int, project: pathlib.Path) -> Non
     )
 
 
+_ORPHAN_SCRIPT = """import json, os, pathlib, signal, sys, time
+root = pathlib.Path(sys.argv[1])
+parent = os.getpid()
+if os.fork():
+    os._exit(0)
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+pids = root / "started.json.tmp"
+pids.write_text(json.dumps({"parent": parent, "child": os.getpid()}), encoding="utf-8")
+pids.replace(root / "started.json")
+(root / "child-started").touch()
+deadline = time.monotonic() + 30
+while not (root / "release").exists() and time.monotonic() < deadline:
+    time.sleep(0.01)
+(root / "finished").touch()
+"""
+
+
+@pytest.mark.parametrize("orphan", [False, pytest.param(True, marks=pytest.mark.skipif(os.name == "nt", reason="forkを使う"))])
 def test_stdio_remains_responsive_and_cancels_only_owned_process_tree(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, orphan: bool
 ) -> None:
     monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "1")
     first = _project(tmp_path, "project-first")
     second = _project(tmp_path, "project-second")
     waiting = tmp_path / "slot-waiting"
+    interrupted = tmp_path / "archive-interruption-recorded"
+    if orphan:
+        (first / "blocking.py").write_text(_ORPHAN_SCRIPT, encoding="utf-8")
 
-    with _client(tmp_path, _slot_wait_server(tmp_path, waiting)) as client:
+    with _client(tmp_path, _slot_wait_server(tmp_path, waiting, interrupted=interrupted)) as client:
         _run_request(client, 2, first)
         _wait_for(lambda: (first / "child-started").exists() and (first / "started.json").exists())
         first_pids = json.loads((first / "started.json").read_text(encoding="utf-8"))
@@ -293,6 +314,10 @@ def test_stdio_remains_responsive_and_cancels_only_owned_process_tree(
         _wait_for(waiting.exists, observed=lambda: _describe_slot_wait(tmp_path, waiting, client))
         client.send("notifications/cancelled", {"requestId": 2})
         _wait_for(lambda: (second / "child-started").exists() and (second / "started.json").exists())
+        _wait_for(interrupted.exists)
+        store = pyfltr.state.archive.ArchiveStore(cache_root=tmp_path / "cache")
+        run_id = next(summary.run_id for summary in store.list_runs() if summary.cwd == str(first.resolve()))
+        assert store.read_meta(run_id)["interruption_reason"] == "mcp_cancelled"
         assert not any(_running(pid) for pid in first_pids.values())
         second_pids = json.loads((second / "started.json").read_text(encoding="utf-8"))
         assert all(_running(pid) for pid in second_pids.values())

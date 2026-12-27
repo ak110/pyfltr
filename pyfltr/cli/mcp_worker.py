@@ -3,6 +3,8 @@ import contextlib
 import inspect
 import json
 import logging
+import os
+import signal
 import sys
 import typing
 
@@ -13,6 +15,7 @@ import ulid
 import pyfltr.cli.mcp_run_tools
 import pyfltr.cli.mcp_server
 import pyfltr.cli.run_storage
+import pyfltr.command.process
 
 
 def main() -> int:
@@ -35,6 +38,9 @@ def main() -> int:
         if sys.argv[1] == "tool_run" and run_id is not None:
             pyfltr.cli.run_storage.worker_run_id.set(str(ulid.ULID.from_str(run_id)))
         if sys.argv[1] == "tool_run":
+            if os.name == "posix":
+                # サーバーが5秒後にワーカーを強制終了する前に、親を失った子もグループごと止める。 pyfltr: allow-comment
+                signal.signal(signal.SIGTERM, lambda *_: pyfltr.command.process.interrupt_worker(timeout=1.0))
             pyfltr.cli.mcp_run_tools.progress_sink.set(
                 lambda done, total, message: send({"type": "progress", "progress": done, "total": total, "message": message})
             )

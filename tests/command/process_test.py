@@ -1,10 +1,13 @@
 import collections.abc
+import concurrent.futures
 import contextlib
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 import typing
 
@@ -226,26 +229,25 @@ def test_terminate_active_processes_kills_grandchild() -> None:
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX 前提の killpg 経路を検証する")
-def test_terminate_active_processes_parent_exited_grandchild_remains() -> None:
+@pytest.mark.parametrize("ignore_term", [False, True])
+def test_terminate_active_processes_parent_exited_grandchild_remains(ignore_term: bool) -> None:
     script = textwrap.dedent(
-        """
-        import os, time
-        pid = os.fork()
-        if pid == 0:
-            # grandchild役。stdoutを継承したまま待機する。
-            while True:
-                time.sleep(1)
-        else:
-            # 親だけがstdoutに出力してすぐexit。grandchildはstdoutを保持し続ける。
-            print(f"{os.getpid()} {pid}", flush=True)
+        f"""
+        import os, signal, time
+        parent = os.getpid()
+        if os.fork():
             os._exit(0)
+        if {ignore_term}:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        print(parent, os.getpid(), flush=True)
+        time.sleep(300)
         """
     )
     with _registered_parent_with_child(script) as (proc, _parent_pid, child_pid):
         proc.wait(timeout=2.0)
         assert psutil.pid_exists(child_pid), "孫プロセスが消えている"
 
-        pyfltr.command.process.terminate_active_processes(timeout=3.0)
+        pyfltr.command.process.terminate_active_processes(timeout=0.1)
 
         remaining = _wait_gone([child_pid], timeout=3.0)
         assert remaining == [], f"停止できなかったpid: {remaining}"
@@ -253,6 +255,109 @@ def test_terminate_active_processes_parent_exited_grandchild_remains() -> None:
 
 def _make_env() -> dict[str, str]:
     return dict(os.environ)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIXのグループID再利用を模擬する")
+def test_stop_spares_reused_group_id(mocker) -> None:
+    with subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True) as proc:
+        proc.wait(timeout=10)
+        send = mocker.patch("os.killpg")
+        mocker.patch("psutil.pid_exists", side_effect=lambda pid: send.called and pid == proc.pid)
+        pyfltr.command.process.kill_process_tree(proc, timeout=0)
+    send.assert_called_once_with(proc.pid, signal.SIGTERM)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIXのツール実行中に割り込む")
+def test_keyboard_interrupt_during_shutdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    pids: list[int] = []
+    killpg = os.killpg  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
+    sent: list[int] = []
+
+    def interrupt_shutdown(group: int, sig: int) -> None:
+        killpg(group, sig)
+        if sig == signal.SIGTERM:
+            sent.append(group)
+            os.kill(os.getpid(), signal.SIGINT)
+
+    def interrupt(line: str) -> None:
+        pids.append(int(line))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "killpg", interrupt_shutdown)
+    with pytest.raises(KeyboardInterrupt):
+        pyfltr.command.process.run_subprocess(
+            [
+                sys.executable,
+                "-c",
+                "import os,signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); print(os.getpid(), flush=True); time.sleep(15)",
+            ],
+            _make_env(),
+            on_output=interrupt,
+        )
+    assert sent == pids and pids
+    assert not _wait_gone(pids, timeout=3)
+
+
+def test_stop_during_worker_launch(monkeypatch: pytest.MonkeyPatch) -> None:
+    started = threading.Event()
+    resume = threading.Event()
+    enter = subprocess.Popen.__enter__
+
+    def pause(proc: subprocess.Popen[str]) -> subprocess.Popen[str]:
+        started.set()
+        assert resume.wait(timeout=10)
+        return enter(proc)
+
+    monkeypatch.setattr(subprocess.Popen, "__enter__", pause)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(
+            pyfltr.command.process.run_subprocess, [sys.executable, "-c", "import time; time.sleep(12)"], _make_env()
+        )
+        try:
+            assert started.wait(timeout=10)
+            pyfltr.command.process.terminate_active_processes()
+        finally:
+            resume.set()
+        with pytest.raises(pyfltr.command.process.InterruptedExecution):
+            result.result(timeout=10)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX のプロセスグループを検証する")
+def test_timeout_stops_child_holding_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    ready = threading.Event()
+    setup_failed = threading.Event()
+    run_timer = threading.Timer.run
+
+    def start_when_ready(timer: threading.Timer) -> None:
+        if not ready.wait(timeout=10):
+            setup_failed.set()
+            return
+        run_timer(timer)
+
+    monkeypatch.setattr(threading.Timer, "run", start_when_ready)
+    script = """
+import os, signal, time
+if os.fork():
+    time.sleep(30)
+else:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    print(os.getpid(), flush=True)
+    time.sleep(15)
+    print("finished child")
+"""
+    with subprocess.Popen([sys.executable, "-c", _SLEEP_BEYOND_TEST_TIMEOUT], start_new_session=True) as other:
+        try:
+            result = pyfltr.command.process.run_process_loop(
+                [sys.executable, "-c", script], _make_env(), on_output=lambda _: ready.set(), timeout=0.1
+            )
+            assert other.poll() is None
+        finally:
+            other.kill()
+    assert not setup_failed.is_set(), "子プロセスの準備が期限に間に合わなかった"
+    assert result.returncode == 124
+    assert result.timeout_exceeded
+    assert "finished child" not in result.stdout
+    assert not _wait_gone([int(result.stdout.splitlines()[0])], timeout=3.0)
 
 
 def test_run_subprocess_no_timeout_returns_completed_normally() -> None:
@@ -480,15 +585,11 @@ def test_timeout_reports_remaining_processes_with_action(
     class _RemainingProcess:
         pid = 424242
 
-        def kill(self) -> None:
-            pass
-
-    def _wait_procs(procs: typing.Any, timeout: float | None = None) -> tuple[list[typing.Any], list[typing.Any]]:
+    def _wait_for_exit(procs: typing.Any, *, timeout: float) -> list[_RemainingProcess]:
         del procs, timeout
-        time.sleep(0.5)
-        return [], [_RemainingProcess()]
+        return [_RemainingProcess()]
 
-    monkeypatch.setattr(pyfltr.command.process.psutil, "wait_procs", _wait_procs)
+    monkeypatch.setattr(pyfltr.command.process, "wait_for_exit", _wait_for_exit)
     with caplog.at_level("WARNING", logger="pyfltr.command.process"):
         proc = pyfltr.command.process.run_process_loop(
             [sys.executable, "-c", _SLEEP_BEYOND_TEST_TIMEOUT],
