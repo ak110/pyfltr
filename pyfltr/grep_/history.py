@@ -60,9 +60,15 @@ class UndoResult:
 
 
 def describe_undo_skipped(result: UndoResult, *, force: str) -> dict[str, str]:
+    message = f"undo で全 {len(result.skipped)} 件の復元を見送りました。"
+    if result.changed:
+        message += (
+            f"置換後に手動編集などで内容が変わったファイルは {len(result.changed)} 件です: "
+            f"{json.dumps(result.changed, ensure_ascii=False)}。"
+        )
     if result.missing:
         return {
-            "message": f"対象ファイルが見つからないため、undo を中断し、全ファイルをそのまま残しました: {'、'.join(result.missing)}",
+            "message": message + f"見つからないファイル: {json.dumps(result.missing, ensure_ascii=False)}",
             "hint": (
                 "ファイルを移動・改名した場合は元の場所と名前へ戻し、"
                 "削除した場合は置換後の内容のファイルをバージョン管理やバックアップから元の場所へ戻し、"
@@ -70,10 +76,7 @@ def describe_undo_skipped(result: UndoResult, *, force: str) -> dict[str, str]:
             ),
         }
     return {
-        "message": (
-            f"undo で全 {len(result.skipped)} 件の復元を見送りました。"
-            f"置換後に手動編集などで内容が変わったファイルは {len(result.changed)} 件です: {'、'.join(result.changed)}"
-        ),
+        "message": message,
         "hint": f"対象ファイルの変更を確認し、手動編集を破棄してよい場合は {force} を指定して再実行してください。",
     }
 
@@ -275,6 +278,8 @@ class ReplaceHistoryStore:
                 if hashlib.sha256(current).hexdigest() != entry["after_hash"]:
                     changed.append(pyfltr.paths.normalize_separators(file_path))
             if missing or changed:
+                if missing and not isinstance(meta.get("cwd"), str):
+                    changed = []
                 return UndoResult(restored=[], skipped=paths, warnings=warnings, missing=missing, changed=changed)
 
         updates: list[pyfltr.grep_.transaction.FileUpdate] = []

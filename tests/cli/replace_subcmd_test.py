@@ -432,12 +432,17 @@ def test_replace_undo_warns_when_manually_edited(
     capsys.readouterr()
 
 
-@pytest.mark.parametrize("changed_count", [1, 2])
+@pytest.mark.parametrize(("changed_count", "missing"), [(1, False), (2, False), (2, True)])
 def test_undo_identifies_edits_among_skipped_files(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], changed_count: int
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changed_count: int,
+    *,
+    missing: bool,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    paths = ["a/file.txt", "b/file.txt", "c/file.txt"]
+    paths = ["a/file.txt", "b/file.txt", "c/file.txt", "d/file、name.txt"]
     for name in paths:
         path = pathlib.Path(name)
         path.parent.mkdir()
@@ -447,6 +452,8 @@ def test_undo_identifies_edits_among_skipped_files(
     changed = paths[-changed_count:]
     for name in changed:
         pathlib.Path(name).write_bytes(b"manual")
+    if missing:
+        pathlib.Path(paths[0]).unlink()
 
     assert pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=jsonl"]) == 1
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
@@ -460,9 +467,15 @@ def test_undo_identifies_edits_among_skipped_files(
     assert len(result.warnings) == 1
     for message in (warning["msg"], result.warnings[0]):
         assert f"{changed_count} 件" in message
-        assert "全 3 件" in message
-        assert [name for name in paths if name in message] == changed
-    for name in paths:
+        assert "全 4 件" in message
+        assert json.dumps(changed, ensure_ascii=False) in message
+        assert paths[1] not in message
+        assert (paths[0] in message) is missing
+    if missing:
+        assert "削除した場合" in warning["hint"]
+        assert "force" not in warning["hint"] + result.warnings[0]
+        assert not pathlib.Path(paths[0]).exists()
+    for name in paths[1:] if missing else paths:
         assert pathlib.Path(name).read_bytes() == (b"manual" if name in changed else b"after")
 
 
