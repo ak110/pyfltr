@@ -143,6 +143,7 @@ COMMANDS: dict[str, CommandInfo] = {
     "lychee": CommandInfo(
         type="linter",
         targets=["*.md", "*.html"],
+        glob_operands=True,
         fixed_cost=1.0,
         per_file_cost=0.05,
         auto_value_args=[("lychee-max-concurrency", "--max-concurrency={value}")],

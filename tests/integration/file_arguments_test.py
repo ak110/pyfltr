@@ -49,12 +49,21 @@ def test_dash_filename_is_an_operand(tmp_path: pathlib.Path, mocker, command: st
 
 
 @pytest.mark.parametrize("nested", [False, True])
-@pytest.mark.parametrize("fix_stage", [False, True])
-@pytest.mark.parametrize("command", ["markdownlint", "textlint"])
+@pytest.mark.parametrize(
+    "command,suffix,fix_stage",
+    [
+        ("markdownlint", ".md", False),
+        ("markdownlint", ".md", True),
+        ("textlint", ".md", False),
+        ("textlint", ".md", True),
+        ("lychee", ".md", False),
+        ("taplo", ".toml", False),
+    ],
+)
 def test_glob_operands_name_the_file_itself(
-    tmp_path: pathlib.Path, mocker, command: str, fix_stage: bool, nested: bool
+    tmp_path: pathlib.Path, mocker, command: str, suffix: str, fix_stage: bool, nested: bool
 ) -> None:
-    names = ["!x.md", "#x.md", "(app)/page.md", "[id]/page.md", "a{b,c}.md", "e(f).md", "plain.md"]
+    names = [f"{stem}{suffix}" for stem in ("!x", "#x", "(app)/page", "[id]/page", "a{b,c}", "e(f)", "plain")]
     cwd = tmp_path / "sub(1)" if nested else tmp_path
     targets = []
     for name in names:
@@ -79,13 +88,8 @@ def test_glob_operands_name_the_file_itself(
 
     result = pyfltr.command.dispatcher.execute_command(command, _testconf.make_args(), ctx)
 
-    assert run.call_args.args[0][-len(names) :] == [
-        "./!x.md",
-        "./#x.md",
-        "[(]app)/page.md",
-        "[[]id]/page.md",
-        "a[z-|]b,c}.md",
-        "e[(]f).md",
-        "plain.md",
-    ]
+    expected = ["./!x", "./#x", "[(]app)/page", "[[]id]/page", "a[z-|]b,c}", "e[(]f)", "plain"]
+    assert run.call_count > 0
+    for call in run.call_args_list:
+        assert call.args[0][-len(names) :] == [f"{stem}{suffix}" for stem in expected]
     assert result.target_files == targets
