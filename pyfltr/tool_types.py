@@ -150,12 +150,6 @@ class CommandInfo:
     `{command}-subproject-aware` 設定キーで個別に上書きできる。
     """
 
-    glob_operands: bool = False
-    """対象ファイルの引数をglobとして読むツールか否か。 pyfltr: allow-comment
-
-    `True`では、名前に含まれる記号を打ち消して渡す（渡し方は`pyfltr/paths.py`の`literal_glob`）。
-    """
-
     execution_kind: ExecutionKind = "plain"
     fix_execution_kind: ExecutionKind = "linter-fix"
     fix_violation_returncode: int | None = None

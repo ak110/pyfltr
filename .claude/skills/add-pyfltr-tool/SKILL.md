@@ -50,9 +50,6 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
   - `ErrorLocation.end_line`は最終行を含む値として扱う
   - `parsing/common.py`の`to_inclusive_end_position`へ開始行・終了行・終了列を渡し、返る組をそのまま格納する
 - 依存追加は `uv add` を使う（`uv.lock` の直接編集はPreToolUseフックでブロックされる）
-- 記号を含む名前（`(app)/page.md`・`[id].md`・`a{b,c}.md`・`!x.md`・`#x.md`）のファイルを1つずつ渡し、違反が見つかることを確かめる。
-  引数をglobとして読むツールは、対象が0件でも成功することがある。
-  見つからない名前があれば`glob_operands=True`を指定する
 - 外部パス対応分類を決定する。
   対象は`allows_external_paths`・`config_arg_template`・`config_inject_candidates`とする。
   分類方針の詳細は `.claude/rules/targets.md` を参照する

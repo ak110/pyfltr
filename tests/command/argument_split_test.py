@@ -49,19 +49,17 @@ def _prepare(
 
 @pytest.mark.parametrize("runner", pyfltr.tools.JS_RUNNERS)
 def test_long_arguments_are_split_and_merged(tmp_path: pathlib.Path, mocker: typing.Any, runner: str) -> None:
-    bad = "docs/ガイド 0000.md"
+    bad = str(pathlib.Path("docs/ガイド 0000.md"))
     files, launched, ctx = _prepare(tmp_path, mocker, runner, bad=bad)
 
     result = pyfltr.command.dispatcher.execute_command("textlint", _testconf.make_args(), ctx)
 
     assert len(launched) > 1
     assert all(len(" ".join(f'"{argument}"' for argument in line)) < _CMD_LIMIT for line in launched)
-    assert [argument for line in launched for argument in line if argument.endswith(".md")] == [
-        file.as_posix() for file in files
-    ]
+    assert [argument for line in launched for argument in line if argument.endswith(".md")] == [str(file) for file in files]
     assert result.status == "failed"
     assert result.returncode == 1
-    assert [(error.file, error.rule) for error in result.errors] == [(bad, "example")]
+    assert [(error.file, error.rule) for error in result.errors] == [(pathlib.Path(bad).as_posix(), "example")]
     assert result.files == len(files)
     assert result.target_files == files
     assert result.execution_units is not None

@@ -85,7 +85,6 @@ COMMANDS: dict[str, CommandInfo] = {
     "taplo": CommandInfo(
         type="formatter",
         targets="*.toml",
-        glob_operands=True,
         fixed_cost=0.3,
         bin_spec=BinToolSpec(bin_name="taplo"),
         defaults={

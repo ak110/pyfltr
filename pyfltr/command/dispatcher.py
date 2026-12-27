@@ -98,7 +98,6 @@ def _masked_markdown_arguments(
     targets: list[pathlib.Path],
     *,
     command: str,
-    glob_operands: bool,
     headings: list[str],
     fix_stage: bool,
     start_cwd: pathlib.Path,
@@ -108,7 +107,7 @@ def _masked_markdown_arguments(
     file_args: list[str] = []
     remap: dict[str, str] = {}
     for target in targets:
-        original_arg = pyfltr.paths.file_argument(target, cwd=subproject_cwd, start_cwd=start_cwd, glob_operands=glob_operands)
+        original_arg = pyfltr.paths.file_argument(target, cwd=subproject_cwd, start_cwd=start_cwd)
         if not _is_mask_target(command, target, headings, fix_stage=fix_stage):
             file_args.append(original_arg)
             continue
@@ -123,7 +122,7 @@ def _masked_markdown_arguments(
         )
         temporary_path.parent.mkdir(parents=True, exist_ok=True)
         temporary_path.write_text(masked, encoding="utf-8")
-        file_args.append(pyfltr.paths.literal_glob(str(temporary_path)) if glob_operands else str(temporary_path))
+        file_args.append(str(temporary_path))
         remap[str(temporary_path)] = str(target)
     return file_args, remap or None
 
@@ -417,7 +416,6 @@ def _prepare_execution_params(
         file_args, file_path_remap = _masked_markdown_arguments(
             targets,
             command=command,
-            glob_operands=command_info.glob_operands,
             headings=list(config.values.get("exclude-fence-under", [])),
             fix_stage=fix_stage,
             start_cwd=start_for_mask,
@@ -425,12 +423,7 @@ def _prepare_execution_params(
             temporary_dir_factory=temporary_dir_factory,
         )
         commandline.extend(file_args)
-        cache_commandline.extend(
-            pyfltr.paths.file_argument(
-                t, cwd=subproject_cwd, start_cwd=start_for_mask, glob_operands=command_info.glob_operands
-            )
-            for t in targets
-        )
+        cache_commandline.extend(pyfltr.paths.file_argument(t, cwd=subproject_cwd, start_cwd=start_for_mask) for t in targets)
 
         if (
             os.name == "nt"
