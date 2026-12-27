@@ -203,21 +203,41 @@ def test_pnpx_tools_smoke(subtests: pytest.Subtests, tmp_path: pathlib.Path) -> 
 
 def _assert_markdownlint_checks_names(workspace: pathlib.Path) -> None:
     names = ["!x.md", "#x.md", "(app)/page.md", "[id]/page.md", "a[b].md", "a{b,c}.md", "e(f).md", "plain.md", "日本 語.md"]
-    ignored = "ignored(1).md"
-    for name in [*names, ignored]:
+    outside = workspace.parent / "out"
+    names.append((outside / "g(h){i,j}.md").as_posix())
+    ignored = ["ignored(1).md", "skip(2).md", (outside / "skip" / "other(1).md").as_posix()]
+    similar = ["azb,c}.md", (outside / "g(h)zi,j}.md").as_posix()]
+    for name in [*names, *ignored, *similar]:
         (workspace / name).parent.mkdir(parents=True, exist_ok=True)
         (workspace / name).write_text("# T\n\n\ntext\n", encoding="utf-8")
-    (workspace / ".markdownlint-cli2.yaml").write_text("ignores: ['ignored*.md']\n", encoding="utf-8")
+    options = workspace / ".markdownlint-cli2.jsonc"
+    options.write_text(
+        json.dumps({"ignores": ["ignored*.md"], "globs": ["!skip*", f"!{outside.as_posix()}/skip/**"]}), encoding="utf-8"
+    )
     (workspace / "pyproject.toml").write_text("[tool.pyfltr]\nmarkdownlint = true\n", encoding="utf-8")
-    targets = tuple(f"./{name}" for name in [*names, ignored])
+    targets = ("--allow-external-paths", *names, *ignored)
 
     records = _run_pyfltr(workspace, "markdownlint", targets, no_fix=True)
     assert sorted(record["file"] for record in records if record.get("kind") == "diagnostic") == sorted(names)
 
     records = _run_pyfltr(workspace, "markdownlint", targets)
     assert records[-1]["exit"] == 0, records
-    fixed = {name for name in [*names, ignored] if (workspace / name).read_text(encoding="utf-8") == "# T\n\ntext\n"}
-    assert fixed == set(names)
+    for name in names:
+        assert (workspace / name).read_text(encoding="utf-8") == "# T\n\ntext\n"
+    for name in [*ignored, *similar]:
+        assert (workspace / name).read_text(encoding="utf-8") == "# T\n\n\ntext\n"
+
+    options.write_text(json.dumps({"globs": ["**/plain.md"]}), encoding="utf-8")
+    records = _run_pyfltr(workspace, "markdownlint", ("--allow-external-paths", ignored[-1]), no_fix=True)
+    assert [record["file"] for record in records if record.get("kind") == "diagnostic"] == [ignored[-1]]
+
+    (workspace / "plain.md").write_text("# T\n\n\ntext\n", encoding="utf-8")
+    records = _run_pyfltr(workspace, "markdownlint", ("--allow-external-paths", "plain.md", ignored[-1]), no_fix=True)
+    assert records[-1]["diagnostics"] == 2
+    assert {record["file"] for record in records if record.get("kind") == "diagnostic"} == {"plain.md", ignored[-1]}
+    records = _run_pyfltr(workspace, "markdownlint", ("--allow-external-paths", "plain.md", ignored[-1]))
+    assert set(records[-1]["applied_fixes"]) == {"plain.md", ignored[-1]}
+    assert records[-1]["commands_summary"]["no_issues"]["formatted"] == 1
 
 
 def _assert_tool_runs(case: _Case, tmp_path: pathlib.Path) -> None:

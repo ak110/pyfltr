@@ -513,8 +513,15 @@ class CommandResult:
         merged_output = "\n".join(outputs)
 
         merged_errors: list[pyfltr.diagnostics.ErrorLocation] = []
+        seen_errors: set[tuple[object, ...]] = set()
         for r in results:
-            merged_errors.extend(r.errors)
+            if head.command != "markdownlint":
+                merged_errors.extend(r.errors)
+                continue
+            # markdownlint-cli2は分割した各起動で設定のglobsに一致するファイルも検査する。 pyfltr: allow-comment
+            keys = [dataclasses.astuple(error) for error in r.errors]
+            merged_errors.extend(error for error, key in zip(r.errors, keys, strict=True) if key not in seen_errors)
+            seen_errors.update(keys)
 
         merged_target_files: list[pathlib.Path] = []
         seen: set[pathlib.Path] = set()
@@ -669,6 +676,7 @@ class ExecutionRequest:
     nodeid_base_cwd: pathlib.Path | None = None
 
     execution_units: "list[pyfltr.command.execution_details.ExecutionUnit]" = dataclasses.field(default_factory=list)
+    fix_digests_before: dict[pathlib.Path, bytes] | None = None
 
     @property
     def timeout(self) -> float | None:

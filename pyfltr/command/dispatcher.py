@@ -961,6 +961,8 @@ def _dispatch_command(
         kind = "plain"
     if fix_args is not None and command_info.type != "formatter":
         kind = command_info.fix_execution_kind
+    if kind == "linter-fix":
+        request.fix_digests_before = pyfltr.command.snapshot.snapshot_file_digests(targets, base_cwd=ctx.base.start_cwd)
     result = CommandResult.merge(
         [_execute_with_details(kind, chunk) for chunk in pyfltr.command.argument_split.split_request(request)]
     )

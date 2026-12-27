@@ -1,5 +1,6 @@
 import collections.abc
 import dataclasses
+import itertools
 import os
 import re
 import time
@@ -55,27 +56,43 @@ def _chunk_sizes(arguments: list[str], budget: int) -> list[int]:
 def split_request(
     request: pyfltr.command.core_.ExecutionRequest,
 ) -> collections.abc.Iterator[pyfltr.command.core_.ExecutionRequest]:
-    """`.cmd`のラッパーの引数の上限を超える要求を、対象ファイルを分けた複数の要求にする。 pyfltr: allow-comment"""
     params = request.params
     count = len(params.targets)
-    if (
-        count <= 1
-        or not pyfltr.config.model.command_setting(request.ctx.config.values, request.command, "pass-filenames", True)
-        or not _uses_command_wrapper(request)
-    ):
+    if not count or not pyfltr.config.model.command_setting(request.ctx.config.values, request.command, "pass-filenames", True):
         yield request
         return
+    if request.command != "markdownlint" or not params.command_info.glob_operands:
+        yield from _split_for_wrapper(request, suffix=[])
+        return
+
+    # markdownlint-cli2 0.25.0は相対globと混ぜた絶対globを見落とし、絶対パスの除外も相対扱いにする。 pyfltr: allow-comment
+    files = params.commandline[-count:]
+    start = 0
+    for absolute, group in itertools.groupby(files, key=os.path.isabs):
+        end = start + len(list(group))
+        part = _with_chunk(request, slice(start, end), fixed=params.commandline[:-count], files=files)
+        # globbyは否定パターンで探索を区切る。絶対パスに一致しない「!*/」で設定の相対globと分ける。 pyfltr: allow-comment
+        yield from _split_for_wrapper(part, suffix=["!*/"] if absolute else [])
+        start = end
+
+
+def _split_for_wrapper(
+    request: pyfltr.command.core_.ExecutionRequest, *, suffix: list[str]
+) -> collections.abc.Iterator[pyfltr.command.core_.ExecutionRequest]:
+    params = request.params
+    count = len(params.targets)
     fixed = params.commandline[:-count]
     files = params.commandline[-count:]
-    sizes = _chunk_sizes(files, _LIMIT - sum(map(_estimated_length, fixed)))
-    if len(sizes) == 1:
-        yield request
-        return
+    sizes = [count]
+    if count > 1 and _uses_command_wrapper(request):
+        sizes = _chunk_sizes(files, _LIMIT - sum(map(_estimated_length, [*fixed, *suffix])))
     start = 0
     for size in sizes:
         chunk = slice(start, start + size)
         start += size
-        yield _with_chunk(request, chunk, fixed=fixed, files=files)
+        part = request if size == count else _with_chunk(request, chunk, fixed=fixed, files=files)
+        part.params.commandline.extend(suffix)
+        yield part
 
 
 def _with_chunk(
