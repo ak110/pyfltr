@@ -104,10 +104,6 @@ def prepare_execution_targets(
         start_cwd=start_cwd_path,
         from_run=getattr(args, "from_run", None),
         extra_candidates=only_failed_extra_candidates(args, commands, config, subproject_configs, start_cwd_path),
-        only_failed_option="--only-failed",
-        from_run_option="--from-run",
-        list_runs="`pyfltr list-runs`",
-        run="`pyfltr run`",
     )
     if only_failed_exit_early:
         return TargetPreparationExit("only-failed")

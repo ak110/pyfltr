@@ -23,10 +23,6 @@
     "textlintは`--format`ペアを除去する特殊経路となる（`build_invocation_argv`内で処理）。": 1,
     "公開論理値pnpxは互換なpnpm dlx形式へ写像されるため、確認対象の実行ファイルはpnpmとなる。": 1
   },
-  "pyfltr/cli/command_selection.py": {
-    "CLI利用者へ示す、登録済みコマンド名の確認手段。": 1,
-    "MCP利用者へ示す、登録済みコマンド名の確認手段。": 1
-  },
   "pyfltr/cli/grep_subcmd.py": {
     "ripgrep互換でマッチ0件はexit 1とする": 1
   },
@@ -48,8 +44,6 @@
     "解決経路を示す`format_source`の固定語彙。各値はそれ単独で読んで意味が通るよう命名する。": 1
   },
   "pyfltr/cli/parser.py": {
-    "MCPサーバーの実装と依存（mcp SDK）は`mcp`サブコマンドの実行時だけ読み込む。": 1,
-    "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
     "config: 設定ファイル操作（pnpm/npm config互換のget/set/delete/list）": 1,
     "組み込みで必ず定義されるコマンドエイリアス。ユーザー設定のカスタムエイリアスは含まない。 ツール名プリフライト（個別ツール限定実行への誘導）の検出集合に含める。 カスタムコマンド・カスタムエイリアスはpyproject.toml読込後にしか確定しないため 当面プリフライト対象外とする。": 1,
     "補完と入力判定でも使う、登録表から導出した全サブコマンド。": 1
@@ -470,7 +464,6 @@
     "f-stringはPython 3.12以降で複数のトークンへ分解される。": 1
   },
   "tests/integration/execution_slot_test.py": {
-    "MCPは警告を応答へまとめて返すため、ワーカーが実行枠の待機を始めた通知を同期点にする。": 1,
     "Windowsの仮想環境の`python.exe`は本体を子プロセスで起動するため、保持者が自ら報告したpidと比べる。": 1
   },
   "tests/integration/external_paths_test.py": {

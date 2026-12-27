@@ -710,7 +710,7 @@ debugログを出力する。
 
 `hint_urls`はURLを生成できたruleのみ含み、空であればフィールドごと省略する。
 `hints`もヒントが1件も無ければフィールドごと省略する。
-JSONL本体・`tool.json`・Pydanticモデルのいずれもキー名を`hint_urls` / `hints`（アンダースコア）で統一する。
+JSONL本体・`tool.json`のいずれもキー名を`hint_urls` / `hints`（アンダースコア）で統一する。
 JSON consumerが`record["hint_urls"]`等へドット記法アクセスできるようにするため、ハイフンは採用しない。
 
 ### summary.commands_summary の0件省略

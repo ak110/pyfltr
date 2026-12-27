@@ -15,17 +15,17 @@ class PatternError(ValueError):
         self.anchor = anchor
         self.index = index
 
-    def describe_grep(self, *, pattern: str | None, extra: list[str], cli: bool) -> str:
+    def describe_grep(self, *, pattern: str | None, extra: list[str]) -> str:
         source = "検索パターン"
         if self.index is not None:
             offset = self.index - int(pattern is not None)
             if offset < 0:
-                source = "引数 `pattern`" if cli else "pattern"
+                source = "引数 `pattern`"
             elif offset < len(extra):
-                source = f"{'`-e`' if cli else 'patterns'} の{offset + 1}番目のパターン"
+                source = f"`-e` の{offset + 1}番目のパターン"
             else:
-                source = f"{'`-f`' if cli else 'pattern_file'} の空行を除いた{offset - len(extra) + 1}番目のパターン"
-        return self.describe(literal_option="`-F`" if cli else "fixed_strings=True", source=source)
+                source = f"`-f` の空行を除いた{offset - len(extra) + 1}番目のパターン"
+        return self.describe(literal_option="`-F`", source=source)
 
     def describe(self, *, literal_option: str, source: str) -> str:
         return f"{source}の{self}。パターンを修正するか、固定文字列を探すには {literal_option} を指定してください。"

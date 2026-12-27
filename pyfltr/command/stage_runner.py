@@ -69,13 +69,6 @@ class StageCallbacks:
     通知を出した待機が終わった時点で再開を渡す。
     `pyfltr.warnings_.emit_warning`は要約へ蓄積されるため、待機中の逐次表示には使わない。
     """
-    on_progress: collections.abc.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None
-    """コマンドの結果を1件記録するたびに、その結果・完了数・全体数を受け取る通知。 pyfltr: allow-comment
-
-    完了数はコマンド1件につき1回だけ増え、スキップとキャッシュ命中も含める。
-    修正段の結果は後段の結果と併合した1件として数える。
-    全体数は実行対象のコマンド数とし、完了数を下回らない。
-    """
 
 
 _SLOT_PROGRESS_DELAY = 10.0
@@ -254,8 +247,6 @@ def run_stages(
         archive(result)
         if hooks.on_result is not None:
             hooks.on_result(result)
-        if hooks.on_progress is not None:
-            hooks.on_progress(result, len(collected), max(total, len(collected)))
 
     def skip(remaining: list[str], *, reason: str | None = None) -> None:
         pyfltr.command.process.terminate_active_processes()

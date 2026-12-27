@@ -22,7 +22,6 @@ import pyfltr.warnings_
 class RunOutputContext:
     config: pyfltr.config.model.Config
     output_file: pathlib.Path | None
-    force_text_on_stderr: bool
     commands: list[str] = dataclasses.field(default_factory=list)
     all_files: int = 0
     run_id: str | None = None
@@ -57,9 +56,8 @@ class OutputFormatter(typing.Protocol):
         pass
 
 
-def _configure_text_loggers(ctx: RunOutputContext) -> None:
-    stream = sys.stderr if ctx.force_text_on_stderr else sys.stdout
-    pyfltr.output.logging_.configure_text_output(stream, level=logging.INFO)
+def _configure_text_loggers() -> None:
+    pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)
     pyfltr.output.logging_.configure_structured_output(None)
 
 
@@ -83,7 +81,8 @@ def _finish_text_output(
 
 class TextFormatter:
     def configure_loggers(self, ctx: RunOutputContext) -> None:
-        _configure_text_loggers(ctx)
+        del ctx
+        _configure_text_loggers()
 
     def on_start(self, ctx: RunOutputContext) -> None:
         pass
@@ -103,7 +102,8 @@ class TextFormatter:
 
 class GitHubAnnotationsFormatter:
     def configure_loggers(self, ctx: RunOutputContext) -> None:
-        _configure_text_loggers(ctx)
+        del ctx
+        _configure_text_loggers()
 
     def on_start(self, ctx: RunOutputContext) -> None:
         pass
@@ -123,9 +123,7 @@ class GitHubAnnotationsFormatter:
 
 class JSONLFormatter:
     def configure_loggers(self, ctx: RunOutputContext) -> None:
-        if ctx.force_text_on_stderr:
-            pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.INFO)
-        elif ctx.output_file is None:
+        if ctx.output_file is None:
             pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.WARNING)
         else:
             pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)
@@ -168,7 +166,7 @@ class JSONLFormatter:
 
 class SARIFFormatter:
     def configure_loggers(self, ctx: RunOutputContext) -> None:
-        if ctx.force_text_on_stderr or ctx.output_file is None:
+        if ctx.output_file is None:
             pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.INFO)
         else:
             pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)
@@ -202,7 +200,7 @@ class SARIFFormatter:
 
 class CodeQualityFormatter:
     def configure_loggers(self, ctx: RunOutputContext) -> None:
-        if ctx.force_text_on_stderr or ctx.output_file is None:
+        if ctx.output_file is None:
             pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.INFO)
         else:
             pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)

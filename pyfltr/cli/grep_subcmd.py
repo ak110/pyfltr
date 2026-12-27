@@ -196,7 +196,7 @@ def _execute_grep(
         sys.stderr.write(f"エラー: {exc.describe(option='`--encoding`')}\n")
         return 1
     except pyfltr.grep_.matcher.PatternError as exc:
-        message = exc.describe_grep(pattern=args.pattern, extra=args.regexp, cli=True)
+        message = exc.describe_grep(pattern=args.pattern, extra=args.regexp)
         parser.exit(2, f"{parser.prog}: error: {message}\n")
     except ValueError as exc:
         parser.error(str(exc))
