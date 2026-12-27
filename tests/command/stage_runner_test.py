@@ -484,8 +484,19 @@ def test_finished_owner_is_not_reported_as_running(tmp_path: pathlib.Path, monke
         if "このプロセスは終了しており" in message:
             marked.set()
 
+    warned = threading.Event()
+    notify_slot_wait = pyfltr.command.stage_runner._notify_slot_wait  # pylint: disable=protected-access  # 警告の完了を同期点にする
+
+    def _notify(owner: pyfltr.command.execution_slot.SlotOwner | None) -> None:
+        notify_slot_wait(owner)
+        warned.set()
+
+    monkeypatch.setattr(pyfltr.command.stage_runner, "_notify_slot_wait", _notify)
+
     def _release_after_marked() -> None:
+        # 途中経過は最初の取得の試みより先に出ることがあり、その時点で解放すると待たずに取得できて警告が出ない。 pyfltr: allow-comment
         marked.wait(30)
+        warned.wait(30)
         release.set()
 
     releaser = threading.Thread(target=_release_after_marked)
@@ -503,6 +514,7 @@ def test_finished_owner_is_not_reported_as_running(tmp_path: pathlib.Path, monke
         )
     finally:
         marked.set()
+        warned.set()
         release.set()
         if releaser.ident is not None:
             releaser.join(30)
