@@ -32,7 +32,7 @@ def _run_ruff_two_step(request: pyfltr.command.core_.ExecutionRequest, *, check_
     digests_before = snapshot_file_digests(request.params.targets, base_cwd=request.ctx.base.start_cwd)
 
     run_step = functools.partial(pyfltr.command.process.run_process, request)
-    step1_proc = pyfltr.command.process.run_recorded_process(request, check_commandline, success_codes=(0, 1))
+    step1_proc = pyfltr.command.process.run_process(request, check_commandline)
     digests_after_step1 = snapshot_file_digests(request.params.targets, base_cwd=request.ctx.base.start_cwd)
     step1_changed = digests_after_step1 != digests_before
 

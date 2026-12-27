@@ -296,7 +296,6 @@ def test_mcp_command_models_field_sets() -> None:
         "elapsed",
         "started_at",
         "finished_at",
-        "launch_boundary_at",
         "fix_stage",
         "slow_tests",
     }
@@ -309,10 +308,8 @@ def test_mcp_command_models_field_sets() -> None:
         "elapsed",
         "diagnostics",
         "slow_tests",
-        "pytest_executions",
         "started_at",
         "finished_at",
-        "launch_boundary_at",
     }
 
 

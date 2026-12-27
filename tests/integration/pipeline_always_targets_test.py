@@ -369,23 +369,21 @@ async def test_mcp_no_always_targets_is_recorded_in_archive_input(
 
 
 @pytest.mark.parametrize(
-    ("args", "targets", "launched", "returncode", "known"),
+    ("args", "targets", "returncode", "known"),
     [
-        ("", [], True, 0, True),
-        ("--basetemp=.verify-fixtures -n 2 --maxfail=10", ["tests/selected_test.py"], True, 0, True),
-        ("-n 3 --maxfail=1", [], True, 0, True),
-        ("-k synthetic-filter", ["tests/selected_test.py"], True, 0, False),
-        ("", ["tests/selected_test.py"], True, 1, True),
-        ("", ["tests/selected_test.py"], False, 127, True),
+        ("", [], 0, True),
+        ("--basetemp=.verify-fixtures -n 2 --maxfail=10", ["tests/selected_test.py"], 0, True),
+        ("-n 3 --maxfail=1", [], 0, True),
+        ("-k synthetic-filter", ["tests/selected_test.py"], 0, False),
+        ("", ["tests/selected_test.py"], 1, True),
     ],
 )
-def test_pytest_archive_separates_full_inputs_from_actual_executions(
+def test_pytest_archive_records_verification_input_without_pytest_executions(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker,
     args: str,
     targets: list[str],
-    launched: bool,
     returncode: int,
     known: bool,
 ) -> None:
@@ -397,11 +395,8 @@ def test_pytest_archive_separates_full_inputs_from_actual_executions(
     monkeypatch.setenv("PYFLTR_CACHE_DIR", str(cache_root))
     monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
 
-    def tool(commandline, *_args, **kwargs):
+    def tool(commandline, *_args, **_kwargs):
         assert commandline[:4] == ["uv", "run", "--frozen", "pytest"]
-        if launched:
-            kwargs["on_subprocess_start"]()
-            kwargs["on_subprocess_end"]()
         return subprocess.CompletedProcess(commandline, returncode=returncode, stdout="")
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=tool)
@@ -423,20 +418,13 @@ def test_pytest_archive_separates_full_inputs_from_actual_executions(
     (tool_path,) = cache_root.rglob("tool.json")
     raw = json.loads(tool_path.read_text(encoding="utf-8"))
     assert raw["returncode"] == returncode
-    if not launched:
-        assert "pytest_executions" not in raw
-        return
-    (execution,) = raw["pytest_executions"]
-    assert execution["started_at"] <= execution["finished_at"]
-    assert execution["options"]["known"] is known
-    assert execution["file_scope_confirmed"] is (known and returncode == 0)
-    assert set(execution["files"]) == set(
-        targets or ["tests/selected_test.py", "tests/other_test.py", "tests/repo_invariant_test.py"]
-    )
+    assert "pytest_executions" not in raw
+    pytest_options = recorded_input["pytest_options"]
+    assert isinstance(pytest_options, dict)
     if "--basetemp" in args:
-        assert execution["options"]["basetemp"] == str(project / ".verify-fixtures")
-        assert execution["options"]["workers"] == 2
-        assert execution["options"]["maxfail"] == 10
+        assert pytest_options["basetemp"] == str(project / ".verify-fixtures")
+        assert pytest_options["workers"] == 2
+        assert pytest_options["maxfail"] == 10
     if "-n 3" in args:
-        assert execution["options"]["workers"] == 3
-        assert execution["options"]["maxfail"] == 1
+        assert pytest_options["workers"] == 3
+        assert pytest_options["maxfail"] == 1

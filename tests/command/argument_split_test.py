@@ -64,8 +64,6 @@ def test_long_arguments_are_split_and_merged(tmp_path: pathlib.Path, mocker: typ
     assert [(error.file, error.rule) for error in result.errors] == [(bad, "example")]
     assert result.files == len(files)
     assert result.target_files == files
-    assert result.execution_units is not None
-    assert [name for unit in result.execution_units for name in unit.file_arguments] == [file.as_posix() for file in files]
 
 
 def test_arguments_within_limit_start_once(tmp_path: pathlib.Path, mocker: typing.Any) -> None:

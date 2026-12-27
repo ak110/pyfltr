@@ -247,10 +247,6 @@ sequenceDiagram
   `run_stages`は区間を`StageCallbacks.on_slot_wait`へ渡し、CLI・TUIは実行アーカイブの`meta.json`の`slot_waits`へ逐次保存する。
   区切りで枠を譲って取り直す実装の実行アーカイブには取り直しの区間（`reacquire`）も残るため、読取側は両方を扱う。
   各ツールの本体区間は`run_stages`が`execute`の前後で`CommandResult.started_at`・`finished_at`へ設定する
-- テスターは起動前に、同じ`run_stages`で起動したfix段・formatter段の最終終了時刻を含む1秒の区間が終わるまで待つ。
-  待った後の時刻は`CommandResult.launch_boundary_at`へ設定する（`stage_runner._with_tester_launch_boundary`）。
-  更新時刻が秒単位のファイルシステムでも、整形で書き換えたファイルと試験の開始を消費側が区別できるようにするためである。
-  待機は本体区間の外で行い、起動しなかった結果・キャッシュ復元・テスター以外には設定しない
 - 公開する外部仕様は`pyfltr.command.execution_slot`の`hold`・`read_owner`・`read_owners`・`waiter_count`と`SlotWait`・`SlotOwner`・`WaitAborted`とする。
   保持者は最大2件になり、`read_owners`が全保持者を枠の順に、`read_owner`が1件（1つ目の枠を優先）を返す。
   実行枠を一律に無効にする設定は設けない（`PYFLTR_EXECUTION_SLOTS`は下げる方向だけを受け付ける）。
@@ -280,7 +276,7 @@ sequenceDiagram
   保存先を明示しても管理対象には追加せず、既に管理している保存先を明示しても管理を解除しない。
   既定の保存先の識別子には、鍵のパス文字列のSHA-256の先頭16桁を使う。
   全プロジェクトで1つの保存先にしないのは、別のプロジェクトどうしが待ち合わず、同名のモジュールを持つプロジェクトどうしが互いのキャッシュを無効にしないためである
-- 排他は`_run_plain_command`が`record_execution`へ渡す実行関数の中で取る。
+- 排他は`_run_plain_command`が`_run_with_cache_lock`の中で取る。
   Git内の既定先では依存の確認と複写・整理の前から実行後の記録まで保持する。
   準備も記録も伴わない明示先などでは、プロセスの起動前から終了まで保持する。
   同じプロセスのスレッド間は保存先ごとの`threading.Lock`で排他する。
@@ -964,7 +960,6 @@ run_idにはULIDを採用する。
 修正段が全対象を省略した場合は、ツールを起動していなくても中間結果に省略の処理秒数と時刻が付く。
 `fix_stage`は付かない。
 通常段をキャッシュから復元し、その復元結果を保存しない場合、アーカイブにはこの中間結果だけが残る。
-起動したテスターの`tool.json`は開始境界`launch_boundary_at`も持ち、その値を記録しない実行の履歴には無い。
 `show-run`とMCPの`show_run`は`state/runs.py`の`summarize_timing`でrun全体の経過・待機の合計・未完了の区間数を求め、
 確定しない値は`null`とする。
 並行したツールの`elapsed`の合計はrun全体の経過と一致しないため合算しない。
@@ -1109,10 +1104,6 @@ CLIとMCPのアーカイブは同じ形式で保存する。
 実行直後の再試行案内は保存済みの情報を使わないため、この変更の対象外である。
 
 `meta.json`の`verification_input`には、指定対象と、保存済みの実行結果を再利用してよいかを判断するときに比べる設定だけを保存する。
-`ty`を組み込みの`uv run --frozen ty check`で起動したかと、追加設定を確認できたかは静的チェックの実行単位へ、pytestの実行対象と起動時の設定は`tool.json`の
-`pytest_executions`へ記録する。
-どちらも渡された任意の引数を保存しない。
-起動確認は静的チェックの`outcome`、pytestではプロセスの開始・終了の観測に基づく。
 `show_run_diagnostics`は保存済みの既知のメタデータと診断を返す。
 
 `show_run_output`は`output.log`をそのまま返す。

@@ -63,7 +63,7 @@ def collect_tool_summaries(
             "diagnostics": tool_meta.get("diagnostics"),
             "elapsed": tool_meta.get("elapsed"),
         }
-        for key in ("started_at", "finished_at", "launch_boundary_at", "fix_stage"):
+        for key in ("started_at", "finished_at", "fix_stage"):
             if tool_meta.get(key) is not None:
                 summary[key] = tool_meta[key]
         slow_tests = tool_meta.get("slow_tests")

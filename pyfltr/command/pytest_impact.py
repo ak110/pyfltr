@@ -435,8 +435,6 @@ def _no_affected_tests_result(
     )
     result.evaluated_without_launch = True
     result.target_files = []
-    if params.planned_unit is not None:
-        result.execution_units = [params.planned_unit.finished("no_targets")]
     return result
 
 

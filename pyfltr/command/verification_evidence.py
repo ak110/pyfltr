@@ -18,18 +18,6 @@ class PytestOptions:
     maxfail: int | None = None
 
 
-@dataclasses.dataclass(frozen=True)
-class PytestExecution:
-    cwd: str
-    files: list[str]
-    file_scope_confirmed: bool
-    options: PytestOptions
-    started_at: str
-    finished_at: str
-    returncode: int
-    timed_out: bool
-
-
 def pytest_options_from_text(text: str, *, cwd: pathlib.Path) -> PytestOptions:
     try:
         arguments = shlex.split(text)
@@ -187,22 +175,6 @@ def default_marker_filter(cwd: pathlib.Path, files: list[pathlib.Path]) -> str |
     if len(markers) != 1 or not markers[0] or not pytest_options(remaining, cwd=cwd, files=files).known:
         return None
     return markers[0]
-
-
-def merge_pytest_options(*sources: PytestOptions) -> PytestOptions:
-    if not all(source.known for source in sources):
-        return PytestOptions(False)
-    return PytestOptions(
-        known=True,
-        basetemp=next((source.basetemp for source in reversed(sources) if source.basetemp is not None), None),
-        workers=next((source.workers for source in reversed(sources) if source.workers is not None), None),
-        maxfail=next((source.maxfail for source in reversed(sources) if source.maxfail is not None), None),
-    )
-
-
-def builtin_ty_settings(commandline: list[str], *, builtin: bool, cwd: pathlib.Path, root: pathlib.Path) -> dict[str, bool]:
-    standard = builtin and commandline[:5] == ["uv", "run", "--frozen", "ty", "check"]
-    return {"standard_invocation": standard, "options_known": standard and ty_options_known(commandline[5:], cwd, root)}
 
 
 def ty_options_known(arguments: list[str], cwd: pathlib.Path, root: pathlib.Path) -> bool:

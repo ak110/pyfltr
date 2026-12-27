@@ -31,7 +31,9 @@ _META_FILENAME = "meta.json"
 _TOOL_OUTPUT_FILENAME = "output.log"
 _TOOL_DIAGNOSTICS_FILENAME = "diagnostics.jsonl"
 _TOOL_META_FILENAME = "tool.json"
-TOOL_META_REMOVED_KEYS: frozenset[str] = frozenset({"has_error", "commandline", "retry_command"})
+TOOL_META_REMOVED_KEYS: frozenset[str] = frozenset(
+    {"has_error", "commandline", "retry_command", "launch_boundary_at", "pytest_executions"}
+)
 """保存済みのツールメタ情報から読み取り時に除去するフィールド。"""
 DIAGNOSTIC_PATHS_META_KEY = "diagnostic_paths"
 """診断の`file`を起点相対で保存したバージョンが`meta.json`へ書くキー。値は`DIAGNOSTIC_PATHS_START_RELATIVE`。
@@ -172,48 +174,13 @@ class ArchiveStore:
             meta["hints"] = dict(hints)
         if result.slow_tests:
             meta["slow_tests"] = [test.to_dict() for test in result.slow_tests]
-        if result.pytest_executions:
-            meta["pytest_executions"] = [dataclasses.asdict(execution) for execution in result.pytest_executions]
         if timing.started_at is not None:
             meta["started_at"] = timing.started_at
         if timing.finished_at is not None:
             meta["finished_at"] = timing.finished_at
         if result.fix_stage_timing is not None:
             meta["fix_stage"] = dataclasses.asdict(result.fix_stage_timing)
-        if result.launch_boundary_at is not None:
-            meta["launch_boundary_at"] = result.launch_boundary_at
         (tool_dir / _TOOL_META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    def write_execution_details(self, run_id: str, result: pyfltr.command.core_.CommandResult) -> None:
-        if result.execution_units is None:
-            return
-        path = self._execution_details_path(run_id, result.command)
-        path.parent.mkdir(exist_ok=True)
-        status = "recorded" if result.execution_units else "not_started"
-        if result.execution_interrupted:
-            status = "interrupted"
-        pyfltr.state.json_file.write_json_replacing(
-            path,
-            {"command": result.command, "status": status, "units": [unit.to_dict() for unit in result.execution_units]},
-            indent=2,
-        )
-
-    def read_execution_details(self, run_id: str, tool: str) -> dict[str, typing.Any]:
-        path = self._execution_details_path(run_id, tool)
-        try:
-            detail = json.loads(path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError, UnicodeError):
-            detail = None
-        if isinstance(detail, dict) and detail.get("command") == tool and isinstance(detail.get("units"), list):
-            return detail
-        return {"command": tool, "status": "unavailable", "units": None}
-
-    def _execution_details_path(self, run_id: str, tool: str) -> pathlib.Path:
-        # pyfltr: allow-comment — 大文字小文字を区別しないFSでも別のカスタムコマンドを同名にしない。
-        name = "".join(
-            chr(byte) if byte in b"abcdefghijklmnopqrstuvwxyz0123456789-_" else f"%{byte:02x}" for byte in tool.encode("utf-8")
-        )
-        return self._runs_dir / run_id / "execution-details" / f"tool-{name}.json"
 
     def record_slot_wait(self, run_id: str, wait: dict[str, typing.Any]) -> None:
 
@@ -352,11 +319,10 @@ class ArchiveStore:
         if not path.exists():
             raise FileNotFoundError(f"{run_id}/{tool}")
         meta = pyfltr.state.json_file.read_json_object(path)
-        pyfltr.timestamps.localize_fields(meta, "started_at", "finished_at", "launch_boundary_at")
+        pyfltr.timestamps.localize_fields(meta, "started_at", "finished_at")
         fix_stage = meta.get("fix_stage")
         if isinstance(fix_stage, dict):
             pyfltr.timestamps.localize_fields(fix_stage, "started_at", "finished_at")
-        _localize_intervals(meta.get("pytest_executions"))
         return {key: value for key, value in meta.items() if key not in TOOL_META_REMOVED_KEYS}
 
     def read_tool_output(self, run_id: str, tool: str) -> str:

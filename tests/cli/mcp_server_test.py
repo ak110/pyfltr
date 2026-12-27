@@ -81,24 +81,14 @@ async def test_show_run_diagnostics_serializes_optional_meta_conditionally(tmp_p
     run_id = store.start_run(commands=["mypy", "pytest"])
     store.write_tool_result(run_id, _make_result("mypy", returncode=0))
     slow_tests = [pyfltr.command.slow_tests.SlowTest("tests/a_test.py::test_x", "call", 1.5)]
-    execution = pyfltr.command.verification_evidence.PytestExecution(
-        cwd=str(tmp_path),
-        files=["tests/a_test.py"],
-        file_scope_confirmed=False,
-        options=pyfltr.command.verification_evidence.PytestOptions(known=True, workers=2),
-        started_at="2026-11-05T00:00:00+00:00",
-        finished_at="2026-11-05T00:00:01+00:00",
-        returncode=1,
-        timed_out=False,
-    )
+    started_at = "2026-11-05T00:00:00+00:00"
+    finished_at = "2026-11-05T00:00:01+00:00"
     pytest_result = dataclasses.replace(
         _make_result("pytest", returncode=1, command_type="tester"),
         slow_tests=slow_tests,
-        pytest_executions=[execution],
         retry_command="pyfltr run --commands=pytest tests/a_test.py",
-        started_at="2026-11-05T00:00:00+00:00",
-        finished_at="2026-11-05T00:00:01+00:00",
-        launch_boundary_at="2026-11-04T23:59:59.9+00:00",
+        started_at=started_at,
+        finished_at=finished_at,
     )
     store.write_tool_result(run_id, pytest_result)
     store.finalize_run(run_id, exit_code=1)
@@ -113,24 +103,14 @@ async def test_show_run_diagnostics_serializes_optional_meta_conditionally(tmp_p
     assert isinstance(serialized_commands, list)
     mypy_meta = serialized_commands[0]["command_meta"]
     assert "slow_tests" not in mypy_meta
-    assert "pytest_executions" not in mypy_meta
     assert "started_at" not in mypy_meta
     assert "finished_at" not in mypy_meta
-    assert "launch_boundary_at" not in mypy_meta
     pytest_meta = serialized_commands[1]["command_meta"]
-    assert pytest_meta["launch_boundary_at"] == expected_local_time("2026-11-04T23:59:59.9+00:00")
     assert (pytest_meta["started_at"], pytest_meta["finished_at"]) == (
-        expected_local_time(execution.started_at),
-        expected_local_time(execution.finished_at),
+        expected_local_time(started_at),
+        expected_local_time(finished_at),
     )
     assert pytest_meta["slow_tests"] == [test.to_dict() for test in slow_tests]
-    assert pytest_meta["pytest_executions"] == [
-        {
-            **dataclasses.asdict(execution),
-            "started_at": expected_local_time(execution.started_at),
-            "finished_at": expected_local_time(execution.finished_at),
-        }
-    ]
     assert {"commandline", "retry_command"}.isdisjoint(pytest_meta)
 
 
@@ -340,10 +320,8 @@ async def test_show_run_diagnostics_publishes_projected_contract() -> None:
         "elapsed",
         "diagnostics",
         "slow_tests",
-        "pytest_executions",
         "started_at",
         "finished_at",
-        "launch_boundary_at",
     }
     assert "commandline" not in command_meta_schema["properties"]
     assert "hint_urls" not in command_meta_schema["properties"]

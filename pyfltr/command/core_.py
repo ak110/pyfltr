@@ -22,11 +22,9 @@ def is_failed_status(status: str | None) -> bool:
 
 if typing.TYPE_CHECKING:
     import pyfltr.command.cache_policy
-    import pyfltr.command.execution_details
     import pyfltr.command.only_failed
     import pyfltr.command.process
     import pyfltr.command.subprojects
-    import pyfltr.command.verification_evidence
 
     Subproject = pyfltr.command.subprojects.Subproject
 
@@ -231,7 +229,6 @@ class CommandResult:
     適用できる （切り詰め分はアーカイブから復元可能）。`--no-archive` やアーカイブ初期化
     失敗時は `False` のままとなり、切り詰めをスキップして全文をJSONLに出力する。
     """
-    pytest_executions: "list[pyfltr.command.verification_evidence.PytestExecution]" = dataclasses.field(default_factory=list)
     retry_command: str | None = None
     """対象のツール1件を再実行するためのshellコマンド文字列 （toolレコード用）。
 
@@ -332,24 +329,6 @@ class CommandResult:
     """
     finished_at: str | None = None
     """ツール本体の実行を終えた時刻（時差付きローカル時刻、ISO 8601）。設定する経路は`started_at`と同じ。"""
-    launch_boundary_at: str | None = None
-    """テスターのプロセスを起動する前に記録した開始境界（時差付きローカル時刻、ISO 8601）。
-
-    `pyfltr.command.stage_runner.run_stages`が、同じ呼び出しで起動したfix段・formatter段の最終終了時刻を含む
-    1秒の区間が終わるまで待ってから記録する（整形でツールを起動していなければ待たない）。
-    更新時刻が秒単位のファイルでも、更新時刻の上限（秒+0.999999999）がこの値より前なら、
-    そのファイルはテスターの起動前に最後の更新を終えている。
-    種別がtesterで、ツールのプロセスの起動を試みた結果（`stage_runner.ran_tool`が真）だけに設定し、
-    成否は`status`で判定する。実行ファイルが見つからず起動できなかった場合も、既存の契約どおり
-    終了コード127の`failed`として起動を試みた結果に含まれるため設定する（成功の証拠にはならない）。
-    中断では、fail-fastの打ち切りのように起動後に終了させた結果が`failed`として残る経路では設定され、
-    TUIのCtrl+Cのように結果を`make_skipped_result`のスキップへ差し替える経路では設定されない。
-    どちらも成功の証拠にはならない。スキップ・起動コマンドの解決失敗・キャッシュ復元・テスター以外と、
-    本項目を記録しないバージョンが保存したrunでは`None`（`tool.json`では項目なし）となる。
-    区間幅の1秒は更新時刻を秒単位で保持するファイルシステムを前提とし、2秒単位のFATなどは対象外とする。
-    """
-
-    execution_units: "list[pyfltr.command.execution_details.ExecutionUnit] | None" = None
     execution_interrupted: bool = False
     only_violations_left: bool = False
     fix_stage_timing: StageTiming | None = None
@@ -572,7 +551,6 @@ class CommandResult:
             target_files=merged_target_files,
             archived=any_archived,
             retry_command=head.retry_command,
-            pytest_executions=[execution for result in results for execution in result.pytest_executions],
             cached=all(r.cached for r in results),
             cached_from=head.cached_from,
             fixed_files=merged_fixed_files,
@@ -587,11 +565,6 @@ class CommandResult:
             severity=worst.severity,
             retry_count=total_retry_count,
             slow_tests=pyfltr.command.slow_tests.take_slowest(merged_slow_tests),
-            execution_units=(
-                [unit for result in results for unit in (result.execution_units or [])]
-                if any(result.execution_units is not None for result in results)
-                else None
-            ),
             execution_interrupted=any(result.execution_interrupted for result in results),
             only_violations_left=bool(unsuccessful) and all(r.only_violations_left for r in unsuccessful),
         )
@@ -650,7 +623,6 @@ class ExecutionParams:
     `ensure_mise_available` 通過後の値を採用し、mise不在時のdirectフォールバック分岐も反映する。
     `_with_targets` 経由で `CommandResult.runner_fallback` へ転記する。
     """
-    planned_unit: "pyfltr.command.execution_details.ExecutionUnit | None" = None
     file_path_remap: dict[str, str] | None = None
     """一時ファイルパスから元ファイルパスへ戻すための辞書。"""
     injected_config_path: pathlib.Path | None = None
@@ -672,7 +644,6 @@ class ExecutionRequest:
     cwd: pathlib.Path | None = None
     nodeid_base_cwd: pathlib.Path | None = None
 
-    execution_units: "list[pyfltr.command.execution_details.ExecutionUnit]" = dataclasses.field(default_factory=list)
     fix_digests_before: dict[pathlib.Path, bytes] | None = None
 
     @property

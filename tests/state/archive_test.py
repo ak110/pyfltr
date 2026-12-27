@@ -704,16 +704,19 @@ def test_write_tool_result_stores_body_interval_only_when_executed(tmp_path: pat
     assert "started_at" not in store.read_tool_meta(run_id, "ruff-check")
 
 
-def test_write_tool_result_stores_launch_boundary_only_when_recorded(tmp_path: pathlib.Path) -> None:
+def test_read_tool_meta_strips_retired_launch_boundary_and_pytest_executions(tmp_path: pathlib.Path) -> None:
     store = _make_store(tmp_path)
-    run_id = store.start_run(commands=["pytest", "mypy"])
-    tester = _make_result("pytest", returncode=0)
-    tester.launch_boundary_at = "2026-11-13T03:55:25.000100+00:00"
-    store.write_tool_result(run_id, tester)
-    store.write_tool_result(run_id, _make_result("mypy", returncode=0))
+    run_id = store.start_run(commands=["pytest"])
+    store.write_tool_result(run_id, _make_result("pytest", returncode=0))
+    tool_path = store.runs_dir / run_id / "tools" / "pytest" / "tool.json"
+    stored = json.loads(tool_path.read_text(encoding="utf-8"))
+    stored["launch_boundary_at"] = "2026-11-13T03:55:25.000100+00:00"
+    stored["pytest_executions"] = [{"cwd": str(tmp_path), "file_scope_confirmed": True}]
+    tool_path.write_text(json.dumps(stored), encoding="utf-8")
 
-    assert store.read_tool_meta(run_id, "pytest")["launch_boundary_at"] == expected_local_time(tester.launch_boundary_at)
-    assert "launch_boundary_at" not in store.read_tool_meta(run_id, "mypy")
+    meta = store.read_tool_meta(run_id, "pytest")
+    assert "launch_boundary_at" not in meta
+    assert "pytest_executions" not in meta
 
 
 def test_archive_writes_no_raw_arguments_and_excludes_only_retired_fields(tmp_path, monkeypatch) -> None:

@@ -556,6 +556,5 @@ class UIApp(App):
                 reason="Ctrl+C により中断しました。",
                 interrupted=True,
             )
-            skipped.execution_units = result.execution_units if result.execution_units is not None else skipped.execution_units
             return skipped
         return result

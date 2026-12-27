@@ -37,7 +37,7 @@ def _run_validate_and_write(
     write_commandline: list[str],
     run_step: typing.Callable[[list[str]], pyfltr.command.process.CompletedProcessWithTimeoutInfo],
 ) -> CommandResult:
-    check_proc = pyfltr.command.process.run_recorded_process(request, check_commandline)
+    check_proc = pyfltr.command.process.run_process(request, check_commandline)
     checked = step_result.classify(check_proc.returncode, timeout=check_proc.timeout_exceeded)
     if checked.state is step_result.StepState.TIMEOUT or checked.returncode < 0:
         written = None
@@ -105,7 +105,7 @@ def _run_check_then_write(
     run_step: typing.Callable[[list[str]], "pyfltr.command.process.CompletedProcessWithTimeoutInfo"],
 ) -> CommandResult:
     digests_before = snapshot_file_digests(request.params.targets, base_cwd=request.ctx.base.start_cwd)
-    check_proc = pyfltr.command.process.run_recorded_process(request, check_commandline)
+    check_proc = pyfltr.command.process.run_process(request, check_commandline)
     check_rc = check_proc.returncode
     checked = step_result.classify(check_rc, timeout=check_proc.timeout_exceeded, change_codes=range(1, max(2, check_rc + 1)))
 

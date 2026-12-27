@@ -539,101 +539,27 @@ def _custom_commands(tmp_path: pathlib.Path, *specs: tuple[str, str]) -> pyfltr.
     return pyfltr.config.config.load_config(config_dir=tmp_path)
 
 
-def _floor_second(value: str) -> dt.datetime:
-    return dt.datetime.fromisoformat(value).replace(microsecond=0)
-
-
 @pytest.mark.parametrize("include_fix_stage", [False, True])
-def test_run_stages_records_tester_launch_boundary_after_format_second(tmp_path: pathlib.Path, include_fix_stage: bool) -> None:
-    config = _custom_commands(
-        tmp_path,
-        ("fmt", "formatter"),
-        ("lint", "linter"),
-        ("test-ok", "tester"),
-        ("test-failed", "tester"),
-        ("test-skipped", "tester"),
-        ("test-cached", "tester"),
-    )
-    target = tmp_path / "input.txt"
-    target.write_text("x", encoding="utf-8")
-
-    def _execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
-        del fix_stage
-        if command == "fmt":
-            while dt.datetime.now(dt.UTC).microsecond > 200_000:
-                time.sleep(0.01)
-            return make_command_result(command, returncode=0)
-        if command == "test-failed":
-            return make_command_result(command, returncode=1)
-        if command == "test-skipped":
-            return make_command_result(command, returncode=None, files=0)
-        if command == "test-cached":
-            return make_command_result(command, returncode=0, cached=True, cached_from="01ABC")
-        return make_command_result(command, returncode=0)
-
-    results = pyfltr.command.stage_runner.run_stages(
-        ["fmt", "lint", "test-ok", "test-failed", "test-skipped", "test-cached"],
-        make_execution_context(config, [target], start_cwd=tmp_path).base,
-        _execute,
-        include_fix_stage=include_fix_stage,
-    )
-    by_command = {result.command: result for result in results}
-    format_end = by_command["fmt"].finished_at
-    assert format_end is not None
-    for command in ("test-ok", "test-failed"):
-        result = by_command[command]
-        assert result.launch_boundary_at is not None
-        assert dt.datetime.fromisoformat(result.launch_boundary_at) >= _floor_second(format_end) + dt.timedelta(seconds=1)
-        assert result.started_at is not None
-        assert result.launch_boundary_at <= result.started_at
-    for command in ("fmt", "lint", "test-skipped", "test-cached"):
-        assert by_command[command].launch_boundary_at is None
-
-
-def test_run_stages_records_tester_launch_boundary_without_format(tmp_path: pathlib.Path, mocker: typing.Any) -> None:
+def test_run_stages_does_not_wait_for_second_boundary_after_format(
+    tmp_path: pathlib.Path, mocker: typing.Any, include_fix_stage: bool
+) -> None:
     config = _custom_commands(tmp_path, ("fmt", "formatter"), ("test-ok", "tester"))
     target = tmp_path / "input.txt"
     target.write_text("x", encoding="utf-8")
 
     def _execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
         del fix_stage
-        if command == "fmt":
-            return make_command_result(command, returncode=None, files=0)
         return make_command_result(command, returncode=0)
 
     stage_runner_time = mocker.patch.object(pyfltr.command.stage_runner, "time", wraps=time)
     results = pyfltr.command.stage_runner.run_stages(
-        ["fmt", "test-ok"], make_execution_context(config, [target], start_cwd=tmp_path).base, _execute
-    )
-    tester = next(result for result in results if result.command == "test-ok")
-    assert tester.launch_boundary_at is not None
-    assert tester.started_at is not None
-    assert tester.launch_boundary_at <= tester.started_at
-    stage_runner_time.sleep.assert_not_called()
-
-
-def test_run_stages_drops_launch_boundary_when_result_is_replaced_by_skip(tmp_path: pathlib.Path) -> None:
-    config = _custom_commands(tmp_path, ("test-ok", "tester"))
-    target = tmp_path / "input.txt"
-    target.write_text("x", encoding="utf-8")
-    archived: list[pyfltr.command.core_.CommandResult] = []
-
-    def _execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
-        del fix_stage
-        return make_command_result(command, returncode=0)
-
-    def _replace(result: pyfltr.command.core_.CommandResult, stage: str) -> pyfltr.command.core_.CommandResult:
-        del stage
-        return pyfltr.command.stage_runner.make_skipped_result(result.command, config, reason="Ctrl+C により中断しました。")
-
-    results = pyfltr.command.stage_runner.run_stages(
-        ["test-ok"],
+        ["fmt", "test-ok"],
         make_execution_context(config, [target], start_cwd=tmp_path).base,
         _execute,
-        callbacks=pyfltr.command.stage_runner.StageCallbacks(replace_result=_replace, archive=archived.append),
+        include_fix_stage=include_fix_stage,
     )
-    assert [(result.status, result.launch_boundary_at) for result in results] == [("skipped", None)]
-    assert [result.launch_boundary_at for result in archived] == [None]
+    assert [result.command for result in results] == ["fmt", "test-ok"]
+    stage_runner_time.sleep.assert_not_called()
 
 
 def test_run_stages_requests_termination_before_waiting_for_running_tools(

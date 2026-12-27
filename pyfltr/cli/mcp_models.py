@@ -4,7 +4,6 @@ import typing
 
 import pydantic
 
-import pyfltr.command.verification_evidence
 import pyfltr.state.archive
 
 
@@ -29,15 +28,6 @@ class RunSummaryModel(pydantic.BaseModel):
         default=None,
         description="実行起点の作業ディレクトリ。`run`の`only_failed`で別の作業ディレクトリのrunを`from_run`へ指定するときに使う。",
     )
-
-
-_LAUNCH_BOUNDARY_DESCRIPTION = (
-    "テスターのプロセスを起動する前に記録した開始境界（時差付きローカル時刻、ISO 8601）。"
-    "同じrunの整形（fix段・formatter段）が終わった時刻を含む1秒の区間が過ぎてから記録するため、"
-    "更新時刻が秒単位のファイルでも、更新時刻の上限（秒+0.999999999）がこの値より前なら起動前に最後の更新を終えている。"
-    "起動を試みた事実だけを示し、成否は`status`で判定する（実行ファイルが見つからない起動失敗も`failed`で記録する）。"
-    "テスター以外、スキップ・キャッシュ復元などプロセスを起動していない結果、本項目を記録しないバージョンの古いrunでは項目を省く。"
-)
 
 
 class SlowTestModel(pydantic.BaseModel):
@@ -81,7 +71,6 @@ class CommandSummaryModel(pydantic.BaseModel):
         default=None,
         description="ツール本体の実行を終えた時刻（時差付きローカル時刻、ISO 8601）。設定条件は`started_at`と同じ。",
     )
-    launch_boundary_at: str | None = pydantic.Field(default=None, description=_LAUNCH_BOUNDARY_DESCRIPTION)
     fix_stage: FixStageTimingModel | None = pydantic.Field(default=None, description="修正段を実行した場合の記録。")
     slow_tests: list[SlowTestModel] = pydantic.Field(
         default_factory=list,
@@ -94,8 +83,6 @@ class CommandSummaryModel(pydantic.BaseModel):
         handler: pydantic.SerializerFunctionWrapHandler,
     ) -> dict[str, typing.Any]:
         serialized = typing.cast(dict[str, typing.Any], handler(self))
-        if self.launch_boundary_at is None:
-            serialized.pop("launch_boundary_at", None)
         if self.fix_stage is None:
             serialized.pop("fix_stage", None)
         return serialized
@@ -206,7 +193,7 @@ class CommandMetaModel(pydantic.BaseModel):
                 "コマンドのmeta情報。`CommandDiagnosticsModel.command_meta`の値。\n\n"
                 "保存済みの既知の項目を保持する。過去のコマンド列・再試行コマンドは返さない。\n"
                 "`hint_urls`・`hints`は`CommandDiagnosticsModel`の同名フィールドが返す。\n"
-                "`slow_tests`・`pytest_executions`は保存されている場合だけ直列化する。"
+                "`slow_tests`は保存されている場合だけ直列化する。"
             )
         }
     )
@@ -230,15 +217,10 @@ class CommandMetaModel(pydantic.BaseModel):
         default=None,
         description="保存した処理の終了時刻（時差付きローカル時刻、ISO 8601）。時刻が記録されていない場合は省略する。",
     )
-    launch_boundary_at: str | None = pydantic.Field(default=None, description=_LAUNCH_BOUNDARY_DESCRIPTION)
     diagnostics: int = pydantic.Field(description="diagnosticの件数。")
     slow_tests: list[SlowTestModel] = pydantic.Field(
         default_factory=list,
         description="テスターが報告した遅いテストの上位一覧（秒数降順）。",
-    )
-    pytest_executions: list[pyfltr.command.verification_evidence.PytestExecution] = pydantic.Field(
-        default_factory=list,
-        description="実際に起動したpytestごとの対象、確認できた設定、時刻、終了状態。",
     )
 
     @pydantic.model_serializer(mode="wrap")
@@ -247,7 +229,7 @@ class CommandMetaModel(pydantic.BaseModel):
         handler: pydantic.SerializerFunctionWrapHandler,
     ) -> dict[str, typing.Any]:
         serialized = typing.cast(dict[str, typing.Any], handler(self))
-        for field_name in ("slow_tests", "pytest_executions", "started_at", "finished_at", "launch_boundary_at"):
+        for field_name in ("slow_tests", "started_at", "finished_at"):
             if field_name not in self.model_fields_set:
                 serialized.pop(field_name, None)
         return serialized

@@ -41,14 +41,6 @@ def make_archive_hook(
 ) -> typing.Callable[[pyfltr.command.core_.CommandResult], None]:
 
     def _hook(result: pyfltr.command.core_.CommandResult) -> None:
-        try:
-            archive_store.write_execution_details(run_id, result)
-        except OSError as e:
-            pyfltr.warnings_.emit_warning(
-                source="archive",
-                message=f"{result.command} の実行詳細を保存できませんでした: {e}。照合では確認不能として扱ってください",
-                hint=archive_failure_hint(can_disable=not archive_required),
-            )
         if result.cached and result.fix_stage_timing is None:
             return
         try:

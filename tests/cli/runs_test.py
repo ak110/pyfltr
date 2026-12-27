@@ -603,41 +603,31 @@ def test_show_run_tool_text_shows_body_interval(tmp_path: pathlib.Path, capsys: 
     assert f"finished_at: {expected_local_time('2026-11-05T00:00:03.5+00:00')}" in out
 
 
-def _seed_tester_run(cache_root: pathlib.Path, *, launch_boundary_at: str | None) -> str:
-    store = pyfltr.state.archive.ArchiveStore(cache_root=cache_root)
-    run_id = store.start_run(commands=["pytest"], files=1)
-    result = pyfltr.command.core_.CommandResult(
-        command="pytest", command_type="tester", commandline=[], returncode=0, files=1, output="", elapsed=0.5
-    )
-    result.started_at = "2026-11-13T03:55:25.000200+00:00"
-    result.finished_at = "2026-11-13T03:55:25.500000+00:00"
-    result.launch_boundary_at = launch_boundary_at
-    store.write_tool_result(run_id, result)
-    store.finalize_run(run_id, exit_code=0)
-    return run_id
-
-
-@pytest.mark.parametrize("output_format", ["json", "jsonl", "text"])
-def test_show_run_exposes_launch_boundary(
+@pytest.mark.parametrize("output_format", ["text", "json", "jsonl"])
+def test_show_run_legacy_removed_fields_are_stripped(
     tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], output_format: str
 ) -> None:
-    boundary = "2026-11-13T03:55:25.000100+00:00"
-    run_id = _seed_tester_run(tmp_path, launch_boundary_at=boundary)
+    run_id = _seed_run(
+        tmp_path,
+        commands=["pytest"],
+        exit_code=0,
+        tool_results=[("pytest", 0, "ok", [])],
+    )
+    tool_path = tmp_path / "runs" / run_id / "tools" / "pytest" / "tool.json"
+    stored = json.loads(tool_path.read_text(encoding="utf-8"))
+    stored["launch_boundary_at"] = "2026-11-13T03:55:25.000100+00:00"
+    stored["pytest_executions"] = [{"cwd": str(tmp_path), "file_scope_confirmed": True}]
+    tool_path.write_text(json.dumps(stored), encoding="utf-8")
+
+    assert pyfltr.cli.main.run(["show-run", run_id, f"--output-format={output_format}"]) == 0
+    overview_out = capsys.readouterr().out
+    assert "launch_boundary_at" not in overview_out
+    assert "pytest_executions" not in overview_out
 
     assert pyfltr.cli.main.run(["show-run", run_id, "--commands=pytest", f"--output-format={output_format}"]) == 0
-    assert expected_local_time(boundary) in capsys.readouterr().out
-    if output_format == "json":
-        assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=json"]) == 0
-        assert json.loads(capsys.readouterr().out)["commands"][0]["launch_boundary_at"] == expected_local_time(boundary)
-
-
-def test_show_run_omits_launch_boundary_for_unrecorded_run(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
-    run_id = _seed_tester_run(tmp_path, launch_boundary_at=None)
-
-    assert pyfltr.cli.main.run(["show-run", run_id, "--output-format=json"]) == 0
-    assert "launch_boundary_at" not in json.loads(capsys.readouterr().out)["commands"][0]
-    assert pyfltr.cli.main.run(["show-run", run_id, "--commands=pytest", "--output-format=text"]) == 0
-    assert "launch_boundary_at" not in capsys.readouterr().out
+    detail_out = capsys.readouterr().out
+    assert "launch_boundary_at" not in detail_out
+    assert "pytest_executions" not in detail_out
 
 
 @pytest.mark.parametrize("output_format", ["text", "json", "jsonl"])

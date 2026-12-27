@@ -100,18 +100,14 @@ def _with_chunk(
 ) -> pyfltr.command.core_.ExecutionRequest:
     params = request.params
     cache_files = params.cache_commandline[-len(files) :]
-    unit = params.planned_unit
-    if unit is not None:
-        unit = dataclasses.replace(unit, selected_files=unit.selected_files[chunk], file_arguments=unit.file_arguments[chunk])
+    unit_targets = params.targets[chunk]
     return dataclasses.replace(
         request,
         params=dataclasses.replace(
             params,
-            targets=params.targets[chunk],
+            targets=unit_targets,
             commandline=[*fixed, *files[chunk]],
             cache_commandline=[*params.cache_commandline[: -len(files)], *cache_files[chunk]],
-            planned_unit=unit,
         ),
         start_time=time.perf_counter(),
-        execution_units=[],
     )

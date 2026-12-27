@@ -214,7 +214,7 @@ textでは概要に`elapsed=not measured`、`--commands`の詳細に`elapsed: no
 JSON・JSONLとMCPの`show_run`では`elapsed`が`null`となる。
 
 ```shell
-pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-details] [--output-format text|json|jsonl]
+pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format text|json|jsonl]
 ```
 
 指定runの詳細を表示する。
@@ -230,19 +230,13 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output | --execution-det
   （最初の取得の`initial`と、他の検証へ譲った後の取り直しの`reacquire`）、`slot_wait_total`は待機の合計秒数を表す。
   ツール別サマリの`elapsed`は保存された結果の処理秒数を示す。
   `started_at`と`finished_at`は時刻を記録した場合だけ表示する。
-  同じrunの整形が終わった秒を過ぎてからテスターを起動した開始境界は、テスターのサマリの`launch_boundary_at`が持つ。
-  更新時刻が秒単位のファイルでも、更新時刻（秒+0.999999999）がこの値より前なら、成功した試験がそのファイルの内容を対象にしたと判定できる。
-  プロセスを起動していない結果と、その値を記録しない実行の履歴には項目が無い
   実行中や強制終了したrunの未確定の値は`null`（textでは`unfinished`）となり、
   待機区間を記録しない実行の履歴は`measured`が偽（textでは`not measured`）となって0秒と区別される
 - `--commands NAME[,NAME...]`: 指定ツールの`tool.json`と`diagnostics.jsonl`全件を表示。
   カンマ区切りで複数指定可（入力順で並ぶ）
 - `--commands NAME --output`: 指定ツールの生出力（`output.log`）全文を表示（単一指定のみ）
-- `--execution-details`: [静的チェックの実績](#static-check-details)を表示する。
-  対象ツールは`--commands`で限定できる。
-  JSONまたはJSONLを使用し、`--output`とは併用しない
 - `--output-format`: `text`は行形式`key: value`、`json`は単発dictとして表示する。
-  `jsonl`は`kind`ごとの1行1レコードとして表示し、`kind`は`meta`・`timing`・`command`・`diagnostic`・`output`・`static_check_execution`の
+  `jsonl`は`kind`ごとの1行1レコードとして表示し、`kind`は`meta`・`timing`・`command`・`diagnostic`・`output`の
   いずれかとなる
 
 存在しないrunの指定と、通常の診断・生出力で存在しないツールを指定した場合は終了コード1となる。
@@ -261,27 +255,16 @@ textlintの修正段が全対象を省き、通常段もキャッシュから復
   空の指定や実行対象外のツールへの指定も数える。
   以前の記録で項目がない場合は指定の有無を判定できない。
   `pytest_options`はpyfltrに渡したpytestの専用領域・ワーカー数・最大失敗数を示し、実際に使った証拠ではない
-- `--commands=pytest`の`pytest_executions`: 実際の起動ごとに、起点から見た対象、実行ディレクトリ、成否・時刻と、
-  コマンド、`PYTEST_ADDOPTS`、pytestの設定ファイルから確認できた`options`を取得できる。
-  ファイルを引数で渡さない設定、対象を選別する追加指定、設定を確認できない場合や失敗では`file_scope_confirmed`が真にならない。
-  この項目だけでは、個別のテストケースを収集したことや、専用領域に必要なファイルが生成されたことは確認できない
-- `--execution-details`の`ty`: `units[].settings.ty`の`standard_invocation`と`options_known`は、
-  組み込みの`uv run --frozen ty check`で起動したかと、探索先を含む追加設定を確認できたかを示す。
-  実行結果と対象は`outcome`、`file_scope_confirmed`、`file_arguments`で確認する。
-  実行ファイルや対象を更新した後もこの結果を使えるかを判断するには、別途、更新時刻などの確認が必要である
 
-### 静的チェックの予定と実績 {#static-check-details}
+### 静的チェックの予定 {#static-check-details}
 
-実行前に、普段のコマンドに `--plan` を足すと、型チェックやlintに割り当てるファイルと設定をJSONで取得できる。
+実行前に、普段のコマンドに `--plan` を足すと、型チェックやlintに割り当てるツールと対象ファイルをJSONで取得できる。
 
 ```shell
 pyfltr run --plan --commands=ruff-check,mypy src/
-pyfltr run --commands=ruff-check,mypy src/ --output-format=jsonl
-pyfltr show-run <run_id> --execution-details --output-format=json
 ```
 
-同じ実行モード・パス・ツール・設定上書きで得た結果を比べる。
-予定は取得時点のファイル選択を表す。
+予定は取得時点のツール選択とファイル選択を表す。
 ツールの起動、導入、実行履歴への保存は行わない。
 自動修正によるファイルの変化や、後続ツールを実行する前の中断は予測しない。
 テスト、整形だけの段、書式差分だけの確認は含めない。
@@ -289,25 +272,7 @@ pyfltr show-run <run_id> --execution-details --output-format=json
 予定はJSONを標準出力へ送る。
 1行で取得するには `--output-format=jsonl`、
 ファイルに保存するには `--output-file` を指定する。
-
-実績は保存時のファイルと設定を返す。
-単一ツールでも、サブプロジェクトや実行段ごとに別の単位で得られる。
-フック統合の再実行や失敗後の追加lintも、実績では別の単位として扱う。
-ファイルのパスは実行起点を基準とし、起点外では絶対パスとなる。
-一時ファイルに差し替えて渡した場合も元のファイルを示す。
-`selected_files`はpyfltrが選んだファイル、`file_arguments`は位置引数に追加したファイルである。
-`pass-filenames = false`では、pyfltrが選んだファイルがあっても後者は空になる。
-`file_scope_confirmed`は起動した静的チェックへ位置引数として対象を渡し、チェックが正常に終わったことを表す。
-ツール内でファイルを除外したかどうかは分からない。
-`prek`と`pre-commit`では個別フックの到達を確認できないため、偽となる。
-
-`cached`・`not_started`・`interrupted`などの結果は、新たに完了したチェックではない。
-ツールの実績が `units: null` なら旧run・中断などによる記録なし、空配列なら記録あり・実行単位なしを示す。
 `no_targets`は対象ファイルを選んだ結果が空であることを示す。
-設定に一致しない開示値があれば相違を判別できる。
-`settings.redacted`が空でなければ、開示部分が一致しても設定全体の一致は確認できない。
-任意の引数や実行ファイル指定は伏せ、環境変数や外部ツールが読む設定ファイルの内容は保存しない。
-既存の実行履歴が削除されると実績も参照できなくなる。
 
 ### サブコマンド: grep {#grep}
 

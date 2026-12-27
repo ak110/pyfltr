@@ -775,14 +775,9 @@ def test_subproject_uv_run_uses_subproject_cwd_without_virtual_env(
     assert all("VIRTUAL_ENV" not in call.env for call in captured_calls)
 
 
-@pytest.mark.parametrize("launched", [False, True])
-def test_interrupted_linter_preserves_observed_delivery(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, launched: bool
-) -> None:
+def test_interrupted_linter_returns_interrupted_result(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def interrupt(request: pyfltr.command.core_.ExecutionRequest) -> typing.NoReturn:
-        if launched:
-            assert request.ctx.on_subprocess_start is not None
-            request.ctx.on_subprocess_start()
+        del request
         raise pyfltr.command.process.InterruptedExecution
 
     config = pyfltr.config.config.create_default_config()
@@ -793,12 +788,6 @@ def test_interrupted_linter_preserves_observed_delivery(
     result = pyfltr.command.dispatcher.execute_command("ruff-check", _testconf.make_args(), ctx)
 
     assert result.execution_interrupted
-    assert result.execution_units is not None
-    (unit,) = result.execution_units
-    assert unit.outcome == "interrupted"
-    assert unit.selected_files == ["target.py"]
-    assert unit.file_arguments == (["target.py"] if launched else [])
-    assert not unit.to_dict()["file_scope_confirmed"]
 
 
 def test_mypy_receives_default_cache_dir_and_internal_error_is_not_retried(mocker, tmp_path: pathlib.Path) -> None:
@@ -820,7 +809,7 @@ def test_mypy_receives_default_cache_dir_and_internal_error_is_not_retried(mocke
     assert expected in mock_run.call_args.args[0]
     assert expected in result.commandline
     assert result.status == "failed"
-    assert all(unit.retry_count == 0 for unit in result.execution_units or [])
+    assert result.retry_count == 0
 
 
 def test_mypy_unwritable_lock_reports_a_failed_command(mocker, tmp_path: pathlib.Path) -> None:
@@ -867,7 +856,6 @@ def test_mypy_interrupted_while_waiting_for_cache_lock_does_not_start(mocker, tm
 
     mock_run.assert_not_called()
     assert result.execution_interrupted
-    assert [unit.outcome for unit in result.execution_units or []] == ["interrupted"]
 
 
 def test_execute_command_npx_env(npm_project: pathlib.Path, captured_calls: list[_CapturedCall]) -> None:
@@ -902,14 +890,11 @@ def test_windows_large_project_arguments(command: str, scope: str, mocker, tmp_p
     run.assert_called_once()
     params = run.call_args.args[0].params
     assert result.target_files == files
-    assert params.planned_unit is not None
     if scope == "full":
         assert len(subprocess.list2cmdline(params.commandline).encode("utf-16-le")) < 32767 * 2
-        assert not params.planned_unit.file_arguments
         assert params.commandline[-1] == "."
         assert not any(arg.endswith(".py") for arg in params.commandline)
     else:
-        assert len(params.planned_unit.file_arguments) == len(files)
         assert params.commandline[-len(files) :] == [str(path) for path in files]
 
 

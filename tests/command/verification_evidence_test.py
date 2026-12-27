@@ -23,19 +23,13 @@ def test_pytest_configuration_with_unconfirmed_scope(tmp_path: pathlib.Path, nam
     assert evidence.pytest_config_options(tmp_path, [tmp_path / "a_test.py"]) == evidence.PytestOptions(False)
 
 
-def test_pytest_configuration_neutral_options_and_precedence(tmp_path: pathlib.Path) -> None:
+def test_pytest_configuration_neutral_options(tmp_path: pathlib.Path) -> None:
     (tmp_path / "pytest.ini").write_text(
         "[pytest]\naddopts = --basetemp=area -n 4 --maxfail=5 --ignore=ignored -p no:cacheprovider --showlocals\n",
         encoding="utf-8",
     )
     config = evidence.pytest_config_options(tmp_path, [tmp_path / "selected_test.py"])
-    environment = evidence.pytest_options_from_text("-n 3 --maxfail=3", cwd=tmp_path)
-    command = evidence.pytest_options_from_text("--maxfail=1", cwd=tmp_path)
     assert config == evidence.PytestOptions(True, str(tmp_path / "area"), 4, 5)
-    assert evidence.merge_pytest_options(config, environment, command) == evidence.PytestOptions(
-        True, str(tmp_path / "area"), 3, 1
-    )
-    assert evidence.merge_pytest_options(config, evidence.PytestOptions(False), command) == evidence.PytestOptions(False)
 
 
 def test_different_config_candidates_do_not_confirm_settings(tmp_path: pathlib.Path) -> None:

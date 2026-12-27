@@ -1,10 +1,8 @@
 import collections.abc
 import concurrent.futures
 import dataclasses
-import datetime as dt
 import threading
 import time
-import typing
 
 import pyfltr.command.core_
 import pyfltr.command.execution_slot
@@ -38,9 +36,6 @@ def make_skipped_result(
         output=output,
         elapsed=0.0,
         execution_interrupted=interrupted,
-        execution_units=[]
-        if command_info.type == "linter" or command_info.execution_kind in {"precommit", "ruff-format"}
-        else None,
     )
 
 
@@ -81,10 +76,6 @@ class StageCallbacks:
     修正段の結果は後段の結果と併合した1件として数える。
     全体数は実行対象のコマンド数とし、完了数を下回らない。
     """
-
-
-if typing.TYPE_CHECKING:
-    import pyfltr.command.execution_details
 
 
 _SLOT_PROGRESS_DELAY = 10.0
@@ -207,7 +198,7 @@ def run_stages(
     hooks = callbacks if callbacks is not None else StageCallbacks()
     collected = results if results is not None else []
     config = base_ctx.config
-    execute = _with_tester_launch_boundary(_with_body_interval(execute), config)
+    execute = _with_body_interval(execute)
     fixers, formatters, parallel = pyfltr.command.executor.split_commands_for_execution(
         commands,
         config,
@@ -237,15 +228,12 @@ def run_stages(
             hooks.on_slot_wait(wait)
 
     def archive(result: pyfltr.command.core_.CommandResult) -> None:
-        if hooks.archive is not None and (
-            not result.cached or result.execution_units is not None or result.fix_stage_timing is not None
-        ):
+        if hooks.archive is not None and (not result.cached or result.fix_stage_timing is not None):
             hooks.archive(result)
 
     fix_failures: dict[str, pyfltr.command.core_.CommandResult] = {}
     fix_changes: dict[str, pyfltr.command.core_.CommandResult] = {}
     fix_timings: dict[str, pyfltr.command.core_.StageTiming] = {}
-    completed_fix_checks: dict[str, list[pyfltr.command.execution_details.ExecutionUnit]] = {}
 
     def record(result: pyfltr.command.core_.CommandResult, stage: str) -> None:
         if hooks.replace_result is not None:
@@ -253,7 +241,6 @@ def run_stages(
         fix_failure = fix_failures.pop(result.command, None)
         if fix_failure is not None and fix_failure.only_violations_left and result.returncode is not None:
             fix_changes[result.command] = fix_failure
-            completed_fix_checks[result.command] = fix_failure.execution_units or []
             fix_failure = None
         fix_change = fix_changes.pop(result.command, None)
         timing = fix_timings.pop(result.command, None)
@@ -264,8 +251,6 @@ def run_stages(
         elif fix_change is not None:
             result = merge_fix_change(fix_change, result)
         result.fix_stage_timing = timing
-        if earlier := completed_fix_checks.pop(result.command, None):
-            result.execution_units = [*earlier, *(result.execution_units or [])]
         collected.append(result)
         archive(result)
         if hooks.on_result is not None:
@@ -298,8 +283,6 @@ def run_stages(
             else:
                 if result.formatted or result.fixed_files:
                     fix_changes[command] = result
-                if result.execution_units:
-                    completed_fix_checks[command] = result.execution_units
                 if result.fix_stage_timing is not None:
                     result.normal_stage_timing = pyfltr.command.core_.StageTiming(0, None, None, "skipped")
                 archive(result)
@@ -407,44 +390,8 @@ def _with_body_interval(
     return wrapped
 
 
-_MTIME_RESOLUTION = dt.timedelta(seconds=1)
-"""テスターの開始境界で経過を待つ、ファイル更新時刻の粗い区間の幅。
-
-秒単位で更新時刻を保持するファイルシステムを前提とする。
-"""
-
-
-def _with_tester_launch_boundary(
-    execute: collections.abc.Callable[[str, bool], pyfltr.command.core_.CommandResult],
-    config: pyfltr.config.model.Config,
-) -> collections.abc.Callable[[str, bool], pyfltr.command.core_.CommandResult]:
-    last_write_end: list[dt.datetime] = []
-
-    def wrapped(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
-        command_type = config.commands[command].type
-        if command_type != "tester" or fix_stage:
-            result = execute(command, fix_stage)
-            if (fix_stage or command_type == "formatter") and ran_tool(result) and result.finished_at is not None:
-                last_write_end.append(dt.datetime.fromisoformat(result.finished_at))
-            return result
-        if last_write_end:
-            latest = max(last_write_end)
-            boundary = latest.replace(microsecond=0) + _MTIME_RESOLUTION
-            while (remaining := (boundary - dt.datetime.now(dt.UTC)).total_seconds()) > 0:
-                time.sleep(remaining)
-        launch_boundary_at = pyfltr.timestamps.now_iso()
-        result = execute(command, fix_stage)
-        if ran_tool(result):
-            result.launch_boundary_at = launch_boundary_at
-        return result
-
-    return wrapped
-
-
 def ran_tool(result: pyfltr.command.core_.CommandResult) -> bool:
-    return (
-        (result.returncode is not None or bool(result.pytest_executions)) and not result.resolution_failed and not result.cached
-    )
+    return result.returncode is not None and not result.resolution_failed and not result.cached
 
 
 def describe_slot_owner(owner: pyfltr.command.execution_slot.SlotOwner | None) -> str:
@@ -491,8 +438,6 @@ def merge_fix_failure(
 ) -> pyfltr.command.core_.CommandResult:
     fix_part = dataclasses.replace(fix_result, errors=[]) if result.errors else fix_result
     merged = pyfltr.command.core_.CommandResult.merge([result, fix_part])
-    if fix_result.execution_units:
-        merged.execution_units = [*fix_result.execution_units, *(result.execution_units or [])]
     return dataclasses.replace(
         merged,
         output="\n".join(output for output in (fix_result.output, result.output) if output),
