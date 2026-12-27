@@ -1,15 +1,12 @@
-"""隔離したプロジェクトでCLI・MCPを実プロセスとして操作する。"""
+"""隔離したプロジェクトでCLIを実プロセスとして操作する。"""
 
 import argparse
 import json
 import os
 import pathlib
-import queue
 import subprocess
 import sys
 import tempfile
-import threading
-import typing
 
 import tomlkit
 
@@ -34,131 +31,6 @@ def cli(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], *arg
     )
     result.check_returncode()
     return result.stdout
-
-
-def mcp(
-    project: pathlib.Path,
-    evidence: pathlib.Path,
-    env: dict[str, str],
-    tool: str,
-    *,
-    run_target: tuple[str, str] = ("sample.txt", "probe"),
-) -> dict[str, typing.Any]:
-    """stdioの初期化と1件のツール呼出しを記録する。"""
-    messages: queue.Queue[str | None] = queue.Queue()
-    rpc_log = evidence / "rpc.jsonl"
-    stderr_log = evidence / "server-stderr.log"
-
-    def failure(stage: str, detail: object) -> RuntimeError:
-        return RuntimeError(f"MCP {stage}: {detail}。{rpc_log} の送受信と {stderr_log} の診断を確認する。")
-
-    with (
-        rpc_log.open("w", encoding="utf-8") as transcript,
-        stderr_log.open("w", encoding="utf-8") as stderr,
-        subprocess.Popen(
-            [sys.executable, "-m", "pyfltr", "mcp"],
-            cwd=project,
-            env=env,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=stderr,
-            text=True,
-            encoding="utf-8",
-        ) as process,
-    ):
-        stdin, stdout = process.stdin, process.stdout
-        if stdin is None or stdout is None:
-            raise failure("起動", "標準入出力に接続できない")
-
-        def read() -> None:
-            for line in stdout:
-                messages.put(line)
-            messages.put(None)
-
-        def log(direction: str, message: object) -> None:
-            print(json.dumps({direction: message}, ensure_ascii=False), file=transcript, flush=True)
-
-        def send(method: str, params: dict[str, object], identifier: int | None = None) -> None:
-            message: dict[str, object] = {"jsonrpc": "2.0", "method": method, "params": params}
-            if identifier is not None:
-                message["id"] = identifier
-            log("send", message)
-            try:
-                stdin.write(json.dumps(message) + "\n")
-                stdin.flush()
-            except OSError as exc:
-                raise failure(method, exc) from exc
-
-        def receive(stage: str, identifier: int) -> dict[str, typing.Any]:
-            for _ in range(30):
-                try:
-                    line = messages.get(timeout=15)
-                except queue.Empty:
-                    raise failure(stage, "15秒以内に応答を受け取れない") from None
-                if line is None:
-                    raise failure(stage, "応答を受け取る前に標準出力が閉じた")
-                try:
-                    message = json.loads(line)
-                except ValueError as exc:
-                    log("invalid", line)
-                    raise failure(stage, "応答がJSONではない") from exc
-                log("receive", message)
-                if not isinstance(message, dict):
-                    raise failure(stage, f"応答がJSON-RPCのオブジェクトではない（{type(message).__name__}）")
-                if message.get("id") == identifier:
-                    if "result" not in message:
-                        raise failure(stage, message.get("error", "resultがない"))
-                    result = message["result"]
-                    if not isinstance(result, dict):
-                        raise failure(stage, f"resultがオブジェクトではない（{type(result).__name__}）")
-                    return result
-            raise failure(stage, f"30件以内に応答ID {identifier} が見つからない")
-
-        reader = threading.Thread(target=read, daemon=True)
-        reader.start()
-        try:
-            send(
-                "initialize",
-                {
-                    "protocolVersion": "2025-11-25",
-                    "capabilities": {},
-                    "clientInfo": {"name": "verify", "version": "1"},
-                },
-                1,
-            )
-            capabilities = receive("initialize", 1).get("capabilities", {})
-            if not isinstance(capabilities, dict) or "tools" not in capabilities:
-                raise failure("initialize", "tools能力がない")
-            send("notifications/initialized", {})
-            args: dict[str, object] = (
-                {"paths": [run_target[0]], "commands": [run_target[1]], "work_dir": str(project), "no_cache": True}
-                if tool == "run"
-                else {"paths": [str(project / "sample.txt")], "pattern": "before", "replacement": "after", "show_changes": True}
-            )
-            send("tools/call", {"name": tool, "arguments": args}, 2)
-            response = receive(f"tools/call ({tool})", 2)
-            content = response.get("structuredContent", {})
-            if not isinstance(content, dict):
-                raise failure(f"tools/call ({tool})", f"structuredContentがオブジェクトではない（{type(content).__name__}）")
-            if response.get("isError") or (
-                content.get("exit_code") != 0 if tool == "run" else "after" not in json.dumps(content)
-            ):
-                raise failure(f"tools/call ({tool})", response)
-        finally:
-            stdin.close()
-            try:
-                process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired as exc:
-                    raise failure("終了", "停止後も10秒以内に終了を確認できない") from exc
-            reader.join(timeout=5)
-            log("exit", process.returncode)
-        if process.returncode or reader.is_alive():
-            raise failure("終了", f"終了コード={process.returncode}、受信スレッド稼働中={reader.is_alive()}")
-        return content
 
 
 def exercise(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], operation: str) -> None:
@@ -198,18 +70,13 @@ def exercise(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str],
     elif operation == "replace":
         cli(project, evidence, env, "replace", "before", "after", "sample.txt", "--output-format=jsonl")
         expected = "after\n"
-    else:
-        tool = operation.removeprefix("mcp-")
-        mcp(project, evidence, env, tool)
-        if tool == "run":
-            observed = project / "checked"
     actual = observed.read_text(encoding="utf-8")
     (evidence / "observed.txt").write_text(actual, encoding="utf-8")
     if actual != expected:
         raise RuntimeError(f"{observed.name}: {actual!r} != {expected!r}")
 
 
-def exercise_mypy(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str], *, via_mcp: bool) -> None:
+def exercise_mypy(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, str]) -> None:
     (project / "sample.py").write_text("value: int = 1\n", encoding="utf-8")
     (project / "mypy.ini").write_text("[mypy]\n", encoding="utf-8")
     (project / "pyproject.toml").write_text(
@@ -220,21 +87,18 @@ def exercise_mypy(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, 
     cache = pathlib.Path(env["MYPY_CACHE_DIR"])
     lock = pyfltr.command.mypy_cache.cache_lock_path(cache)
     try:
-        if via_mcp:
-            commands = mcp(project, evidence, env, "run", run_target=("sample.py", "mypy")).get("commands", [])
-        else:
-            stdout = cli(
-                project,
-                evidence,
-                env,
-                "run",
-                "sample.py",
-                "--commands=mypy",
-                "--no-cache",
-                "--no-quiet",
-                "--output-format=jsonl",
-            )
-            commands = [record for line in stdout.splitlines() if (record := json.loads(line)).get("kind") == "command"]
+        stdout = cli(
+            project,
+            evidence,
+            env,
+            "run",
+            "sample.py",
+            "--commands=mypy",
+            "--no-cache",
+            "--no-quiet",
+            "--output-format=jsonl",
+        )
+        commands = [record for line in stdout.splitlines() if (record := json.loads(line)).get("kind") == "command"]
     finally:
         (evidence / "mypy-lock.json").write_text(
             json.dumps(
@@ -243,7 +107,7 @@ def exercise_mypy(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, 
             encoding="utf-8",
         )
     if not any(command.get("command") == "mypy" and command.get("status") == "succeeded" for command in commands):
-        raise RuntimeError("mypyの成功を確認できない。CLIまたはMCPの実行結果を確認する。")
+        raise RuntimeError("mypyの成功を確認できない。CLIの実行結果を確認する。")
     files = sorted(
         path.relative_to(cache).as_posix()
         for path in cache.rglob("*")
@@ -251,15 +115,13 @@ def exercise_mypy(project: pathlib.Path, evidence: pathlib.Path, env: dict[str, 
     )
     (evidence / "mypy-cache.json").write_text(json.dumps(files), encoding="utf-8")
     if not files or not lock.is_file() or not lock.resolve().is_relative_to(project):
-        raise RuntimeError("実行後に一時プロジェクトのmypyキャッシュが見つからない。CLIまたはMCPの実行結果を確認する。")
+        raise RuntimeError("実行後に一時プロジェクトのmypyキャッシュが見つからない。CLIの実行結果を確認する。")
 
 
 def main() -> None:
     """新規の証拠ディレクトリを確保し、一時プロジェクトを後始末する。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "operation", choices=["run", "ci", "fast", "grep", "replace", "mcp-run", "mcp-replace", "mypy", "mcp-mypy"]
-    )
+    parser.add_argument("operation", choices=["run", "ci", "fast", "grep", "replace", "mypy"])
     parser.add_argument("evidence", type=pathlib.Path)
     args = parser.parse_args()
     evidence = args.evidence.resolve()
@@ -282,8 +144,8 @@ def main() -> None:
         state = {key: env[key] for key in ("MYPY_CACHE_DIR", "PYFLTR_CACHE_DIR", "PYFLTR_GLOBAL_CONFIG", "PYTHONPATH")}
         (evidence / "state.json").write_text(json.dumps({"module": str(module), **state}), encoding="utf-8")
         cli(project, evidence, env, "--version")
-        if args.operation in {"mypy", "mcp-mypy"}:
-            exercise_mypy(project, evidence, env, via_mcp=args.operation == "mcp-mypy")
+        if args.operation == "mypy":
+            exercise_mypy(project, evidence, env)
         else:
             exercise(project, evidence, env, args.operation)
     if project.exists():

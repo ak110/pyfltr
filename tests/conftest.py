@@ -247,30 +247,6 @@ def shared_prefix_length(a: str, b: str) -> int:
     return shared
 
 
-_SLOT_WAIT_WORKER = """import pathlib
-import sys
-
-import pyfltr.cli.mcp_worker
-import pyfltr.command.stage_runner
-
-_notify = pyfltr.command.stage_runner._notify_slot_wait
-
-
-def _notify_and_mark(owner):
-    _notify(owner)
-    pathlib.Path({marker!r}).touch()
-
-
-pyfltr.command.stage_runner._notify_slot_wait = _notify_and_mark
-sys.exit(pyfltr.cli.mcp_worker.main())
-"""
-
-
-def write_slot_wait_worker(script: pathlib.Path, marker: pathlib.Path) -> pathlib.Path:
-    script.write_text(_SLOT_WAIT_WORKER.format(marker=str(marker)), encoding="utf-8")
-    return script
-
-
 def seed_archive_run(
     cache_root: pathlib.Path,
     *,

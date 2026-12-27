@@ -209,7 +209,7 @@ jobs:
             echo "事前検査イメージのpyfltrの版が候補と一致しません（実際: ${actual}、期待: pyfltr ${VERSION}）。" >&2
             exit 1
           fi
-          # uvツール環境（PATHに載せた配布名のディレクトリ）のPythonで、CLI・MCP・linterの公開入口を確かめる。
+          # uvツール環境（PATHに載せた配布名のディレクトリ）のPythonで、CLI・linterの公開入口を確かめる。
           docker run --rm --env VERSION --volume "$PWD/scripts:/probe:ro" --entrypoint=bash pyfltr-preflight:candidate -c \
             'set -euo pipefail
             tool_bin=/home/pyfltr/.local/share/uv/tools/pyfltr2/bin

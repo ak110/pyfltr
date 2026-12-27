@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-import json
 import logging
 import pathlib
 import typing
@@ -72,8 +71,6 @@ def prepare_execution_targets(
     commands: list[str],
     config: pyfltr.config.model.Config,
     start_cwd_path: pathlib.Path,
-    *,
-    archive_required: bool = False,
 ) -> PreparedTargets | TargetPreparationExit:
     subprojects = pyfltr.command.subprojects.discover_subprojects(start_cwd_path, config)
     if len(subprojects) < 2:
@@ -97,14 +94,7 @@ def prepare_execution_targets(
         try:
             subproject_configs = pyfltr.cli.subproject_config.resolve_subproject_configs(subprojects, config, args)
         except ValueError as error:
-            if archive_required:
-                pyfltr.warnings_.emit_warning(
-                    source="config",
-                    message=f"サブプロジェクトの設定を読み込めないため、検査を実行しませんでした: {error}",
-                    hint=pyfltr.config.config.config_error_action(error, retry="`run`ツール"),
-                )
-            else:
-                logger.error("設定エラー: %s", pyfltr.config.config.format_config_error(error, retry="元の実行操作"))
+            logger.error("設定エラー: %s", pyfltr.config.config.format_config_error(error, retry="元の実行操作"))
             return TargetPreparationExit("invalid-config")
 
     commands, only_failed_targets, only_failed_exit_early = pyfltr.state.only_failed.apply_filter(
@@ -114,10 +104,6 @@ def prepare_execution_targets(
         start_cwd=start_cwd_path,
         from_run=getattr(args, "from_run", None),
         extra_candidates=only_failed_extra_candidates(args, commands, config, subproject_configs, start_cwd_path),
-        only_failed_option="only_failed=True" if archive_required else "--only-failed",
-        from_run_option="from_run" if archive_required else "--from-run",
-        list_runs="`list_runs`ツール" if archive_required else "`pyfltr list-runs`",
-        run="`run`ツール" if archive_required else "`pyfltr run`",
     )
     if only_failed_exit_early:
         return TargetPreparationExit("only-failed")
@@ -144,16 +130,11 @@ def prepare_execution_targets(
             config,
         )
         if unmet:
-            if archive_required:
-                commands_option = "`commands`"
-                enable_option = "`enable=" + json.dumps(unmet) + "`"
-            else:
-                commands_option = "--commands"
-                enable_option = "--enable=" + ",".join(unmet)
             pyfltr.warnings_.emit_warning(
                 source="commands",
-                message=f"{commands_option}で指定されたが有効化されていないため未実行のコマンドがあります: " + ", ".join(unmet),
-                hint=enable_option
+                message="--commandsで指定されたが有効化されていないため未実行のコマンドがあります: " + ", ".join(unmet),
+                hint="--enable="
+                + ",".join(unmet)
                 + " または pyproject.toml [tool.pyfltr] で指定したコマンドを true に設定して有効化してください。",
             )
 

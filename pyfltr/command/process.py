@@ -30,7 +30,6 @@ class ProcessRegistry:
         self.stopped: set[subprocess.Popen[typing.Any]] = set()
         self.lock = threading.Lock()
         self.terminations = 0
-        self.shutdown_deadline: float | None = None
 
     def add(self, proc: subprocess.Popen[typing.Any], *, before_launch: int) -> bool:
         with self.lock:
@@ -124,8 +123,6 @@ def _has_exited(process: psutil.Process) -> bool:
 
 
 def _kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) -> None:
-    if _DEFAULT_REGISTRY.shutdown_deadline is not None:
-        timeout = min(timeout, max(0.0, _DEFAULT_REGISTRY.shutdown_deadline - time.monotonic()))
     targets: list[psutil.Process] = []
     if os.name == "nt":
         with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
@@ -243,11 +240,6 @@ def termination_count() -> int:
     """`terminate_active_processes`を呼んだ回数。起動前の待機が停止の要求を検出するために使う。 pyfltr: allow-comment"""
     with _DEFAULT_REGISTRY.lock:
         return _DEFAULT_REGISTRY.terminations
-
-
-def interrupt_worker(*, timeout: float) -> typing.Never:
-    _DEFAULT_REGISTRY.shutdown_deadline = time.monotonic() + timeout
-    raise SystemExit(1)
 
 
 def _on_timeout(proc: subprocess.Popen[str], fired: threading.Event) -> None:

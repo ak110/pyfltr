@@ -15,6 +15,7 @@ import ulid
 import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.file_lock
+import pyfltr.grep_.scanner
 import pyfltr.grep_.transaction
 import pyfltr.paths
 import pyfltr.state.json_file
@@ -195,7 +196,9 @@ class ReplaceHistoryStore:
             file_dir = files_dir / sanitized
             before_bytes_path = file_dir / _BEFORE_BYTES_FILENAME
             if before_bytes_path.exists():
-                entry["before_content"] = before_bytes_path.read_bytes().decode(meta["command"]["encoding"])
+                entry["before_content"] = pyfltr.grep_.scanner.decode_bytes(
+                    before_bytes_path.read_bytes(), meta["command"]["encoding"]
+                ).text
             else:
                 entry["before_content"] = (file_dir / _BEFORE_FILENAME).read_text(encoding="utf-8")
             changes_raw = (file_dir / _CHANGES_FILENAME).read_text(encoding="utf-8")

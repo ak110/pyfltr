@@ -385,7 +385,7 @@ def execute(
             hint=(
                 "範囲内の全件を実行して続行したため、今回の結果に対する対応は不要です。"
                 "時間切れが繰り返す場合は、設定`pytest-impact-timeout`または`--pytest-impact-timeout=SECONDS`"
-                "（MCPでは`pytest_impact_timeout`）で上限の秒数を延ばすか、`0`で上限をなくしてください。"
+                "で上限の秒数を延ばすか、`0`で上限をなくしてください。"
             ),
         )
     elif result_probe.reason:

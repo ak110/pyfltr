@@ -328,7 +328,7 @@ def build_summary_record(
     件数を導出して渡し、レコード件数とsummaryの値を構造的に一致させる。
     `completion`が渡された場合は`completion`・`files_reached`・`completed_commands`・
     `incomplete_commands`を空一覧も含めて常に埋め込む。値は`pyfltr.command.completion`が導出し、
-    MCP `run`の応答と同じ値になる。`run_pipeline`は全経路で渡すため、
+    `run_pipeline`は全経路で渡すため、
     省略されるのはパイプライン外からの直接呼び出しだけとなる。
 
     フィールド順序ルール:

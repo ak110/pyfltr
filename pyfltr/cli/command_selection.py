@@ -39,33 +39,22 @@ def flatten_commands_arg(values: list[str] | None, config: pyfltr.config.model.C
     return result
 
 
-CLI_LIST_COMMANDS = "`pyfltr config list --all`"
-"""CLI利用者へ示す、登録済みコマンド名の確認手段。"""
-
-MCP_LIST_COMMANDS = '`config`ツールの`action="list", include_defaults=True`'
-"""MCP利用者へ示す、登録済みコマンド名の確認手段。"""
-
-
-def format_unknown_command_message(
-    command: str, config: pyfltr.config.model.Config, *, list_commands: str = CLI_LIST_COMMANDS
-) -> str:
+def format_unknown_command_message(command: str, config: pyfltr.config.model.Config) -> str:
     suggestions = difflib.get_close_matches(command, list(config.commands), n=3, cutoff=0.6)
     parts = [f"コマンドが見つかりません: {command}"]
     if suggestions:
         parts.append(f"もしかして: {', '.join(suggestions)}")
     parts.append(
-        f"ビルトインのコマンド名は {list_commands} で、カスタムコマンドは"
+        "ビルトインのコマンド名は `pyfltr config list --all` で、カスタムコマンドは"
         " pyproject.tomlの `[tool.pyfltr.custom-commands]` で確認できます"
     )
     return "。".join(parts)
 
 
-def validate_commands(
-    commands: list[str], config: pyfltr.config.model.Config, *, list_commands: str = CLI_LIST_COMMANDS
-) -> None:
+def validate_commands(commands: list[str], config: pyfltr.config.model.Config) -> None:
     for command in commands:
         if command not in config.commands:
-            raise ValueError(format_unknown_command_message(command, config, list_commands=list_commands))
+            raise ValueError(format_unknown_command_message(command, config))
 
 
 def compute_unmet_commands(

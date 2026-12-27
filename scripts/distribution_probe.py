@@ -1,14 +1,9 @@
-import asyncio
-import contextlib
 import importlib.metadata
 import json
 import os
 import pathlib
 import subprocess
 import sys
-
-import mcp
-import mcp.client.stdio
 
 import pyfltr
 
@@ -25,32 +20,6 @@ def _cli(arguments: list[str]) -> subprocess.CompletedProcess[str]:
         errors="backslashreplace",
         timeout=60,
     )
-
-
-async def _mcp() -> None:
-    params = mcp.client.stdio.StdioServerParameters(
-        command=sys.executable, args=["-I", "-m", "pyfltr", "mcp"], cwd=pathlib.Path.cwd(), env=dict(os.environ)
-    )
-    async with contextlib.AsyncExitStack() as stack:
-        read_stream, write_stream = await stack.enter_async_context(mcp.client.stdio.stdio_client(params))
-        session = await stack.enter_async_context(mcp.ClientSession(read_stream, write_stream))
-        await session.initialize()
-        tools = await session.list_tools()
-        assert {"run", "grep", "replace", "replace_undo"}.issubset(tool.name for tool in tools.tools)
-        result = await session.call_tool(
-            "run",
-            {
-                "paths": ["sample.py"],
-                "commands": ["ruff-check"],
-                "work_dir": str(pathlib.Path.cwd()),
-                "no_fix": True,
-                "no_cache": True,
-            },
-        )
-        assert not result.is_error, result
-        assert result.structured_content is not None
-        assert result.structured_content["exit_code"] == 0
-        assert result.structured_content["run_id"]
 
 
 def main() -> int:
@@ -89,8 +58,7 @@ def main() -> int:
     assert statuses["colloquial-check"] == "failed", records
     assert any(record["kind"] == "diagnostic" and record["command"] == "colloquial-check" for record in records)
     assert records[-1]["exit"] == result.returncode
-    asyncio.run(_mcp())
-    print("CLI・内蔵辞書・MCP・linterの公開入口を確認しました。")
+    print("CLI・内蔵辞書・linterの公開入口を確認しました。")
     return 0
 
 

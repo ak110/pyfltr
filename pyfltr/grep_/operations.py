@@ -327,13 +327,16 @@ def execute_replace(
                     encoding=request.encoding,
                     whole_text=whole_text,
                 )
-        except (UnicodeDecodeError, OSError) as exc:
+        except UnicodeDecodeError as exc:
+            pyfltr.grep_.scanner.emit_read_failure_warning("replace", file, exc, encoding=request.encoding)
+            continue
+        except OSError as exc:
             pyfltr.grep_.scanner.emit_read_failure_warning("replace", file, exc, encoding=request.encoding)
             read_failures += 1
             continue
         except UnicodeEncodeError as exc:
             raise EncodingError(
-                f"置換後の文字列 {exc.object[exc.start : exc.end]!r} を文字コード {request.encoding} で表せないため、"
+                f"置換後の文字列 {exc.object[exc.start : exc.end]!r} を文字コード {exc.encoding} で表せないため、"
                 f"どのファイルも変更せずに中止しました: {file}",
                 alternative="置換式からその文字を除くか、",
             ) from exc

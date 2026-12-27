@@ -465,7 +465,7 @@ textlintはキャッシュに一致したファイルを修正しようとする
 
 fixステップが失敗した場合（終了コード1の例外を含む）は、後段のlintチェックが成功しても
 textlintを`failed`として扱い、fixステップの出力を結果へ残す。
-`show-run`やMCPの`show_run_output`でfixステップの出力を確認できる。
+`show-run`でfixステップの出力を確認できる。
 
 ### prettier の 2 段階実行
 
@@ -1070,7 +1070,7 @@ ruffの`D`規則（pydocstyle）やpylintの`missing-*-docstring`のように、
   特定のバージョンのツールの不具合を避ける分岐の理由などが該当する
 - 変更連動の案内: 同時に変更しなければならない別の箇所の所在。
   「この一覧を変えたら`docs/guide/usage.md`の表も直す」のような案内が該当する
-- 実行時に参照される文書: `__doc__`・`argparse`の`description=__doc__`・MCPツールの説明など、プログラムが実行時に読むdocstring
+- 実行時に参照される文書: `__doc__`・`argparse`の`description=__doc__`など、プログラムが実行時に読むdocstring
 
 許可の手段は次の3つである。
 

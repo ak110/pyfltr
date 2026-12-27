@@ -8,7 +8,6 @@ import typing
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_run_tools
 import pyfltr.command.lychee
 import pyfltr.command.process
 import pyfltr.state.archive
@@ -154,27 +153,6 @@ def test_lychee_cli_text(
     assert expected_status in output
     assert "https://example.com/link-0" in output
     assert str(code) in output
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "code, expected_status, expected_exit", [(503, "warning", 0), (404, "failed", 1), ("Network", "failed", 1)]
-)
-async def test_lychee_mcp_classification(
-    lychee_project: pathlib.Path,
-    mocker: typing.Any,
-    code: int | str,
-    expected_status: str,
-    expected_exit: int,
-) -> None:
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=subprocess.CompletedProcess([], 2, _report(code)))
-    result = await pyfltr.cli.mcp_run_tools.tool_run(
-        paths=[str(lychee_project)], commands=["lychee"], mode="ci", work_dir=str(lychee_project), no_cache=True
-    )
-    assert result.exit_code == expected_exit
-    assert result.commands[0].status == expected_status
-    assert result.failed == (["lychee"] if expected_exit else [])
-    assert result.commands[0].diagnostics == 1
 
 
 @pytest.mark.parametrize(

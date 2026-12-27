@@ -7,7 +7,6 @@ import sys
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_run_tools
 import pyfltr.cli.output_format
 import pyfltr.cli.parser
 import pyfltr.cli.pipeline
@@ -569,10 +568,9 @@ def test_run_cli_header_format_source_env_pyfltr(mocker, capsys, monkeypatch):
 
 
 @pytest.mark.parametrize(("mode", "allow", "expected"), [("ci", False, 1), ("ci", True, 0), ("run", False, 0)])
-@pytest.mark.asyncio
-async def test_formatter_guidance_matches_exit(mode, allow, expected, tmp_path, capsys):
+def test_formatter_guidance_matches_exit(mode, allow, expected, tmp_path, capsys):
     (tmp_path / "pyproject.toml").write_text('[tool.pyfltr]\npreset = "latest"\npython = true\n', encoding="utf-8")
-    for name in ("cli.py", "mcp.py", "plain.py"):
+    for name in ("cli.py", "plain.py"):
         (tmp_path / name).write_text("import os\nx=1\n", encoding="utf-8")
     args = [mode, "--work-dir", str(tmp_path), "--commands=ruff-format", "--output-format=jsonl", "--no-quiet"]
     if allow:
@@ -585,13 +583,7 @@ async def test_formatter_guidance_matches_exit(mode, allow, expected, tmp_path, 
     summary = records[-1]
     assert summary["exit"] == expected
     assert summary["commands_summary"]["no_issues"]["formatted"] == 1
-    result = await pyfltr.cli.mcp_run_tools.tool_run(
-        paths=["mcp.py"], commands=["ruff-format"], mode=mode, work_dir=str(tmp_path), exit_zero_even_if_formatted=allow
-    )
-    assert result.exit_code == expected
-    assert result.commands[0].status == "formatted"
-    assert result.guidance == summary["guidance"]
-    notice = " ".join(result.guidance)
+    notice = " ".join(summary["guidance"])
     assert "rewrote" in notice
     assert ("failed" in notice) == bool(expected)
     assert ("not required" in notice) == (expected == 0)
@@ -599,7 +591,7 @@ async def test_formatter_guidance_matches_exit(mode, allow, expected, tmp_path, 
     text = capsys.readouterr().out
     assert f"pyfltr exit: {expected}" in text
     assert notice in text
-    for name in ("cli.py", "mcp.py", "plain.py"):
+    for name in ("cli.py", "plain.py"):
         assert (tmp_path / name).read_text(encoding="utf-8") == "x = 1\n"
 
     assert pyfltr.cli.main.run([*args, "--only-failed", str(tmp_path / "plain.py")]) == 0
@@ -607,12 +599,6 @@ async def test_formatter_guidance_matches_exit(mode, allow, expected, tmp_path, 
     assert retry[-1]["completion"] == "not_reached"
     hint = next(r["hint"] for r in retry if r.get("source") == "only-failed")
     assert "--only-failed" in hint and "不要" not in hint
-    skipped = await pyfltr.cli.mcp_run_tools.tool_run(
-        paths=["mcp.py"], commands=["ruff-format"], mode=mode, work_dir=str(tmp_path), only_failed=True, from_run=result.run_id
-    )
-    assert skipped.completion == "not_reached"
-    assert skipped.skipped_reason and "only_failed=False" in skipped.skipped_reason
-    assert "from_run" in skipped.skipped_reason and "不要" not in skipped.skipped_reason
 
 
 def test_command_record_non_formatted_no_status_hint(default_config):

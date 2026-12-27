@@ -6,11 +6,9 @@ import pathlib
 import subprocess
 import sys
 
-import mcp.server.mcpserver.exceptions
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_grep_tools
 import pyfltr.output.logging_
 import pyfltr.output.ui
 
@@ -64,19 +62,6 @@ def test_invalid_pattern(
     else:
         assert location in message
     assert target.read_bytes() == b"[abc\n"
-
-
-@pytest.mark.asyncio
-async def test_mcp_invalid_pattern(tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.txt"
-    target.write_bytes(b"abc\n")
-    with pytest.raises(mcp.server.mcpserver.exceptions.ToolError, match="patterns の1番目.*2文字目.*fixed_strings=True"):
-        await pyfltr.cli.mcp_grep_tools.tool_grep(pattern="abc", patterns=["あ["], paths=[str(target)])
-    with pytest.raises(mcp.server.mcpserver.exceptions.ToolError, match="within.*2文字目.*fixed_strings=True"):
-        await pyfltr.cli.mcp_grep_tools.tool_replace(
-            pattern="abc", replacement="X", within="あ[", paths=[str(target)], dry_run=False
-        )
-    assert target.read_bytes() == b"abc\n"
 
 
 def test_grep_pipe_closed_after_warning(

@@ -31,7 +31,7 @@ import名、コマンド名、`[tool.pyfltr]`の設定、コンテナイメー�
 - `uvx`で実行している場合は、`uvx --from pyfltr2 pyfltr --version`が成功したら、
   `uvx pyfltr ...`を`uvx --from pyfltr2 pyfltr ...`へ置き換える。
   `uvx pyfltr`のままでは旧配布名を取得する。
-  pre-commitの`entry`、Makefile、CI設定、MCPクライアントの登録も同様に置き換える
+  pre-commitの`entry`、Makefile、CI設定も同様に置き換える
 - dev依存の場合は、`uv add --dev "pyfltr2[python]" --no-sync`で`pyfltr2`を依存へ加える。
   このコマンドはプロジェクトの設定どおりに依存を解決し、取得できなければ失敗して変更しない。
   成功したら`uv remove --dev pyfltr`を実行し、旧配布名を外して`pyfltr2`を導入する
@@ -150,9 +150,7 @@ uvx --from pyfltr2 pyfltr run --commands=mypy,pyright path/to/file.py
 
 ## コーディングエージェントから使う
 
-JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`）でコーディングエージェント運用に対応する。
-
-### 直接呼び出し
+JSON Lines出力（`--output-format=jsonl`）でコーディングエージェント運用に対応する。
 
 エージェントがシェルコマンドを実行できる環境では`pyfltr run`を直接呼ぶ。
 `AI_AGENT` / `CODEX_CI` / `CLAUDECODE` / `CURSOR_AGENT`のいずれかが設定され、`PYFLTR_OUTPUT_FORMAT`が未指定の環境では
@@ -163,17 +161,7 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
 uvx --from pyfltr2 pyfltr run
 ```
 
-### MCP経由（推奨）
-
-`pyfltr mcp`でMCPサーバーを起動すると、エージェントが`run`等のMCPツールとして呼び出せる。
-
-```shell
-# Claude Codeへの登録例
-claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp
-```
-
-提供するMCPツールと応答の読み方は[CLIコマンドのMCP参照](usage.md#mcp)、
-直接CLIを呼ぶ場合の出力の読み方は[JSONL形式の使い方](usage.md#jsonl)を参照。
+出力の読み方は[JSONL形式の使い方](usage.md#jsonl)を参照。
 
 ## 次のステップ
 

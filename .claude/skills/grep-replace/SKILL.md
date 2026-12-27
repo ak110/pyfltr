@@ -4,9 +4,9 @@ user-invocable: false
 description: >
   検索・置換・履歴に関わる次のファイルを編集するときに使う。
 
-  pyfltr/grep_/配下・pyfltr/cli/grep_subcmd.py・pyfltr/cli/replace_subcmd.py・pyfltr/cli/mcp_server.py・pyfltr/cli/mcp_grep_tools.py・
+  pyfltr/grep_/配下・pyfltr/cli/grep_subcmd.py・pyfltr/cli/replace_subcmd.py・
   pyfltr/state/archive.py・tests/grep_/*_test.py・tests/cli/replace_subcmd_test.py・
-  tests/cli/mcp_server_test.py・docs/guide/grep-replace.md・docs/guide/usage.md を編集する際に使用する。
+  docs/guide/grep-replace.md・docs/guide/usage.md を編集する際に使用する。
 ---
 
 # pyfltrのgrep / replace機能の方針
@@ -38,21 +38,15 @@ warningとsummaryの`warnings` / `fully_excluded_files` / `missing_targets`で�
 grepではマッチ前後のコンテキスト表示幅を指定し、replaceでは`--within`領域の前後幅を指定する。
 意味差による誤動作を防ぐため、replaceでは`--within`を伴わない`-A`/`-B`/`-C`を拒否する。
 
-## MCPでのdry-run既定値
-
-MCPツール`replace`の`dry_run`既定値は`True`とする（CLIの既定値`False`と異なる）。
-LLMエージェントは引数の効果を完全に理解せず実行する場面があり、暴発的な変更を防ぐため
-明示的に`dry_run=False`が指定されたときのみ実書き込みを許可する。
-CLI利用者は対話的に意図を確認する前提のためCLI既定値は実書き込みを維持する。
-
 ## 適応的なgrep出力
 
-MCPツール`grep`は`max_total`未指定時も全マッチを走査し、`auto_summary=True`を既定として結果部分を10,000文字以内へ縮約する。
-コーディングエージェント環境のCLIも自動縮約を既定値として有効にし、通常の端末では全マッチ表示を維持する。
+コーディングエージェント環境のCLIは`max_total`未指定時も全マッチを走査し、
+`auto_summary=True`を既定として結果部分を10,000文字以内へ縮約する。
+通常の端末では全マッチ表示を維持する。
 特定のファイル名を特別扱いせず、直列化後の削減量が大きい高密度ファイルから件数表示へ切り替える。
 低密度ファイルの本文は予算内で維持する。
 明示された`max_count`・`max_total`・`max_preview_chars`・集計指定は自動縮約より優先する。
-省略されたJSONLを`--from-grep`またはMCPの`from_grep`へ渡す操作は、対象ファイル集合を欠落させるため拒否し、完全なJSONLを使う。
+省略されたJSONLを`--from-grep`へ渡す操作は、対象ファイル集合を欠落させるため拒否し、完全なJSONLを使う。
 
 ## 本文プレビューの上限
 
@@ -60,9 +54,6 @@ MCPツール`grep`は`max_total`未指定時も全マッチを走査し、`auto_
 
 `grep`が返す本文（`line_text`・`match_text`・前後コンテキストの各行）は、
 1件あたり`DEFAULT_MAX_PREVIEW_CHARS`文字までのプレビューとして返す。
-既定値はCLIとMCPで分けない。
-`dry_run`はCLIとMCPで暴発の起こりやすさが異なるため既定値を分けたが、
-本文の肥大化は1件の巨大な単一行に一致するだけで起き、CLIとMCPのどちらでも同じ条件で発生するためである。
 
 検索・件数上限・集計は切り詰め前の全文を用いる。
 上限は返却する本文だけに作用させ、
@@ -76,7 +67,7 @@ MCPツール`grep`は`max_total`未指定時も全マッチを走査し、`auto_
 `line_text`は改行を含まないため開始位置は行末直後となり、実際の一致内容は`match_text`で返す。
 この場合だけ`col - line_text_offset`を`line_text`内の位置として扱わない。
 
-切り詰めが1件でも発生した実行は、text・json・jsonl・MCPのすべてで警告を返す。
+切り詰めが1件でも発生した実行は、text・json・jsonlのすべてで警告を返す。
 警告は`pyfltr.warnings_`へ1件蓄積し、各形式の既存の警告描画処理で返す。
 
 text形式は、通常の文字から始まる一致では`path:line:col:line_text`の`col`が返却本文内の位置と一致する契約を持つため、
@@ -97,7 +88,7 @@ text形式は、通常の文字から始まる一致では`path:line:col:line_te
 - 各置換箇所の前後行（`--show-changes`・show-replace表示用）
 
 旧履歴は保存済みの文字列と`command.encoding`で読み取り、旧方式の文字列ハッシュと比較する。
-元の改行情報は復元できないため、旧履歴のundo時にはCLIの警告とMCP応答の`warnings`で限界を通知する。
+元の改行情報は復元できないため、旧履歴のundo時には警告で限界を通知する。
 
 自動クリーンアップは世代数・合計サイズ・保存期間の3軸で行う。
 既定の上限値は実行アーカイブと同程度に揃える。
@@ -137,5 +128,4 @@ sedの範囲アドレスに相当する。
 
 ## サブパッケージ命名
 
-新規サブパッケージは`pyfltr/grep_/`としてサフィックス`_`を付ける。
-`pyfltr/cli/mcp_server.py`の`mcp`パッケージ衝突予防と同じ方針で、標準ライブラリ`re`との混同を避ける。
+新規サブパッケージは`pyfltr/grep_/`としてサフィックス`_`を付け、標準ライブラリや外部コマンド名との混同を避ける。

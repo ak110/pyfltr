@@ -1539,17 +1539,14 @@ wheels = [
 name = "pyfltr2"
 source = { editable = "." }
 dependencies = [
-    { name = "anyio" },
     { name = "arid" },
     { name = "bandit" },
     { name = "markdown-it-py" },
-    { name = "mcp" },
     { name = "mypy" },
     { name = "platformdirs" },
     { name = "pre-commit" },
     { name = "prek" },
     { name = "psutil" },
-    { name = "pydantic" },
     { name = "pylint" },
     { name = "pylint-pydantic" },
     { name = "pyright", extra = ["nodejs"] },
@@ -1581,17 +1578,14 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anyio", specifier = ">=4.0" },
     { name = "arid", specifier = ">=2.2.2" },
     { name = "bandit", specifier = ">=1.7" },
     { name = "markdown-it-py", specifier = ">=3.0.0" },
-    { name = "mcp", specifier = ">=2.0.0" },
     { name = "mypy", specifier = ">=1.0" },
     { name = "platformdirs", specifier = ">=4.0" },
     { name = "pre-commit", specifier = ">=4.0" },
     { name = "prek", specifier = ">=0.4.11" },
     { name = "psutil", specifier = ">=6.0" },
-    { name = "pydantic", specifier = ">=2.0" },
     { name = "pylint", specifier = ">=3.2" },
     { name = "pylint-pydantic", specifier = ">=0.4" },
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1" },

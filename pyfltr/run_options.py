@@ -65,25 +65,8 @@ class RunOptions:
     def tool_arguments(self, command: str) -> str:
         return self.command_arguments.get(command, "")
 
-    def retry_arguments(self, *, for_mcp: bool = False) -> list[str]:
+    def retry_arguments(self) -> list[str]:
         argv = [self.subcommand]
-        transport_fields = {
-            "verbose",
-            "ui",
-            "no_ui",
-            "quiet",
-            "stream",
-            "keep_ui",
-            "output_format",
-            "output_file",
-            "no_clear",
-            "ci",
-            "fail_fast",
-            "only_failed",
-            "from_run",
-            "changed_since",
-            "short_static",
-        }
         boolean_fields = {field.name for field in dataclasses.fields(self) if field.type in {"bool", "bool | None"}} - {
             "version",
             "include_fix_stage",
@@ -118,8 +101,6 @@ class RunOptions:
         ]
         names = order + [field.name for field in dataclasses.fields(self) if field.name not in order]
         for name in names:
-            if for_mcp and name in transport_fields:
-                continue
             value = getattr(self, name)
             option = "--" + name.replace("_", "-")
             if name in boolean_fields and value:
@@ -133,6 +114,5 @@ class RunOptions:
             elif name in value_fields and value is not None:
                 argv.append(f"{option}={value}")
         argv.extend(f"--{command}-args={value}" for command, value in self.command_arguments.items() if value)
-        if not for_mcp:
-            argv.extend(str(target) for target in self.targets)
+        argv.extend(str(target) for target in self.targets)
         return argv

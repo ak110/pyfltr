@@ -7,8 +7,6 @@ import typing
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_models
-import pyfltr.cli.mcp_run_tools
 import pyfltr.cli.pipeline
 import pyfltr.command.core_
 import pyfltr.config.config
@@ -218,29 +216,6 @@ def test_plain_linter_failure_sarif_execution_unsuccessful(
     assert sarif["runs"][0]["invocations"][0]["executionSuccessful"] is False
 
 
-@pytest.mark.asyncio
-async def test_plain_linter_failure_listed_in_mcp_failed(
-    plain_linter_project: tuple[pathlib.Path, pathlib.Path],
-    plain_linter_subprocess: typing.Any,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    del plain_linter_subprocess
-    work_dir, target = plain_linter_project
-    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(work_dir / "cache"))
-
-    result = await pyfltr.cli.mcp_run_tools.tool_run(
-        paths=[str(target)],
-        mode="ci",
-        commands=["plain-linter"],
-        no_fix=True,
-        work_dir=str(work_dir),
-    )
-
-    assert result.failed == ["plain-linter"]
-    assert result.commands[0].status == "failed"
-    assert result.retry_commands
-
-
 def test_formatted_result_keeps_no_rerun() -> None:
     result = _make_result("ruff-format", command_type="formatter", returncode=1)
     pyfltr.state.retry.populate_retry_command(
@@ -285,31 +260,6 @@ def test_tool_meta_keys_match_expected_set(tmp_path: pathlib.Path) -> None:
         "files",
         "elapsed",
         "diagnostics",
-    }
-
-
-def test_mcp_command_models_field_sets() -> None:
-    assert set(pyfltr.cli.mcp_models.CommandSummaryModel.model_fields) == {
-        "command",
-        "status",
-        "diagnostics",
-        "elapsed",
-        "started_at",
-        "finished_at",
-        "fix_stage",
-        "slow_tests",
-    }
-    assert set(pyfltr.cli.mcp_models.CommandMetaModel.model_fields) == {
-        "command",
-        "type",
-        "status",
-        "returncode",
-        "files",
-        "elapsed",
-        "diagnostics",
-        "slow_tests",
-        "started_at",
-        "finished_at",
     }
 
 

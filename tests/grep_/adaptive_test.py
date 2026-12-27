@@ -5,7 +5,6 @@ import typing
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_grep_tools
 import pyfltr.grep_.adaptive
 
 
@@ -68,7 +67,7 @@ def test_select_output_keeps_full_result_at_budget_boundary() -> None:
     )
 
 
-@pytest.mark.parametrize("output_format", ["text", "json", "jsonl", "mcp"])
+@pytest.mark.parametrize("output_format", ["text", "json", "jsonl"])
 def test_select_output_limits_matches_distributed_across_many_files(
     output_format: pyfltr.grep_.adaptive.OutputFormat,
 ) -> None:
@@ -211,23 +210,3 @@ def test_cli_jsonl_warning_is_not_duplicated_to_stderr(
     warning = next(record for record in records if record["kind"] == "warning")
     assert "missing.txt" in warning["msg"]
     assert "missing.txt" not in captured.err
-
-
-@pytest.mark.asyncio
-async def test_mcp_grep_collects_more_than_previous_default_limit(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    target = tmp_path / "many.txt"
-    target.write_text("foo\n" * 1001, encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-
-    result = await pyfltr.cli.mcp_grep_tools.tool_grep(
-        paths=[str(target)],
-        pattern="foo",
-        no_gitignore=True,
-    )
-
-    assert result.total_matches == 1001
-    assert result.output_mode != "full"
-    assert result.omitted_matches > 0

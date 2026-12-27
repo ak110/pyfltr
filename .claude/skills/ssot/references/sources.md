@@ -27,7 +27,7 @@
 - `pyfltr/command/mise.py`の`MiseActiveToolsResult` / `MiseActiveToolsStatus`:
   mise active tools取得結果の構造とステータス語彙
 - `.claude/skills/grep-replace/SKILL.md`:
-  grep/replace機能の設計判断・undo方式・CLI/MCP既定値差分
+  grep/replace機能の設計判断・undo方式
 - `docs/guide/custom-commands.md`:
   カスタムコマンドの仕様と事例。
   `README.md`特徴章・`docs/index.md`のカスタムチェック節・コンセプト節・`mkdocs.yml`内llmstxtとは人手同期

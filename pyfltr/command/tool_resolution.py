@@ -80,8 +80,7 @@ def failed_resolution_result(
     pyfltr.warnings_.emit_warning(
         source="tool-resolve",
         message=f"{command}: {message}",
-        hint=hint
-        or f"`pyfltr command-info {command} --check`（MCPではcommand_infoのcheck=True）で解決設定を確認してください。",
+        hint=hint or f"`pyfltr command-info {command} --check` で解決設定を確認してください。",
     )
     return CommandResult.from_run(
         command=command,

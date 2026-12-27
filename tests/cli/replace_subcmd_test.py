@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import json
 import pathlib
@@ -6,7 +5,6 @@ import pathlib
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_grep_tools
 import pyfltr.cli.replace_subcmd
 import pyfltr.grep_.history
 import pyfltr.grep_.operations
@@ -460,20 +458,15 @@ def test_undo_identifies_edits_among_skipped_files(
     assert records[-1]["skipped"] == paths
     assert not records[-1]["restored"]
     warning = next(record for record in records if record["kind"] == "warning")
-    result = asyncio.run(pyfltr.cli.mcp_grep_tools.tool_replace_undo(replace_id))
-    assert result.exit_code == 1
-    assert result.skipped == paths
-    assert not result.restored
-    assert len(result.warnings) == 1
-    for message in (warning["msg"], result.warnings[0]):
-        assert f"{changed_count} 件" in message
-        assert "全 4 件" in message
-        assert json.dumps(changed, ensure_ascii=False) in message
-        assert paths[1] not in message
-        assert (paths[0] in message) is missing
+    message = warning["msg"]
+    assert f"{changed_count} 件" in message
+    assert "全 4 件" in message
+    assert json.dumps(changed, ensure_ascii=False) in message
+    assert paths[1] not in message
+    assert (paths[0] in message) is missing
     if missing:
         assert "削除した場合" in warning["hint"]
-        assert "force" not in warning["hint"] + result.warnings[0]
+        assert "force" not in warning["hint"]
         assert not pathlib.Path(paths[0]).exists()
     for name in paths[1:] if missing else paths:
         assert pathlib.Path(name).read_bytes() == (b"manual" if name in changed else b"after")
@@ -1071,10 +1064,6 @@ def test_replace_undo_reports_missing_file_without_force(
     assert ("b.txt" in warnings[0]) is not edited
     assert "手動編集" not in warnings[0]
     assert "force" not in warnings[0]
-
-    result = asyncio.run(pyfltr.cli.mcp_grep_tools.tool_replace_undo(replace_id))
-    assert result.exit_code == 1
-    assert result.warnings == warnings
     assert (source / "a.txt").read_bytes() == b"bar\n"
 
 
@@ -1097,3 +1086,97 @@ def test_replace_undo_after_deleted_file_is_put_back(
     files[0].write_bytes(b"bar\n")
     assert pyfltr.cli.main.run(["replace", "--undo", replace_id]) == 0
     assert [path.read_bytes() for path in files] == [b"foo\n", b"foo\n"]
+
+
+def test_replace_matches_grep_with_cp932_fallback(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    utf8_file = tmp_path / "utf8.txt"
+    cp932_match = tmp_path / "cp932_match.cmd"
+    cp932_unmatched = tmp_path / "cp932_unmatched.cmd"
+    utf8_original = "日本語 foo\n".encode()
+    cp932_match_original = b"rem " + "日本語".encode("cp932") + b" foo\x87\x90\r\n"
+    cp932_unmatched_original = "日本語のみ\r\n".encode("cp932")
+    utf8_file.write_bytes(utf8_original)
+    cp932_match.write_bytes(cp932_match_original)
+    cp932_unmatched.write_bytes(cp932_unmatched_original)
+    monkeypatch.chdir(tmp_path)
+
+    assert pyfltr.cli.main.run(["grep", "foo", "--output-format=jsonl", str(tmp_path)]) == 0
+    grep_records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    grep_files = sorted(record["file"] for record in grep_records if record["kind"] == "match")
+    assert grep_files == ["cp932_match.cmd", "utf8.txt"]
+
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--output-format=jsonl", str(tmp_path)]) == 0
+    replace_records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    assert not any(record["kind"] == "warning" for record in replace_records)
+    summary = replace_records[-1]
+    assert summary["files_changed"] == 2
+    assert summary["total_replacements"] == 2
+    assert utf8_file.read_bytes() == "日本語 bar\n".encode()
+    assert cp932_match.read_bytes() == b"rem " + "日本語".encode("cp932") + b" bar\x87\x90\r\n"
+    assert cp932_unmatched.read_bytes() == cp932_unmatched_original
+
+    assert pyfltr.cli.main.run(["replace", "--undo", summary["replace_id"], "--output-format=jsonl"]) == 0
+    assert utf8_file.read_bytes() == utf8_original
+    assert cp932_match.read_bytes() == cp932_match_original
+    assert cp932_unmatched.read_bytes() == cp932_unmatched_original
+
+
+def test_replace_aborts_all_when_auto_cp932_cannot_encode_replacement(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    utf8_file = tmp_path / "a_utf8.txt"
+    cp932_file = tmp_path / "b_cp932.cmd"
+    utf8_original = "日本語 foo\n".encode()
+    cp932_original = "日本語 foo\r\n".encode("cp932")
+    utf8_file.write_bytes(utf8_original)
+    cp932_file.write_bytes(cp932_original)
+    monkeypatch.chdir(tmp_path)
+
+    assert pyfltr.cli.main.run(["replace", "foo", "\U0001f680", str(utf8_file), str(cp932_file)]) == 1
+    error = capsys.readouterr().err
+    assert "cp932" in error
+    assert "--encoding" in error
+    assert utf8_file.read_bytes() == utf8_original
+    assert cp932_file.read_bytes() == cp932_original
+
+
+@pytest.mark.parametrize("extra_args", [["--dry-run"], [], ["--within", "ANCHOR"]])
+def test_replace_skips_undecodable_file_like_grep(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    extra_args: list[str],
+) -> None:
+    broken = tmp_path / "broken.bin"
+    utf8_file = tmp_path / "ok_utf8.txt"
+    cp932_file = tmp_path / "ok_cp932.cmd"
+    broken.write_bytes(b"\x81")
+    utf8_original = "ANCHOR 日本語 foo\n".encode()
+    cp932_original = "ANCHOR 日本語 foo\r\n".encode("cp932")
+    utf8_file.write_bytes(utf8_original)
+    cp932_file.write_bytes(cp932_original)
+    monkeypatch.chdir(tmp_path)
+
+    assert pyfltr.cli.main.run(["grep", "foo", "--output-format=jsonl", str(tmp_path)]) == 0
+    capsys.readouterr()
+
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", *extra_args, "--output-format=jsonl", str(tmp_path)]) == 0
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    warnings = [record for record in records if record["kind"] == "warning"]
+    assert len(warnings) == 1
+    assert "broken.bin" in warnings[0]["msg"]
+    summary = records[-1]
+    assert summary["files_changed"] == 2
+    assert summary["total_replacements"] == 2
+    if "--dry-run" in extra_args:
+        assert utf8_file.read_bytes() == utf8_original
+        assert cp932_file.read_bytes() == cp932_original
+    else:
+        assert utf8_file.read_bytes() == "ANCHOR 日本語 bar\n".encode()
+        assert cp932_file.read_bytes() == "ANCHOR 日本語 bar\r\n".encode("cp932")

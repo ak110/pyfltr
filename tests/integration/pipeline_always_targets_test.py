@@ -8,7 +8,6 @@ import subprocess
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_run_tools
 from tests.conftest import make_error_location as _make_error
 from tests.conftest import seed_archive_run as _seed_run
 
@@ -51,20 +50,6 @@ def test_run_adds_always_targets_and_reports_failure(tmp_path: pathlib.Path, moc
     rc = _run(tmp_path, subcommand, "--commands=pytest", str(tmp_path / "tests" / "selected_test.py"))
 
     assert rc == 1
-    assert _pytest_file_args(mock_run) == [["repo_invariant_test.py", "selected_test.py"]]
-
-
-@pytest.mark.asyncio
-async def test_mcp_run_adds_always_targets_and_reports_failure(tmp_path: pathlib.Path, mocker) -> None:
-    _write_project(tmp_path, extra=ALWAYS_CONFIG + "respect-gitignore = false\n")
-    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=_fail_invariant)
-
-    result = await pyfltr.cli.mcp_run_tools.tool_run(
-        paths=["tests/selected_test.py"], commands=["pytest"], work_dir=str(tmp_path)
-    )
-
-    assert result.exit_code == 1
-    assert "pytest" in result.failed
     assert _pytest_file_args(mock_run) == [["repo_invariant_test.py", "selected_test.py"]]
 
 
@@ -243,19 +228,6 @@ def test_fast_no_always_targets_keeps_fast_targets(tmp_path: pathlib.Path, mocke
     assert _pytest_file_args(mock_run) == [["selected_test.py"]]
 
 
-@pytest.mark.asyncio
-async def test_mcp_run_no_always_targets(tmp_path: pathlib.Path, mocker) -> None:
-    _write_project(tmp_path, extra=ALWAYS_CONFIG + "respect-gitignore = false\n")
-    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=_fail_invariant)
-
-    result = await pyfltr.cli.mcp_run_tools.tool_run(
-        paths=["tests/selected_test.py"], commands=["pytest"], work_dir=str(tmp_path), no_always_targets=True
-    )
-
-    assert result.exit_code == 0
-    assert _pytest_file_args(mock_run) == [["selected_test.py"]]
-
-
 def _archived_input(cache_root: pathlib.Path) -> dict[str, object]:
     metas = list(cache_root.rglob("meta.json"))
     assert len(metas) == 1
@@ -338,34 +310,6 @@ def test_cli_no_always_targets_is_recorded_in_archive_input(
     for path in (*cache_root.rglob("meta.json"), *cache_root.rglob("tool.json")):
         assert "synthetic-unused-marker" not in path.read_text(encoding="utf-8")
     assert _archived_input(cache_root)["additional_options_known"] is False
-
-
-@pytest.mark.asyncio
-async def test_mcp_no_always_targets_is_recorded_in_archive_input(
-    tmp_path: pathlib.Path, mocker, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = tmp_path / "proj"
-    project.mkdir()
-    _write_project(project, extra=ALWAYS_CONFIG + "respect-gitignore = false\n")
-    cache_root = tmp_path / "cache"
-    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(cache_root))
-    proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
-    mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-
-    result = await pyfltr.cli.mcp_run_tools.tool_run(
-        paths=["tests/selected_test.py"],
-        commands=["pytest"],
-        work_dir=str(project),
-        no_always_targets=True,
-        exclude_fence_under=["synthetic-mcp-input-marker"],
-    )
-    assert result.exit_code == 0
-
-    assert _archived_input(cache_root)["always_targets"] is False
-    assert _archived_input(cache_root)["targets"] == ["tests/selected_test.py"]
-    assert _archived_input(cache_root)["additional_options_known"] is False
-    for path in (*cache_root.rglob("meta.json"), *cache_root.rglob("tool.json")):
-        assert "synthetic-mcp-input-marker" not in path.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(

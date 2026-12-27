@@ -70,7 +70,7 @@ class PipelineOutcome(typing.NamedTuple):
     run_id: str | None
     """実行アーカイブの`run_id`。アーカイブ無効・採番失敗・early exit時は`None`。"""
     completion: pyfltr.command.completion.RunCompletion
-    """完了判定。全経路で確定し、MCP応答とJSONL `summary`の両方へ同じ値を渡す。"""
+    """完了判定。全経路で確定し、JSONL `summary`へ渡す。"""
     results: tuple[pyfltr.command.core_.CommandResult, ...] = ()
     """キャッシュ復元を含む通常ステージの最終結果。"""
 
@@ -111,7 +111,6 @@ def run_commands_with_cli(
     fail_fast: bool = False,
     only_failed_targets: dict[str, pyfltr.command.only_failed.ToolTargets] | None = None,
     heartbeat: pyfltr.output.heartbeat.HeartbeatMonitor | None = None,
-    on_progress: typing.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None,
 ) -> list[pyfltr.command.core_.CommandResult]:
 
     def execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
@@ -147,7 +146,6 @@ def run_commands_with_cli(
             on_result=record,
             on_slot_wait=slot_wait_hook,
             on_slot_progress=_slot_progress_text_emit,
-            on_progress=on_progress,
         ),
     )
 
@@ -202,16 +200,8 @@ def run_pipeline(
     *,
     start_cwd: pathlib.Path | None = None,
     original_sys_args: list[str] | None = None,
-    force_text_on_stderr: bool = False,
-    jsonl_warnings_reach_consumer: bool = True,
-    archive_required: bool = False,
-    on_progress: typing.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None,
 ) -> PipelineOutcome:
-    """出力形式に応じた警告配送スコープを設定してパイプラインを実行する。 pyfltr: allow-comment
-
-    `on_progress`はコマンドの結果を1件記録するたびに結果・完了数・全体数を受け取る
-    （`pyfltr.command.stage_runner.StageCallbacks.on_progress`）。UIを使う実行では呼ばない。
-    """
+    """出力形式に応じた警告配送スコープを設定してパイプラインを実行する。 pyfltr: allow-comment"""
     scope = pyfltr.warnings_.defer_stderr() if (args.output_format or "text") == "jsonl" else contextlib.nullcontext()
     with scope:
         return _run_pipeline(
@@ -220,10 +210,6 @@ def run_pipeline(
             config,
             start_cwd=start_cwd,
             original_sys_args=original_sys_args,
-            force_text_on_stderr=force_text_on_stderr,
-            jsonl_warnings_reach_consumer=jsonl_warnings_reach_consumer,
-            archive_required=archive_required,
-            on_progress=on_progress,
         )
 
 
@@ -234,21 +220,10 @@ def _run_pipeline(
     *,
     start_cwd: pathlib.Path | None = None,
     original_sys_args: list[str] | None = None,
-    force_text_on_stderr: bool = False,
-    jsonl_warnings_reach_consumer: bool = True,
-    archive_required: bool = False,
-    on_progress: typing.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None,
 ) -> PipelineOutcome:
     start_cwd_path = start_cwd if start_cwd is not None else pathlib.Path.cwd()
-    formatter, early_ctx, structured_stdout = _initialize_output(
-        args,
-        config,
-        force_text_on_stderr=force_text_on_stderr,
-        jsonl_warnings_reach_consumer=jsonl_warnings_reach_consumer,
-    )
-    prepared = pyfltr.cli.pipeline_targets.prepare_execution_targets(
-        args, commands, config, start_cwd_path, archive_required=archive_required
-    )
+    formatter, early_ctx, structured_stdout = _initialize_output(args, config)
+    prepared = pyfltr.cli.pipeline_targets.prepare_execution_targets(args, commands, config, start_cwd_path)
     if isinstance(prepared, pyfltr.cli.pipeline_targets.TargetPreparationExit):
         returncode = 0 if prepared.reason == "only-failed" else 1
         completion = _evaluate_completion([], args, config, files_reached=0, unmet_commands=[])
@@ -263,19 +238,19 @@ def _run_pipeline(
         original_sys_args if original_sys_args is not None else args.retry_arguments()
     )
     archive_store, run_id = pyfltr.cli.run_storage.initialize_archive(
-        args, config, prepared.commands, prepared.all_files, start_cwd_path, archive_required=archive_required
+        args, config, prepared.commands, prepared.all_files, start_cwd_path
     )
     base_ctx: pyfltr.command.core_.ExecutionBaseContext | None = None
     try:
         _log_runtime(start_cwd_path, run_id, launcher_prefix)
         cache_store = pyfltr.cli.run_storage.initialize_cache(args, config)
         archive_hook = (
-            pyfltr.cli.run_storage.make_archive_hook(archive_store, run_id, archive_required=archive_required)
+            pyfltr.cli.run_storage.make_archive_hook(archive_store, run_id)
             if archive_store is not None and run_id is not None
             else None
         )
         slot_wait_hook = (
-            pyfltr.cli.run_storage.make_slot_wait_hook(archive_store, run_id, archive_required=archive_required)
+            pyfltr.cli.run_storage.make_slot_wait_hook(archive_store, run_id)
             if archive_store is not None and run_id is not None
             else None
         )
@@ -308,9 +283,7 @@ def _run_pipeline(
         try:
             pyfltr.output.logging_.check_output_file()
         except pyfltr.output.auxiliary.OutputFileError:
-            pyfltr.cli.run_storage.finalize_archive(
-                archive_store, run_id, 1, ctx.commands, ctx.all_files, archive_required=archive_required
-            )
+            pyfltr.cli.run_storage.finalize_archive(archive_store, run_id, 1, ctx.commands, ctx.all_files)
             raise
         results, returncode, ctx, interruption = _execute_pipeline_commands(
             args,
@@ -322,7 +295,6 @@ def _run_pipeline(
             slot_wait_hook=slot_wait_hook,
             attach_retry_command=attach_retry_command,
             only_failed_targets=prepared.only_failed_targets,
-            on_progress=on_progress,
         )
         return _finish_pipeline(
             args,
@@ -333,7 +305,6 @@ def _run_pipeline(
             returncode,
             archive_store,
             prepared.unmet,
-            archive_required=archive_required,
             interruption=interruption,
         )
     except KeyboardInterrupt:
@@ -351,9 +322,6 @@ def _run_pipeline(
 def _initialize_output(
     args: pyfltr.run_options.RunOptions,
     config: pyfltr.config.model.Config,
-    *,
-    force_text_on_stderr: bool,
-    jsonl_warnings_reach_consumer: bool,
 ) -> tuple[pyfltr.output.formatters.OutputFormatter, pyfltr.output.formatters.RunOutputContext, bool]:
     output_format = args.output_format or "text"
     format_source: str | None = getattr(args, "format_source", None)
@@ -370,7 +338,6 @@ def _initialize_output(
     early_ctx = pyfltr.output.formatters.RunOutputContext(
         config=config,
         output_file=output_file,
-        force_text_on_stderr=force_text_on_stderr,
     )
     try:
         formatter.configure_loggers(early_ctx)
@@ -378,8 +345,6 @@ def _initialize_output(
         if output_file is None:
             raise
         raise pyfltr.output.auxiliary.OutputFileError(output_file, error) from error
-    if not jsonl_warnings_reach_consumer:
-        pyfltr.output.logging_.configure_structured_output(None)
 
     if not args.no_clear and sys.stdout.isatty() and pyfltr.cli.output_format.detect_agent_indicator() is None:
         clear_cmd = [pyfltr.executable.command_processor(), "/c", "cls"] if os.name == "nt" else ["clear"]
@@ -389,13 +354,11 @@ def _initialize_output(
     early_run_ctx = pyfltr.output.formatters.RunOutputContext(
         config=config,
         output_file=output_file,
-        force_text_on_stderr=force_text_on_stderr,
         commands=[],
         all_files=0,
         format_source=format_source,
         quiet=quiet,
         subcommand=getattr(args, "subcommand", None),
-        jsonl_warnings_reach_consumer=jsonl_warnings_reach_consumer,
     )
     return formatter, early_run_ctx, structured_stdout
 
@@ -481,7 +444,6 @@ def _execute_pipeline_commands(
     slot_wait_hook: pyfltr.command.execution_slot.WaitIntervalCallback | None,
     attach_retry_command: typing.Callable[[pyfltr.command.core_.CommandResult], None],
     only_failed_targets: dict[str, pyfltr.command.only_failed.ToolTargets] | None,
-    on_progress: typing.Callable[[pyfltr.command.core_.CommandResult, int, int], None] | None = None,
 ) -> tuple[
     list[pyfltr.command.core_.CommandResult],
     int,
@@ -490,7 +452,7 @@ def _execute_pipeline_commands(
 ]:
     use_ui = not args.no_ui and (args.ui or can_use_ui())
     heartbeat: pyfltr.output.heartbeat.HeartbeatMonitor | None = None
-    if args.output_format == "jsonl" and not use_ui and ctx.jsonl_warnings_reach_consumer:
+    if args.output_format == "jsonl" and not use_ui:
         heartbeat = pyfltr.output.heartbeat.HeartbeatMonitor()
         heartbeat.start()
 
@@ -538,7 +500,6 @@ def _execute_pipeline_commands(
                 fail_fast=fail_fast,
                 only_failed_targets=only_failed_targets,
                 heartbeat=heartbeat,
-                on_progress=on_progress,
             )
             returncode = 0
 
@@ -557,7 +518,7 @@ def _finish_output(
     warnings = pyfltr.warnings_.collected_warnings()
     formatter.on_finish(ctx, results, returncode, warnings)
     error = pyfltr.output.logging_.finish_output_file()
-    if error is None and ctx.jsonl_warnings_reach_consumer and isinstance(formatter, pyfltr.output.formatters.JSONLFormatter):
+    if error is None and isinstance(formatter, pyfltr.output.formatters.JSONLFormatter):
         pyfltr.warnings_.mark_delivered(warnings)
     return error
 
@@ -572,7 +533,6 @@ def _finish_pipeline(
     archive_store: pyfltr.state.archive.ArchiveStore | None,
     unmet: list[str],
     *,
-    archive_required: bool = False,
     interruption: pyfltr.output.ui.UIInterruption | None = None,
 ) -> PipelineOutcome:
     if interruption == "confirmed":
@@ -599,9 +559,7 @@ def _finish_pipeline(
         returncode = returncode or 1
 
     if interruption is None:
-        pyfltr.cli.run_storage.finalize_archive(
-            archive_store, ctx.run_id, returncode, ctx.commands, ctx.all_files, archive_required=archive_required
-        )
+        pyfltr.cli.run_storage.finalize_archive(archive_store, ctx.run_id, returncode, ctx.commands, ctx.all_files)
 
     _maybe_emit_precommit_guidance(results, structured_stdout=ctx.structured_stdout, quiet=ctx.quiet)
 
@@ -662,27 +620,22 @@ def calculate_returncode(results: list[pyfltr.command.core_.CommandResult], exit
 _VALID_OUTPUT_FORMATS: frozenset[str] = frozenset(pyfltr.output.formatters.FORMATTERS.keys())
 
 
-def load_run_config(config_dir: pathlib.Path | None = None, *, archive_required: bool = False) -> pyfltr.config.model.Config:
-    config = pyfltr.config.config.load_config(config_dir=config_dir)
-    if archive_required:
-        config.values["archive"] = True
-    return config
+def load_run_config(config_dir: pathlib.Path | None = None) -> pyfltr.config.model.Config:
+    return pyfltr.config.config.load_config(config_dir=config_dir)
 
 
 def prepare_run(
     options: pyfltr.run_options.RunOptions,
     *,
     config: pyfltr.config.model.Config | None = None,
-    archive_required: bool = False,
-    list_commands: str = pyfltr.cli.command_selection.CLI_LIST_COMMANDS,
 ) -> tuple[pyfltr.config.model.Config, list[str]]:
     if config is None:
-        config = load_run_config(options.work_dir, archive_required=archive_required)
+        config = load_run_config(options.work_dir)
     pyfltr.cli.overrides.apply_cli_overrides(config, options)
     commands = pyfltr.config.selection.resolve_aliases(
         pyfltr.cli.command_selection.flatten_commands_arg(options.commands, config), config
     )
-    pyfltr.cli.command_selection.validate_commands(commands, config, list_commands=list_commands)
+    pyfltr.cli.command_selection.validate_commands(commands, config)
     return config, commands
 
 

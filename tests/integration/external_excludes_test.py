@@ -6,7 +6,6 @@ import pytest
 import tomlkit
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_grep_tools
 
 
 @pytest.mark.parametrize("exclude_key", ["exclude", "extend-exclude", "probe-exclude"])
@@ -66,8 +65,11 @@ def test_cli_external_exclude_boundary(tmp_path: pathlib.Path, exclude_key: str,
 
 
 @pytest.mark.parametrize("as_directory", [False, True])
-@pytest.mark.asyncio
-async def test_mcp_grep_external_exclude_boundary(tmp_path: pathlib.Path, as_directory: bool) -> None:
+def test_grep_external_exclude_boundary(
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    as_directory: bool,
+) -> None:
     selected = tmp_path / ".cache" / "selected"
     selected.mkdir(parents=True)
     kept = selected / "sample.txt"
@@ -77,16 +79,22 @@ async def test_mcp_grep_external_exclude_boundary(tmp_path: pathlib.Path, as_dir
     hidden.write_text("needle\n", encoding="utf-8")
     (selected / "sample.min.js").write_text("needle\n", encoding="utf-8")
 
-    result = await pyfltr.cli.mcp_grep_tools.tool_grep(paths=[str(selected if as_directory else kept)], pattern="needle")
+    rc = pyfltr.cli.main.run(["grep", "needle", "--output-format=jsonl", str(selected if as_directory else kept)])
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    summary = records[-1]
+    matches = [record for record in records if record["kind"] == "match"]
 
-    assert result.exit_code == 0
-    assert result.files_scanned == 1
-    assert [match.file for match in result.matches] == [kept.as_posix()]
+    assert rc == 0
+    assert summary["files_scanned"] == 1
+    assert [match["file"] for match in matches] == [kept.as_posix()]
 
 
 @pytest.mark.parametrize("name", [".venv", "sample.min.js"])
-@pytest.mark.asyncio
-async def test_mcp_grep_excludes_external_argument_name(tmp_path: pathlib.Path, name: str) -> None:
+def test_grep_excludes_external_argument_name(
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+) -> None:
     target = tmp_path / name
     if name == ".venv":
         target.mkdir()
@@ -94,8 +102,11 @@ async def test_mcp_grep_excludes_external_argument_name(tmp_path: pathlib.Path, 
     else:
         target.write_text("needle\n", encoding="utf-8")
 
-    result = await pyfltr.cli.mcp_grep_tools.tool_grep(paths=[str(target)], pattern="needle")
+    rc = pyfltr.cli.main.run(["grep", "needle", "--output-format=jsonl", str(target)])
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    summary = records[-1]
+    matches = [record for record in records if record["kind"] == "match"]
 
-    assert result.exit_code == 1
-    assert result.files_scanned == 0
-    assert not result.matches
+    assert rc == 1
+    assert summary["files_scanned"] == 0
+    assert not matches

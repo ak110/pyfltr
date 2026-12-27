@@ -72,7 +72,7 @@ class RunSummary:
     commands: list[str]
     files: int | None
     cwd: str | None
-    """実行起点（`--work-dir`・MCPの`work_dir`適用後）。`meta.json`に文字列で記録されていない場合は`None`。"""
+    """実行起点（`--work-dir`適用後）。`meta.json`に文字列で記録されていない場合は`None`。"""
     status: RunStatus
     interruption_reason: InterruptionReason | None
 

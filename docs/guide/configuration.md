@@ -607,7 +607,7 @@ Gitの外では`mypy`を起動するディレクトリごとに分かれる。
 保存先が異なる`mypy`どうしは待ち合わせない。
 別のpyfltrの実行が同じ保存先の`mypy`を実行中の場合は、`mypy-cache-lock`の警告で保存先と使用中のプロセスを示し、その終了を待つ。
 待機時間は`mypy`のタイムアウト（`command-timeout`・`mypy-timeout`）に含めない。
-待機をやめる場合は実行を中断する（端末ではCtrl+C、MCPでは要求の取り消し）。
+待機をやめる場合は実行を中断する（Ctrl+C）。
 `--cache-dir=/dev/null`（Windowsでは`nul`）のようにキャッシュを書かない指定では待ち合わせない。
 pyfltrは内部エラーで終了した`mypy`を再実行せず、その結果を失敗として返す。
 
@@ -668,7 +668,7 @@ pytest-always-targets = ["*_invariant_test.py"]
 
 - 対象は「位置引数と`--changed-since`で決まる通常の対象」と「プロジェクト全域から指定globに一致したファイル」の和集合になる。
   同じファイルは1回だけ渡す
-- `pyfltr run`・`run-for-agent`・`ci`・MCPの`run`とfast実行に適用する。
+- `pyfltr run`・`run-for-agent`・`ci`とfast実行に適用する。
   fastでは`pytest-fast-targets`で置き換えた対象へ加える
 - `pytest-fast-targets`は置き換え、`pytest-always-targets`は追加という違いがある。
   fastへの参加は`pytest-fast`と`pytest-fast-targets`が決め、`pytest-always-targets`だけではpytestをfastへ加えない
@@ -677,7 +677,7 @@ pytest-always-targets = ["*_invariant_test.py"]
 - `--only-failed`では、追加したテストも候補に含めたうえで前回失敗したファイルだけを実行する
 - モノレポでは各サブプロジェクトの設定に従い、そのサブプロジェクトのファイルだけをそのディレクトリで実行する。
   変更したファイルが別のサブプロジェクトにだけある場合も、指定を持つサブプロジェクトのテストを実行する
-- `--no-always-targets`（MCPでは`no_always_targets`）を指定した実行に限り、起点とすべてのサブプロジェクトで常時追加しない。
+- `--no-always-targets`を指定した実行に限り、起点とすべてのサブプロジェクトで常時追加しない。
   設定ファイルを変えずに、変更範囲のテストだけを実行する用途に使う。
   渡したパスに対応する通常の対象と、`pytest-fast-targets`によるfastの対象選定は変わらない。
   `--only-failed`との併用では、前回失敗した常時追加テストも再実行の候補へ加えない。
@@ -709,12 +709,12 @@ pytest-impact-selection = true
 
 全件へ戻った理由（履歴なし、時間切れ、選択処理の失敗など）は警告としてテキスト出力とJSONL出力の両方に出る。
 選択が正常に終わり、影響するテストが1件もなかった場合は、pytestを起動せずに成功とし、実行0件と理由を警告に出す。
-この場合も選択の範囲は評価済みのため、`summary`とMCPの`completion`は`completed`となる。
+この場合も選択の範囲は評価済みのため、`summary`の`completion`は`completed`となる。
 文書だけの変更などで全件を実行しないための動作であり、選択できなかった場合の全件実行とは区別する。
 
 テストを選ぶ処理は20秒（既定値）で打ち切り、全件へ戻る。
 依存の多いリポジトリで打ち切られる場合は、`pytest-impact-timeout`で上限を秒単位で延ばすか、`0`で上限をなくす。
-この実行に限って変える場合は`--pytest-impact-timeout=SECONDS`（MCPでは`pytest_impact_timeout`）を指定する。
+この実行に限って変える場合は`--pytest-impact-timeout=SECONDS`を指定する。
 打ち切った場合は、`uv run`経由で起動した選定用のPythonを含めて選定のプロセスを停止してから全件を実行し、時間切れの経過秒と上限を警告に出す。
 警告の対処には、今回は全件を実行して続行したことと、時間切れが繰り返す場合に上限を延ばす設定・引数を示す。
 

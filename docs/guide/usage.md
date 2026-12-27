@@ -184,34 +184,32 @@ pyfltr list-runs [--limit N] [--output-format text|json|jsonl]
 
 アーカイブ未作成の環境では`(no runs)`を出力し、終了コードは0。
 
-CLIとMCPでは、実行履歴と置換履歴の日時を、pyfltrが動くホストのローカル時刻で表示する。
+実行履歴と置換履歴の日時は、pyfltrが動くホストのローカル時刻で表示する。
 末尾の`+09:00`はUTCより9時間進んでいることを示す。
 過去にUTCで保存した日時も表示時に換算し、元の記録は書き換えない。
 
-CLIとMCPの実行履歴は、次の状態を表示する。
+実行履歴は、次の状態を表示する。
 
 - `running`: 実行枠の待機も含め、実行の所有を確認できる。
 - `completed`: 結果が確定した。
   合否は終了コードで判断する。
-- `interrupted`: 割り込み、またはMCPサーバーに届いた取消による中断を確認した。
+- `interrupted`: 割り込みなどによる中断を確認した。
   中断理由と終了を確認した時刻を表示する。
   終了コードは表示しない。
 - `unknown`: 強制停止などで終了の記録が残らなかった、実行の所有を確認できなかった、
   または終了状態を記録しないpyfltrで作った履歴である。
   実行が続いている可能性があり、このrunの結果は再利用できない。
-  起動元の端末やMCPクライアントで実行が止まったことを確認する。
+  起動元の端末で実行が止まったことを確認する。
   結果が必要なら失敗分だけではなく全体を再実行する。
-
-クライアントだけが応答を待つのをやめても、取り消しがサーバーへ届かなければ実行は続く。
 
 ### サブコマンド: show-run {#show-run}
 
 修正段（fixステージ）も実行したツールは、その後の通常のチェック（通常段）とは別に、修正段の所要時間を表示する。
-JSON・JSONLとMCPの `show_run` では `fix_stage` が修正段の記録に当たる。
+JSON・JSONLでは `fix_stage` が修正段の記録に当たる。
 古い実行の記録や修正段を実行しなかったツールにはこの項目がない。
 修正段を実行したツールで、通常段がスキップされたり結果をキャッシュから戻したりした場合、通常段の時刻は記録されず、所要時間は未計測となる。
 textでは概要に`elapsed=not measured`、`--commands`の詳細に`elapsed: not measured`と表示する。
-JSON・JSONLとMCPの`show_run`では`elapsed`が`null`となる。
+JSON・JSONLでは`elapsed`が`null`となる。
 
 ```shell
 pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format text|json|jsonl]
@@ -317,103 +315,6 @@ pyfltr replace --undo <replace_id>
 ```
 
 詳細は[検索と置換](grep-replace.md)を参照。
-
-### サブコマンド: mcp {#mcp}
-
-```shell
-pyfltr mcp
-```
-
-stdioトランスポートでMCPサーバーを起動する。
-追加オプションはなく、起動後はstdin/stdoutをJSON-RPCフレームが専有する。
-MCPクライアントがstdinを閉じた時点でサーバーが終了する。
-
-提供するMCPツール（11件）:
-
-| ツール名 | 対応CLI | 説明 |
-| --- | --- | --- |
-| `list_runs` | `pyfltr list-runs` | run一覧を新しい順で返す。`limit`で件数制御（既定20件） |
-| `show_run` | `pyfltr show-run <run_id>` | 指定runのmeta、経過時間の要約（`timing`）、ツール別サマリを返す。前方一致・`latest`エイリアス（作業ディレクトリによらず最新のrun）可 |
-| `show_run_diagnostics` | `pyfltr show-run <run_id> --commands=<name>` | 指定runのコマンドmeta情報とdiagnostics全件を返す（複数指定可）。生の起動引数を含めず、pytestの実行実績がある場合は構造化した対象を返す。`offset`・`limit`で指摘の範囲を指定して分割取得できる |
-| `show_run_output` | `pyfltr show-run <run_id> --commands=<name> --output` | 指定runのoutput.log全文を返す（複数指定可）。`offset`・`limit`で行範囲を指定して分割取得できる |
-| `run` | `pyfltr run` / `fast` / `ci` | lint/format/testを実行しrun_id・失敗ツール名・retry_commands・警告（対処を含む）・次の操作の案内等を返す。`mode`で実行モードを選ぶ |
-| `grep` | `pyfltr grep` | ファイル横断の正規表現検索（pyfltr exclude/.gitignore尊重） |
-| `replace` | `pyfltr replace` | 横断置換。`dry_run`の既定値は`True`（CLI既定の`False`と異なりLLM暴発防止） |
-| `replace_undo` | `pyfltr replace --undo` | 過去のreplaceを取り消す |
-| `replace_history` | `pyfltr replace --list-history` / `--show-history <ID>` | replace履歴を一覧または単体で返す |
-| `command_info` | `pyfltr command-info <command>` | ツール起動方式の解決結果を返す。`check=True`は副作用を伴う |
-| `config` | `pyfltr config <action>` | 設定ファイルを操作する（get / set / delete / list） |
-
-修正段の所要時間を調べるには `show_run` を使う。
-未計測の値と中間結果の読み方は[show-run](#show-run)を参照する。
-`show_run_diagnostics` は診断とその結果のメタ情報を返す。
-
-各ツールの引数の意味と選択肢は、MCPクライアントが取得するツール定義（引数スキーマ）に含まれる。
-読み取りだけを行うツールには`readOnlyHint`、ファイルを書き換えうる`run`・`replace`・`replace_undo`・`config`には`destructiveHint`の注釈を付けており、クライアントはこれを承認の判断に使える。
-
-コーディングエージェント側へのMCPサーバー登録例（JSON形式で設定ファイルに記載する場合）:
-
-```json
-{
-  "mcpServers": {
-    "pyfltr": {
-      "command": "uvx",
-      "args": ["--from", "pyfltr2", "pyfltr", "mcp"]
-    }
-  }
-}
-```
-
-エージェント常駐起動では、独立venvで動くuvxの方がプロジェクトの`pyproject.toml`解釈やcwd依存の影響を受けない。
-
-Claude Codeから登録する場合は`claude mcp add`コマンドを利用できる:
-
-```shell
-claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp
-```
-
-`pyfltr mcp`でMCPサーバーを起動すると、コーディングエージェントがCLIで可能な操作を
-原則としてMCPツールから呼び出せる。
-端末表示・出力先の制御と`--no-archive`はMCPへ露出せず、ツール固有の引数を任意の文字列で
-上書きする`--{tool}-args`も露出しない。
-CLIの直接呼び出しとは異なりJSONLをstdoutへ出力せず、
-MCPクライアントは結果を構造化データとして1件の応答で受け取れる。
-`run`は実行中、コマンドが1件終わるごとにMCPの進捗通知（`notifications/progress`）を送る。
-通知は完了数（`progress`）・全体のコマンド数（`total`）・終えたコマンド名と状態（`message`、例: `ruff-check: succeeded`）を持つ。
-スキップとキャッシュ命中も1件として数え、中断されずに終えた実行では最後の通知の完了数が全体数に一致する。
-クライアントが進捗の受け取り（`progressToken`）を指定しない要求には送らず、応答の内容は指定の有無で変わらない。
-ただし`pyfltr mcp`起動後は同一プロセスのstdin/stdoutがJSON-RPCに専有されるため、
-他のコマンドと組み合わせた場合に出力が混在する点に注意する
-（詳細は[トラブルシューティング](troubleshooting.md)を参照）。
-
-`run`の主要パラメーターとCLI相当オプションは次のとおり。
-
-| MCPパラメーター | CLI相当 |
-| --- | --- |
-| `mode` | サブコマンドの`run` / `fast` / `ci` |
-| `work_dir` | `--work-dir` |
-| `commands` | `--commands` |
-| `no_fix` | `--no-fix` |
-| `no_always_targets` | `--no-always-targets` |
-| `pytest_impact_timeout` | `--pytest-impact-timeout` |
-| `only_failed` | `--only-failed` |
-| `changed_since` | `--changed-since` |
-| `shuffle` | `--shuffle` |
-| `exit_zero_even_if_formatted` | `--exit-zero-even-if-formatted` |
-
-`run`の応答は次の順に読む。
-
-1. `completion`を読む。
-   `completed`なら、指定した全対象へ到達し、全コマンドが対象を評価し終えている。
-   `incomplete`は一部のコマンドまたは対象が未完了、`not_reached`はどのコマンドも対象を評価しなかったことを示す
-2. `completed`以外の場合は、`incomplete_commands`・`missing_targets`・`fully_excluded_files`・
-   `skipped_reason`・`warnings`から未完了の理由を確認し、指定したパスやコマンドを直して再実行する
-3. `failed`が空でなければ、`show_run_diagnostics`で診断を取得して修正する。
-   `retry_commands`と`only_failed`で失敗したコマンドだけを再実行できる
-
-`exit_code`は診断・formatterによる書き換え・ツール失敗の有無を表し、対象へ到達したかは表さない。
-診断を検出して`exit_code`が1になった実行でも、チェックが対象を評価し終えていれば`completion`は`completed`となる。
-一部の対象が不在でも他の対象のチェックが成功すれば`exit_code`は0となるが、`completion`は`incomplete`となる。
 
 ### サブコマンド: command-info {#command-info}
 
@@ -631,7 +532,7 @@ fixステージの対象になる。
 
 #### fixステージの抑止（`--no-fix`）
 
-`--no-fix`（MCPでは`no_fix`）を指定するとfixステージを実行しない。
+`--no-fix`を指定するとfixステージを実行しない。
 診断内容の確認だけを目的に実行する場合など、自動修正で診断が消えると困るときに使う。
 
 ```shell
@@ -781,8 +682,7 @@ VSCodeのターミナルからクリックして該当箇所にジャンプで�
 - `--keep-ui`: TUI終了後にTextual画面を保持する（ログ確認用）
 - `--work-dir DIR`: pyfltrの作業ディレクトリを指定する（既定はカレントディレクトリ）。
   指定したディレクトリが設定探索・サブプロジェクト検出・起点外判定の基準となる。
-  相対パスで渡した対象は`DIR`ではなく、コマンドを起動したディレクトリを基準に解決される。
-  MCPの`run`ツールの`work_dir`はこの点が異なり、相対パスを`work_dir`基準で解決する
+  相対パスで渡した対象は`DIR`ではなく、コマンドを起動したディレクトリを基準に解決される
 
 TUI実行中にCtrl+Cを1秒以内に2回続けて押すと協調中断モードへ移行する。
 実行中のサブプロセスを終了させ、完了済みツールの結果と中断された残りツール一覧をsummaryへ反映したうえで
@@ -878,16 +778,9 @@ pyfltrは`kind:"command"`かつ`status:"running"`のheartbeatレコードを出�
 
 ### コーディングエージェント連携
 
-コーディングエージェントから`pyfltr`を呼び出す方法は2種類ある。
-MCPを利用できる環境ではMCP経由で呼び出し、シェルコマンドしか使えない環境では直接呼び出しを使う。
-どちらの方法でも、指定したチェックが対象へ到達して完了したかを同じ判定で返す。
-MCPの提供ツールとパラメーターは[サブコマンド: mcp](#mcp)を参照。
-
-#### 直接呼び出し
-
-MCPを利用できず、エージェントがシェルコマンドを実行できる環境では、`pyfltr run`を直接呼ぶ。
+エージェントがシェルコマンドを実行できる環境では、`pyfltr run`を直接呼ぶ。
 以下の手順は環境によらずJSON Linesを得るため`--output-format=jsonl`を明示する。
-直接呼び出しでは、呼び出し元がシェル実行のタイムアウトとstdout・stderrからの出力取得を扱う必要がある。
+呼び出し元がシェル実行のタイムアウトとstdout・stderrからの出力取得を扱う必要がある。
 
 コーディングエージェントが`pyfltr run`を直接呼び出す基本的な流れ:
 
@@ -898,7 +791,8 @@ MCPを利用できず、エージェントがシェルコマンドを実行で�
     ```
 
     末尾のsummary行（`"kind":"summary"`）の`completion`を最初に読む。
-    値の意味はMCPの`run`の応答と同じで、静音モードで成功したcommand行が省略されてもsummary行だけで判定できる。
+    `completed`なら指定した全対象へ到達し、全コマンドが対象を評価し終えている（静音モードで成功したcommand行が省略されてもsummary行だけで判定できる）。
+    `incomplete`は一部のコマンドまたは対象が未完了、`not_reached`はどのコマンドも対象を評価しなかったことを示す。
     `completion`が`completed`以外の場合は、summary行の`incomplete_commands`・`missing_targets`・
     `fully_excluded_files`と`"kind":"warning"`行から未完了の理由を確認する。
     `commands_summary.needs_action`配下の`failed` / `resolution_failed`がいずれも0であれば対応を要する指摘は無く、
@@ -927,7 +821,7 @@ MCPを利用できず、エージェントがシェルコマンドを実行で�
 
 同じホスト・同じOSアカウントで複数のpyfltrを起動すると、ツールを実行する区間は同時に2つまで進み、3つ目以降は空きを待つ。
 ツールを実行する区間の数を管理する単位を実行枠と呼び、ツールを実行している間はその実行が実行枠の1つを所有する。
-別のworktree・リポジトリ・MCPサーバー・コミットフックから起動した実行も同じ実行枠を共有する。
+別のworktree・リポジトリ・コミットフックから起動した実行も同じ実行枠を共有する。
 実行枠が全て埋まっているときに起動した実行は、対象ファイルの展開などを済ませてから空きを待ち、待機の開始時に`execution-slot`の警告を出力する。
 既定の設定で優先を指定しない検証どうしは受付順に進む。
 各実行は全ツールを終えるまで実行枠を保持し続ける（途中で譲らない）。
@@ -938,7 +832,7 @@ MCPを利用できず、エージェントがシェルコマンドを実行で�
 待機時間はツールのタイムアウトに含まない。
 
 優先指定を扱う実装どうしでは、空いた枠を取得できる検証のうち、明示して優先した検証が通常の待機より先に進む。
-CLIの `pyfltr run` や `pyfltr fast` では `--slot-priority`、MCPの `run` では `slot_priority: true` を指定する。
+`pyfltr run`や`pyfltr fast`で `--slot-priority` を指定する。
 優先同士と通常同士はそれぞれ受付順で、優先待ちがいなくなれば通常の待機が先頭から進む。
 優先の指定は待機中の順序だけを変え、実行中の検証を中断しない。
 優先指定を扱わないpyfltrと実行枠を共有する場合も枠数と排他は変わらないが、優先順は保証しない。
@@ -949,7 +843,7 @@ CLIの `pyfltr run` や `pyfltr fast` では `--slot-priority`、MCPの `run` �
 `--changed-since`・`--only-failed`・`--slot-priority`・ツール固有のCLI引数との併用、`PYFLTR_EXECUTION_SLOTS=1`の指定、9件以上のファイル・ディレクトリ指定でも全体が共有枠を使う。
 既存の呼び出しとの互換のため`--short-static=COMMANDS`も受け付け、指定したカスタムコマンドを枠の外で実行できる。
 
-- 待機をやめる場合は実行を中断する（端末ではCtrl+C、MCPでは要求の取り消し）。
+- 待機をやめる場合は実行を中断する（Ctrl+C）。
   中断した実行はツールを実行せず、成功の結果を返さない
 - 検証コマンドから起動した子のpyfltr（pytestから起動するpyfltrなど）は、親の実行が所有する実行枠を引き継いで待たずに実行する
 - 対象ファイルが1件も無いツールだけの実行（文書だけのコミットなど）は、実行枠を待たずにスキップの結果を返す
@@ -1101,7 +995,7 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
   `cargo-*`・`dotnet-*`・`ruff-*`も同様に扱う。
   リポジトリ単位のツール（`typos`・`shellcheck`・`shfmt`・`pre-commit`・`prek`・`colloquial-check`・`markdown-structure`・`comment-check`・`test-copies`）は1回だけ起動する
 - フォールバック: 検出結果が0件または1件の場合は単一プロジェクトとして従来通り動作する
-- 出力スキーマ: モノレポ実行でもJSONL・SARIF・show-run・MCP読み取り系APIの
+- 出力スキーマ: モノレポ実行でもJSONL・SARIF・show-runの
   公開スキーマは変更しない。
   サブプロジェクト境界をまたぐ実行結果は1件にマージし、人間向け`output`には
   `# subproject: <相対パス>` の区切り行を挿入する

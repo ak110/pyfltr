@@ -6,8 +6,8 @@ pyfltrの実装構造と主要な設計判断をまとめる。
 
 ## 実行パイプライン
 
-`pyfltr.cli.pipeline.run_pipeline()`がCLI/MCPの双方から呼び出される最上位エントリ。
-CLIはプロセスのcwd、MCPは`start_cwd`引数で明示したディレクトリを実行起点として渡す。
+`pyfltr.cli.pipeline.run_pipeline()`が最上位エントリ。
+プロセスのcwdまたは`start_cwd`引数で明示したディレクトリを実行起点として渡す。
 TUI/非TUIの分岐はこの関数の内側で行い、パイプライン共通の前処理（ファイル展開・`--only-failed`フィルタリング・
 アーカイブ初期化など）はTUI起動より前に集約する。
 
@@ -46,7 +46,7 @@ fixステージがファイルを書き換えていれば変更したファイ�
 | 出力 | `output/` | text・JSONL・SARIF・GitHub Annotations・GitLab Code Quality・TUI、診断表示・logger設定 |
 | 保存 | `state/` | アーカイブとキャッシュの永続化・読取、run_id解決と再実行情報 |
 | 検索と置換 | `grep_/` | 対象解決・走査・置換・履歴・適応的出力 |
-| CLIとMCP | `cli/` | 公開入力の解析、パイプライン、サブコマンド表示、出力形式選択、MCP接続 |
+| CLI | `cli/` | 公開入力の解析、パイプライン、サブコマンド表示、出力形式選択 |
 
 `command`はキャッシュストア等をProtocolやコールバックで受け取り、`state`と`output`へ依存しない。
 `output`と`state`は実行結果の`command/core_.py`を参照する。
@@ -61,7 +61,7 @@ Pythonモジュールパスは、公開を明記したものを除いてCLIツ�
 
 ```mermaid
 flowchart LR
-    cli[CLI・MCP] --> grep[検索・置換]
+    cli[CLI] --> grep[検索・置換]
     grep --> state[保存]
     state --> output[出力]
     output --> command[コマンド実行]
@@ -78,10 +78,9 @@ flowchart LR
 
 - 骨組み: `textual`（TUI）・`pyyaml`（pre-commit・prek設定）
 - run_id生成: `python-ulid`
-- MCP同梱: `mcp`・`platformdirs`
+- キャッシュルート解決: `platformdirs`
 - プロセス判定: `psutil`（`git commit`経由起動を親系列で検出し、formatterの修正がワークツリーには書き込まれる一方でインデックスには反映されない状態、すなわちMM状態の案内を出力する用途）
 
-`mcp`を本体必須に含めるのはサーバー同梱体験（`pyfltr mcp`が即座に起動できる）を保つため。
 pre-commitとprekは同じ設定形式を使う代替実行系である。
 既存環境との互換性を保ちつつ高速な実行系を選択できるよう、双方を本体へ同梱する。
 
@@ -108,8 +107,6 @@ retry系ヘルパー・`--only-failed`フィルター・パス正規化・TUI/CL
 `run_pipeline()`本体は`cli/pipeline.py`に集約し、argparse構築は`cli/parser.py`に、
 エントリポイントとdispatchは`cli/main.py`に置く。
 対象の準備とpytest固有の規則は`cli/pipeline_targets.py`、保存の初期化とフックは`cli/run_storage.py`が担う。
-MCPツール本体は`cli/mcp_run_tools.py`・`cli/mcp_runs_tools.py`・`cli/mcp_grep_tools.py`へ領域別に置き、
-`cli/mcp_server.py`は登録と起動、設定と起動方式の参照ツールを持つ。
 
 具体的な分割先と内容は[モジュール構成](#modules)を参照。
 
@@ -171,14 +168,14 @@ sequenceDiagram
 
 同一ホスト・同一OSアカウントで独立した検証がツールを実行する区間を、`command/execution_slot.py`の実行枠で同時に2つ（`DEFAULT_SLOTS`）までに限る。
 一時領域の容量・inotify上限・CPUなどの共有資源は起動ごとの`jobs`では調停できず、
-別worktree・別リポジトリ・MCPから起動した検証の並列数がホスト上で積み上がるためである。
+別worktree・別リポジトリから起動した検証の並列数がホスト上で積み上がるためである。
 
 - `command/stage_runner.py`の`run_stages`は対象ファイルが存在し得ないツール（`command/executor.py`の`has_no_candidate_targets`）を
   枠の取得前に実行して結果を確定し、残りのツールを`hold`の内側で実行する。
   全ツールを回収するまで枠を保持し、途中では譲らない。
   全ツールが対象を持たない実行は枠を取得しない。
   枠の外で外部ツールを起動しないよう、事前実行の判定は母集合とglobで0件が確定するものに限る。
-  CLI・TUI・MCP（要求ごとのワーカー）とコミットフックからの起動は、いずれもこの関数を通るため個別の接続を要しない。
+  CLI・TUIとコミットフックからの起動は、いずれもこの関数を通るため個別の接続を要しない。
   対象ファイルの展開・設定解決・実行アーカイブの初期化は枠の外で先に進め、TUIの結果画面での入力待ちは枠の解放後になる。
   外部ツールを起動する処理を新設・変更する場合も`run_stages`の内側で起動し、枠の外で長い処理や入力待ちを行わない
 - 枠の内側では既存の`jobs`、ツール自身のワーカー数、サブプロジェクト分割をそのまま使う
@@ -210,7 +207,7 @@ sequenceDiagram
   2件の並行で資源が不足するホストの退避手段であり、上げる指定と整数でない指定はエラーにする。
   未設定と空白だけの値は既定値として扱う
 - 待機要求には短い調停ロックの内側で到着順の連番を割り当てる。
-  優先はCLIの `--slot-priority`、MCPの `slot_priority`、Pythonの `hold(priority=True)` から要求単位で指定し、既定は通常とする。
+  優先はCLIの `--slot-priority` またはPythonの `hold(priority=True)` から要求単位で指定し、既定は通常とする。
   優先指定を扱う実装どうしでは、空いた枠を取得できる要求の中で優先要求を先に扱う。
   同じ優先区分の中は登録順とし、保持中の枠は譲らせない。
   優先の印は待機ファイルの連番と複数枠マークを変えずに記録する。
@@ -434,7 +431,7 @@ Windowsで`js-runner`系の値（`direct`を除く）に解決されたツール
  （「対象ファイル0件」と「設定による無効スキップ」を区別し、後者ではskipped結果で誤実行を抑止する）
 - ファイル所属判定は実体パスの「最深一致」で行い、ネストする子サブプロジェクト配下の
   ファイルは親側の集合に含めない
-- 出力スキーマは現行を維持する（JSONL・SARIF・archive・MCP読み取り系APIでサブプロジェクト
+- 出力スキーマは現行を維持する（JSONL・SARIF・archiveでサブプロジェクト
   識別フィールドを新設しない）。
   サブプロジェクト境界をまたぐ実行結果は `CommandResult.merge` で
   1件に集約し、人間向け `output` には `# subproject: <相対パス>` の区切り行のみ挿入する
@@ -486,7 +483,7 @@ Windowsで`js-runner`系の値（`direct`を除く）に解決されたツール
 
 - サブプロジェクトごとに別プロセスで `pyfltr` を起動する案。
   mise再解決・起動コスト・出力統合の複雑化が、得られる独立性に見合わない
-- archive・JSONL・show-run・MCP読み取り系に `subproject` 識別フィールドを新設する案。
+- archive・JSONL・show-runに `subproject` 識別フィールドを新設する案。
   出力スキーマへサブプロジェクトの識別情報を含めず、現行の表示に近い形を保つという要件を満たさない
 - `[tool.pyfltr]` セクションを持つ `pyproject.toml` のみを検出する案。
   既存モノレポを移行する際に各サブプロジェクトに設定追加を強いる
@@ -561,9 +558,8 @@ dispatcherの`execute_command`はこの登録表を使い、通常実行とfix�
 
 対象到達と実行完了の判定は、`pyfltr/command/completion.py`の`evaluate_completion`が1回の実行につき1度だけ導出する。
 `summary`の`completion`・`files_reached`・`completed_commands`・`incomplete_commands`はこの値を返す。
-MCP `run`の同名4項目と`missing_targets`・`fully_excluded_files`も同じ値を返す。
-`run_pipeline`がearly exitを含む全ての終了箇所で導出し、JSONLへは出力文脈を通して、MCPへは戻り値として渡す。
-出力側では判定条件を書かず、同じ入力から2つの出力が別々の結論を返す状態を構造的に防ぐ。
+`run_pipeline`がearly exitを含む全ての終了箇所で導出し、出力文脈を通してJSONLへ渡す。
+出力側では判定条件を書かない。
 
 対象ファイルが無いためのスキップ（`CommandResult.not_applicable`）を未完了に数えるのは、`--commands`でコマンド名を明示した場合だけとする。
 未指定時の全コマンド実行では対象の言語を持たないツールのスキップが常に生じ、未完了に数えると区分が常に`incomplete`となって判断に使えないためである。
@@ -572,7 +568,7 @@ pytestの変更影響選択が正常に終わり、影響するテストが無�
 実行したファイルが0件でも完了に数える。
 選択の範囲までは到達して評価を終えており、`not_applicable`の対象なしスキップとは異なるためである。
 サブプロジェクトの結果の統合では、他の結果がすべて同じ判定か対象なしの場合に限ってこの値を保つ。
-CLIの`run`・`run-for-agent`の位置引数か、MCPの`run`（`mode: run`）の`paths`で個々のテストファイルを指定した場合が対象となる。
+`run`・`run-for-agent`の位置引数で個々のテストファイルを指定した場合が対象となる。
 対応する起動方式でpytestの実際の除外を観測し、設定ファイルの`addopts`の`-m`だけで全テストを除外したと確認できたときに限り、理由付きのスキップとする。
 ディレクトリだけの指定、CLI・環境変数によるフィルターの指定、ほかの収集処理による除外には適用しない。
 テストそのものは実行されていないため、終了コードが0でも完了一覧には含めない。
@@ -588,12 +584,6 @@ CLIの`run`・`run-for-agent`の位置引数か、MCPの`run`（`mode: run`）�
 通常段の結果をキャッシュから復元する場合、修正段で計測した時間がなければ通常段の結果をアーカイブへ保存しない。
 例えばtextlintの修正段が全ファイルを省いたときは、その段の中間結果だけが履歴に残ることがある。
 したがって履歴の各ツールの行が最終結果を含むとは限らない。
-
-コーディングエージェントが主に使う呼び出し手段はMCP `run`とする。
-CLI JSONLでは`header`・`command`・`summary`・`warning`の複数レコードと不在・全除外の情報を組み合わせないと
-完了を判断できず、エージェントが同じ再集計をシェルで繰り返していたためである。
-CLI JSONLはシェルしか使えない消費側向けの代替手段として残す。
-同じ判定値を`summary`へ加えるため、CLI専用の判定分岐を持たずに同じ結論を返す。
 
 ### retry_command
 
@@ -639,7 +629,7 @@ CLI JSONLはシェルしか使えない消費側向けの代替手段として�
 - 直前runが存在しない、失敗ツールが無い、ターゲット交差が空となった場合は、理由と対処を
   `source="only-failed"`の警告として発行して成功終了（rc=0）する。
   JSONL出力でもheader・warning・summaryを出力する。
-  text_loggerのINFOだけではJSONL出力（textはWARN以上）とMCPへ理由が届かないため、警告として発行する
+  text_loggerのINFOだけではJSONL出力（textはWARN以上）へ理由が届かないため、警告として発行する
 - モノレポ分割実行では、`command/only_failed.py`の`ToolTargets.resolve_files()`が対象のサブプロジェクトの対象ファイル一覧
   （`ExecutionContext.all_files`）を受け取る。
   `files`モードではこの一覧と交差させ、
@@ -658,15 +648,14 @@ CLI JSONLはシェルしか使えない消費側向けの代替手段として�
 ### 公開するファイル位置の表現
 
 利用者へ公開するファイル位置の値は、生成方法によらず区切りを`/`へ統一する。
-対象はJSON Lines出力・CLIテキスト出力・CLIのJSON出力・MCPツール応答・SARIF・Code Quality・
+対象はJSON Lines出力・CLIテキスト出力・CLIのJSON出力・SARIF・Code Quality・
 GitHub Annotationsの各出力で返すファイルパスである。
 除外対象や欠落対象として警告へ載せるパスも含む。
 生成時は`pyfltr.paths.normalize_separators`・`pyfltr.paths.to_cwd_relative`・`pyfltr.paths.to_start_relative`のいずれかを経由する。
 公開値を`str()`で直接文字列化しない。
 pyfltr自身が実装するツール（`colloquial-check`など）の標準出力に含めるファイル位置も、
 生成時点で同じ正規化を経由する。
-これらのツールの生標準出力は`show-run --commands <name> --output`と
-MCPツール応答へ解析を経ずに載るため、`pyfltr.parsing.entry`の解析による
+これらのツールの生標準出力は`show-run --commands <name> --output`へ解析を経ずに載るため、`pyfltr.parsing.entry`の解析による
 正規化だけでは契約を満たさない。
 利用者や対話するエージェントが値を別の入力へ再利用するため、出力ごとの表現差は突合を失敗させる。
 
@@ -703,11 +692,10 @@ JSONLはLLMエージェントが入力として読むケースが多いため、
   ツールを導入するか設定を変える旨を先頭に加える。
   書き換えはツール単体では失敗に数えず、実行全体の終了コードに応じて案内する。
   既定の`ci`は書き換えだけでも失敗し、`run`や`ci --exit-zero-even-if-formatted`は書き換えだけなら成功する。
-  `warning`のみで`failed`/`resolution_failed`が0件のケースでは付与しない（警告はパイプライン失敗を伴わないため）。
-  MCPの`run`ツールも同じ生成関数（`pyfltr.output.guidance.build_summary_guidance`）からMCPの引数・ツール名で`RunResult.guidance`を返す
+  `warning`のみで`failed`/`resolution_failed`が0件のケースでは付与しない（警告はパイプライン失敗を伴わないため）
 - `warning`レコードの`hint`: 個別の警告の対処。
   警告の本文（`msg`）とは別のキーで持つ。
-  テキスト表示のwarnings節・stderr・MCPの応答では`pyfltr.warnings_.format_warning_text`が本文に続けて
+  テキスト表示のwarnings節とstderrでは`pyfltr.warnings_.format_warning_text`が本文に続けて
   対処を連結した文字列を用い、どの出力先でも対処が欠けないようにする
 
 ### command.hints / hint_urls 集約
@@ -722,7 +710,7 @@ debugログを出力する。
 
 `hint_urls`はURLを生成できたruleのみ含み、空であればフィールドごと省略する。
 `hints`もヒントが1件も無ければフィールドごと省略する。
-JSONL本体・`tool.json`・Pydanticモデルのいずれもキー名を`hint_urls` / `hints`（アンダースコア）で統一する。
+JSONL本体・`tool.json`のいずれもキー名を`hint_urls` / `hints`（アンダースコア）で統一する。
 JSON consumerが`record["hint_urls"]`等へドット記法アクセスできるようにするため、ハイフンは採用しない。
 
 ### summary.commands_summary の0件省略
@@ -881,7 +869,6 @@ pyfltrは3系統のloggerを使い分ける。
 | `sarif` | 指定 | stdout | INFO |
 | `code-quality` | 未指定 | stderr | INFO |
 | `code-quality` | 指定 | stdout | INFO |
-| 任意 | 任意（MCP実行） | stderr | INFO |
 
 `pyfltr.structured`のhandler設定（`pyfltr.output.logging_.configure_structured_output`で設定）。
 
@@ -891,18 +878,9 @@ pyfltrは3系統のloggerを使い分ける。
 
 JSONL出力へ`warning`レコードとして配送した警告はroot loggerからstderrへ重複出力しない。
 構造化出力への書き込みが完了しなかった警告は保留スコープの終了時にstderrへ出力し、警告自体を失わない。
-MCPの`run`は構造化出力を無効化し、内部一時ファイルを生成しない。
-MCPの`run`は代わりに、応答の`warnings`へ含めた警告を配送済みとして扱う。
-配送保留スコープを応答の組み立てまで広げ、例外で応答に至らなかった警告だけをstderrへ出力する。
 stderrへ出力する警告は、`hint`を持つ場合に本文へ対処を連結した形で出力する。
 
 stdout占有が起きるのは`jsonl` / `sarif` / `code-quality`かつ`--output-file`未指定時のみ。
-MCPの`run`は要求固有のワーカープロセス内で`run_pipeline`を呼ぶ。
-`force_text_on_stderr=True`を渡してtextloggerをstderrに強制する。
-`jsonl_warnings_reach_consumer=False`で構造化出力を無効化し、stdoutを汚染しない。
-ワーカーは処理中の標準出力を標準エラーへ向け、親への送信だけを元の標準出力へ種類付きのJSON行で書く。
-`run`ではコマンドの完了ごとの進捗の行（`type: progress`）を書き、最後に結果の行（`type: response`）を1行書く。
-進捗の出所は`StageCallbacks.on_progress`で、親の`mcp_transport._call_worker`が行ごとに読んで`Context.report_progress`へ中継する。
 
 ## 実行アーカイブとファイルhashキャッシュ {#archive-and-cache}
 
@@ -919,7 +897,7 @@ pyfltrは2系統のユーザーキャッシュ基盤を持つ。
 ### 実行アーカイブ
 
 エージェント連携時にJSONL出力のsmart truncationで除外された情報やツール生出力を事後参照可能にする。
-`list-runs`/`show-run`サブコマンドおよびMCPの読み取り系ツール群は本アーカイブを単一の真実源とする。
+`list-runs`/`show-run`サブコマンドは本アーカイブを単一の真実源とする。
 
 run_idにはULIDを採用する。
 タイムスタンプ由来で辞書順ソート＝時系列順ソートとなり`list-runs`の実装が簡潔になる、
@@ -933,7 +911,7 @@ run_idにはULIDを採用する。
 
 実行中のrunは`runs/<run_id>.lock`のロックを保持し、どの軸でも削除しない（世代数と合計サイズの計数には含める）。
 ロックはrunディレクトリより先に取得し、`finalize_run`か、例外で抜けた場合の`release_run`で解放する。
-保護の判定は保存側（`state/archive.py`）だけが行い、CLI・MCP・フック・TUIの呼出元は個別の保護を実装しない。
+保護の判定は保存側（`state/archive.py`）だけが行い、CLI・フック・TUIの呼出元は個別の保護を実装しない。
 強制終了したrunはOSがロックを解放するため、保存済みの内容を参照できる状態のまま、保持上限で通常どおり回収される。
 共通のクリーンアップ（`state/retention.py`）は稼働中判定と基準時刻を呼出元から受け取り、
 置換履歴は従来どおりディレクトリ名の順と作成時刻で判定する。
@@ -949,7 +927,7 @@ run_idにはULIDを採用する。
 修正段が全対象を省略した場合は、ツールを起動していなくても中間結果に省略の処理秒数と時刻が付く。
 `fix_stage`は付かない。
 通常段をキャッシュから復元し、その復元結果を保存しない場合、アーカイブにはこの中間結果だけが残る。
-`show-run`とMCPの`show_run`は`state/runs.py`の`summarize_timing`でrun全体の経過・待機の合計・未完了の区間数を求め、
+`show-run`は`state/runs.py`の`summarize_timing`でrun全体の経過・待機の合計・未完了の区間数を求め、
 確定しない値は`null`とする。
 並行したツールの`elapsed`の合計はrun全体の経過と一致しないため合算しない。
 `meta.json`の更新は一時ファイルからの置き換えで行い、実行中のrunを読む`show-run`へ書きかけの内容を見せない。
@@ -1011,18 +989,18 @@ CLIの追加引数で同じ探索先を指定した場合は再利用しない�
 
 ## grepの適応的出力
 
-`pyfltr.grep_.adaptive`は全マッチを受け取り、text・json・jsonl・MCPごとの実際の直列化長を測って結果表現を選ぶ。
+`pyfltr.grep_.adaptive`は全マッチを受け取り、text・json・jsonlごとの実際の直列化長を測って結果表現を選ぶ。
 結果部分の既定予算は10,000文字とし、header・warning・summary・guidanceは予算へ含めない。
 ファイル名や拡張子には依存せず、ファイル単位の件数表示へ切り替えたときの削減量が大きい順に高密度ファイルを縮約する。
 予算内の低密度ファイルはマッチ本文を維持し、全ファイルを件数だけへ縮約する前に混在形式を選ぶ。
 混在形式でも収まらない場合は、全ファイルの件数表示、各ファイルからラウンドロビンで代表マッチを選ぶ形式の順に縮約する。
 
-CLIのエージェント検出環境とMCPでは自動縮約を既定値として有効にする。
+CLIのエージェント検出環境では自動縮約を既定値として有効にする。
 通常のCLI表示と、明示された件数・プレビュー・集計指定は従来の意味を維持する。
 JSONLは選択した`output_mode`をheaderへ確定してから出力する必要があるため、grepに限り全検索結果をバッファリングする。
 `replace --from-grep`は対象集合の完全性を必要とするため、`output_mode`が`full`以外のJSONLを拒否する。
 
-## CLIとMCPの設計判断
+## CLIの設計判断
 
 ### サブコマンドとargparse
 
@@ -1065,58 +1043,3 @@ subparsersを`required=True`で必須化し、引数なし実行時のフォー�
 JavaScriptのみのプロジェクトでは`uv-audit`等が未有効であり、未有効のコマンドを警告すると案内どおりの操作が必ず警告を伴う。
 展開結果が全て未有効の場合は実行対象が空になるため警告を残す。
 個別コマンド名の指定はエイリアスとの併記の有無を問わず警告対象とする。
-
-### MCPサーバー {#mcp-server}
-
-`pyfltr mcp`サブコマンドが提供するMCP（Model Context Protocol）サーバーの設計判断。
-利用者向けの起動方法・MCPツール一覧・MCPクライアント設定例は[CLIコマンド](../guide/usage.md)を参照。
-
-#### 提供ツール構成
-
-読み取り系ツール（`list_runs`・`show_run`・`show_run_diagnostics`・`show_run_output`）・
-実行系1ツール（`run`）を公開する。
-grep/replace系ツール（`grep`・`replace`・`replace_undo`・`replace_history`）と
-情報/設定系2ツール（`command_info`・`config`）を加え、公開ツールは計11件となる。
-実行系は`run`の`mode`で`ci`/`run`/`fast`を選択し、同一の入力・出力モデルで扱う。
-
-ツール名は対応するCLIサブコマンド名と一致させる。
-利用者とエージェントが同じ操作を2つの名前で覚える状態を避けるため、
-実行系ツールはCLIの`run`サブコマンドと同じ`run`とし、CLI側の互換用別名`run-for-agent`をツール名へ持ち込まない。
-区切り文字だけはCLIのハイフン形式と異なりアンダースコア形式（`list_runs`/`show_run`等）とする。
-ハイフンはPythonの`@mcp.tool()`名として非推奨のため。
-
-#### 応答スキーマの方針
-
-CLIとMCPのアーカイブは同じ形式で保存する。
-`ArchiveStore`は起動時の引数列とツールごとのコマンド列・再試行コマンドを保存しない。
-古いアーカイブも読み取り時に`argv`・`commandline`・`retry_command`を除く。
-実行直後の再試行案内は保存済みの情報を使わないため、この変更の対象外である。
-
-`meta.json`の`verification_input`には、指定対象と、保存済みの実行結果を再利用してよいかを判断するときに比べる設定だけを保存する。
-`show_run_diagnostics`は保存済みの既知のメタデータと診断を返す。
-
-`show_run_output`は`output.log`をそのまま返す。
-大きな出力は`show_run_output`の行範囲と`show_run_diagnostics`の指摘範囲（`offset`・`limit`）で分割取得する。
-範囲を省略した呼び出しは全文・全件を返し、既定の切り詰めは設けない。
-
-#### MCPライブラリ
-
-`mcp.server.mcpserver.MCPServer`を採用する。
-高レベルDSLで記述量が最小、型ヒントからinputSchemaとoutputSchemaを自動生成可能、
-stdioトランスポート起動が`mcp.run(transport="stdio")`の一行で済む点が決め手となった。
-低レベルAPI（`mcp.server.lowlevel`）の利点が必要となる動的capability交渉は不要。
-
-#### stdio隔離
-
-stdioトランスポートはstdin/stdoutをJSON-RPCフレームに専有するため、
-どの実装であれstdoutへの書き込みはプロトコル破壊を引き起こす。
-3層で隔離を実施する。
-
-1. 起動直後にroot loggerの出力先をstderrへ強制する
-2. `run`ツール内では`run_pipeline`に`force_text_on_stderr=True`を渡し、
-   人間向けtext整形loggerをstderrへ向ける。
-   `jsonl_warnings_reach_consumer=False`で構造化出力を無効化する
-3. TUIの起動（`subprocess.run("clear")`やTextual UI）はargs構築時に遮断する
-
-logger初期化は全formatで共通の処理に集約されているため、`force_text_on_stderr`の1フラグだけで
-MCP実行の`stdin/stdout`専有を守れる。

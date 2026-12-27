@@ -11,7 +11,6 @@ import pytest
 import tomlkit
 
 import pyfltr.cli.command_info
-import pyfltr.cli.mcp_server
 import pyfltr.cli.output_format
 import pyfltr.cli.parser
 import pyfltr.cli.runs
@@ -138,7 +137,7 @@ def test_documented_auxiliary_formats_match_parser(command: str) -> None:
 
 
 def test_documented_completion_values_match_type() -> None:
-    section = _between(_guide("usage.md"), "`run`の応答は次の順に読む。", "`exit_code`は")
+    section = _between(_guide("usage.md"), "末尾のsummary行", "commands_summary.needs_action")
     expected = set(typing.get_args(pyfltr.command.completion.CompletionStatus))
     assert _codes(section) & expected == expected
 
@@ -518,17 +517,6 @@ def test_documented_search_options_match_parser(command: str) -> None:
     assert {option for option in expected if len(option) == 2} <= documented
 
 
-@pytest.mark.asyncio
-async def test_documented_replace_history_signature_matches_server() -> None:
-    source = _guide("grep-replace.md")
-    signature = re.search(r"`replace_history\(([^)]+)\)`", source)
-    assert signature is not None
-    documented = {part.strip().split("=", 1)[0] for part in signature.group(1).split(",")}
-    tools = await pyfltr.cli.mcp_server.build_server().list_tools()
-    tool = next(tool for tool in tools if tool.name == "replace_history")
-    assert documented == set(tool.input_schema["properties"])
-
-
 def documented_aliases(source: str) -> dict[str, list[str]]:
     section = source.split("## 特定のツールのみ実行", 1)[1].split("## UI", 1)[0]
     aliases: dict[str, list[str]] = {}
@@ -543,13 +531,3 @@ def test_documented_aliases_match_defaults() -> None:
     source = (ROOT / "docs/guide/usage.md").read_text(encoding="utf-8")
     expected = pyfltr.config.model.DEFAULT_CONFIG["aliases"]
     assert documented_aliases(source) == {name: expected[name] for name in ("format", "lint", "test", "audit")}
-
-
-@pytest.mark.asyncio
-async def test_documented_mcp_tools_match_server() -> None:
-    source = (ROOT / "docs/guide/usage.md").read_text(encoding="utf-8")
-    table = source.split("提供するMCPツール", 1)[1].split("コーディングエージェント側への", 1)[0]
-    documented = re.findall(r"^\| `([^`]+)` \|", table, re.MULTILINE)
-    tools = await pyfltr.cli.mcp_server.build_server().list_tools()
-    assert len(documented) == len(set(documented))
-    assert set(documented) == {tool.name for tool in tools}

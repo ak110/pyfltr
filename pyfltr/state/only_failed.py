@@ -20,19 +20,13 @@ def apply_filter(
     start_cwd: pathlib.Path,
     from_run: str | None = None,
     extra_candidates: dict[str, list[pathlib.Path]] | None = None,
-    only_failed_option: str = "--only-failed",
-    from_run_option: str = "--from-run",
-    list_runs: str = "`pyfltr list-runs`",
-    run: str = "`pyfltr run`",
 ) -> tuple[list[str], dict[str, ToolTargets] | None, bool]:
     if not getattr(args, "only_failed", False):
         return commands, None, False
 
-    all_targets_operation = (
-        "--only-failed を外して" if only_failed_option == "--only-failed" else "only_failed=False に変更して"
-    )
+    all_targets_operation = "--only-failed を外して"
     if from_run is not None:
-        all_targets_operation = f"{from_run_option} の指定を外し、{all_targets_operation}"
+        all_targets_operation = f"--from-run の指定を外し、{all_targets_operation}"
     archive_unreadable_hint = (
         "キャッシュディレクトリの読み取り権限を確認してください。"
         f"解消できない場合は {all_targets_operation}全体を実行してください。"
@@ -50,12 +44,12 @@ def apply_filter(
     resolved_run_id: str | None = None
     if from_run is not None and from_run != "latest":
         try:
-            resolved_run_id = pyfltr.state.runs.resolve_run_id(store, from_run, list_runs=list_runs, run=run)
+            resolved_run_id = pyfltr.state.runs.resolve_run_id(store, from_run)
         except pyfltr.state.runs.RunIdError as e:
             pyfltr.warnings_.emit_warning(
                 source="only-failed",
-                message=f"{from_run_option} {from_run!r} を解決できないため実行をスキップしました: {e}",
-                hint=f"{list_runs}で参照を確認して{from_run_option}を指定し直すか、{all_targets_operation}実行してください。",
+                message=f"--from-run {from_run!r} を解決できないため実行をスキップしました: {e}",
+                hint=f"`pyfltr list-runs`で参照を確認して--from-runを指定し直すか、{all_targets_operation}実行してください。",
             )
             return commands, None, True
 
@@ -69,15 +63,12 @@ def apply_filter(
                 f"この作業ディレクトリ ({start_cwd}) で行われた参照可能な直前の run が無いため、"
                 "再実行の対象が無く実行をスキップしました。別の作業ディレクトリで行われた run は参照しません。"
             )
-            hint = (
-                f"別の作業ディレクトリの run を参照する場合は、{list_runs}で run_id を確認して"
-                f"{from_run_option}に指定してください。"
-            )
+            hint = "別の作業ディレクトリの run を参照する場合は、`pyfltr list-runs`で run_id を確認して--from-runに指定してください。"
         _emit_skip_warning(
             message,
             hint=(
                 f"{all_targets_operation}一度実行してください。"
-                f"失敗があれば、その後 {only_failed_option} で失敗分だけを再実行できます。{hint}"
+                f"失敗があれば、その後 --only-failed で失敗分だけを再実行できます。{hint}"
             ),
         )
         return commands, None, True
