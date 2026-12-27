@@ -183,12 +183,12 @@ def check(tmp: pathlib.Path) -> int:
         def run() -> typing.Any:
             store = history.ReplaceHistoryStore()
             try:
-                restored, skipped, _ = store.undo_replace(replace_id, force=force)
+                result = store.undo_replace(replace_id, force=force)
             except history.ReplaceFailure as exc:
                 return ("failure", exc.describe(undo="<undo>"), [])
-            if skipped:
-                return ("skipped", "", skipped)
-            return ("ok", "", restored)
+            if result.skipped:
+                return ("skipped", "", result.skipped)
+            return ("ok", "", result.restored)
 
         return run
 

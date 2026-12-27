@@ -417,8 +417,7 @@ async def tool_replace_undo(
 ) -> ReplaceUndoModel:
     store = pyfltr.grep_.history.ReplaceHistoryStore()
     try:
-        restored, skipped, warnings = store.undo_replace(replace_id, force=force)
-        warnings = [f"{warning}。復元後のファイルを読み直し、内容と改行の差分を確認してください。" for warning in warnings]
+        result = store.undo_replace(replace_id, force=force)
     except pyfltr.grep_.history.ReplaceFailure as exc:
         pyfltr.cli.mcp_errors.raise_mcp_error(exc.describe(undo=f"`replace_undo(replace_id={replace_id!r}, force=True)`"))
     except FileNotFoundError:
@@ -430,15 +429,15 @@ async def tool_replace_undo(
             pyfltr.grep_.history.format_history_unreadable(replace_id, store.history_root / replace_id, exc)
         )
 
-    exit_code = 1 if skipped else 0
-    if skipped:
-        notice = pyfltr.grep_.history.describe_undo_skipped(skipped, force="`force=True`")
-        warnings = [*warnings, pyfltr.warnings_.format_warning_text(notice)]
+    warnings = [f"{warning}復元後のファイルを読み直し、内容と改行の差分を確認してください。" for warning in result.warnings]
+    if result.skipped:
+        notice = pyfltr.grep_.history.describe_undo_skipped(result, force="`force=True`")
+        warnings.append(pyfltr.warnings_.format_warning_text(notice))
     return ReplaceUndoModel(
         replace_id=replace_id,
-        restored=[pyfltr.paths.normalize_separators(p) for p in restored],
-        skipped=[pyfltr.paths.normalize_separators(p) for p in skipped],
-        exit_code=exit_code,
+        restored=[pyfltr.paths.normalize_separators(p) for p in result.restored],
+        skipped=[pyfltr.paths.normalize_separators(p) for p in result.skipped],
+        exit_code=1 if result.skipped else 0,
         warnings=warnings,
     )
 

@@ -96,11 +96,11 @@ def test_undo_replace_restores_when_hash_matches(tmp_path: pathlib.Path) -> None
     metadata = json.loads((store.history_root / replace_id / "meta.json").read_text(encoding="utf-8"))
     assert [entry["file"] for entry in metadata["files"]] == [target.as_posix()]
 
-    restored, skipped, warnings = store.undo_replace(replace_id)
+    result = store.undo_replace(replace_id)
 
-    assert restored == [target]
-    assert not skipped
-    assert len(warnings) == 1
+    assert result.restored == [target]
+    assert not result.skipped
+    assert len(result.warnings) == 1
     assert target.read_text(encoding="utf-8") == "before content"
 
 
@@ -112,11 +112,11 @@ def test_undo_replace_skips_when_hash_mismatch(tmp_path: pathlib.Path) -> None:
 
     target.write_text("manually edited content", encoding="utf-8")
 
-    restored, skipped, warnings = store.undo_replace(replace_id)
+    result = store.undo_replace(replace_id)
 
-    assert not restored
-    assert skipped == [target]
-    assert len(warnings) == 1
+    assert not result.restored
+    assert result.skipped == [target]
+    assert len(result.warnings) == 1
     assert target.read_text(encoding="utf-8") == "manually edited content"
 
 
@@ -127,11 +127,11 @@ def test_undo_replace_force_overrides_mismatch(tmp_path: pathlib.Path) -> None:
     assert [entry["file"] for entry in metadata["files"]] == [target.as_posix()]
 
     target.write_text("manually edited content", encoding="utf-8")
-    restored, skipped, warnings = store.undo_replace(replace_id, force=True)
+    result = store.undo_replace(replace_id, force=True)
 
-    assert restored == [target]
-    assert not skipped
-    assert len(warnings) == 1
+    assert result.restored == [target]
+    assert not result.skipped
+    assert len(result.warnings) == 1
     assert target.read_text(encoding="utf-8") == "before content"
 
 

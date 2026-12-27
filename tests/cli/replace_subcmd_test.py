@@ -432,6 +432,40 @@ def test_replace_undo_warns_when_manually_edited(
     capsys.readouterr()
 
 
+@pytest.mark.parametrize("changed_count", [1, 2])
+def test_undo_identifies_edits_among_skipped_files(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], changed_count: int
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    paths = ["a/file.txt", "b/file.txt", "c/file.txt"]
+    for name in paths:
+        path = pathlib.Path(name)
+        path.parent.mkdir()
+        path.write_bytes(b"before")
+    assert pyfltr.cli.main.run(["replace", "before", "after", "--output-format=jsonl", *paths]) == 0
+    replace_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    changed = paths[-changed_count:]
+    for name in changed:
+        pathlib.Path(name).write_bytes(b"manual")
+
+    assert pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=jsonl"]) == 1
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert records[-1]["skipped"] == paths
+    assert not records[-1]["restored"]
+    warning = next(record for record in records if record["kind"] == "warning")
+    result = asyncio.run(pyfltr.cli.mcp_grep_tools.tool_replace_undo(replace_id))
+    assert result.exit_code == 1
+    assert result.skipped == paths
+    assert not result.restored
+    assert len(result.warnings) == 1
+    for message in (warning["msg"], result.warnings[0]):
+        assert f"{changed_count} 件" in message
+        assert "全 3 件" in message
+        assert [name for name in paths if name in message] == changed
+    for name in paths:
+        assert pathlib.Path(name).read_bytes() == (b"manual" if name in changed else b"after")
+
+
 def test_replace_show_changes_emits_before_after(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,

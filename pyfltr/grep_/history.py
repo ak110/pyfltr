@@ -50,11 +50,19 @@ def format_replace_id_not_found(replace_id: str, *, list_history: str) -> str:
     return f"replace_id が見つかりません: {replace_id}。{list_history} で有効な replace_id を確認できます。"
 
 
-def describe_undo_skipped(skipped: list[pathlib.Path], *, force: str) -> dict[str, str]:
-    missing = [pyfltr.paths.normalize_separators(path) for path in skipped if not path.exists()]
-    if missing:
+@dataclasses.dataclass(frozen=True)
+class UndoResult:
+    restored: list[pathlib.Path]
+    skipped: list[pathlib.Path]
+    warnings: list[str]
+    missing: list[str] = dataclasses.field(default_factory=list)
+    changed: list[str] = dataclasses.field(default_factory=list)
+
+
+def describe_undo_skipped(result: UndoResult, *, force: str) -> dict[str, str]:
+    if result.missing:
         return {
-            "message": f"対象ファイルが見つからないため、undo を中断し、全ファイルをそのまま残しました: {'、'.join(missing)}",
+            "message": f"対象ファイルが見つからないため、undo を中断し、全ファイルをそのまま残しました: {'、'.join(result.missing)}",
             "hint": (
                 "ファイルを移動・改名した場合は元の場所と名前へ戻し、"
                 "削除した場合は置換後の内容のファイルをバージョン管理やバックアップから元の場所へ戻し、"
@@ -62,7 +70,10 @@ def describe_undo_skipped(skipped: list[pathlib.Path], *, force: str) -> dict[st
             ),
         }
     return {
-        "message": f"undo で {len(skipped)} 件のファイルが手動編集後の状態のためスキップされました。",
+        "message": (
+            f"undo で全 {len(result.skipped)} 件の復元を見送りました。"
+            f"置換後に手動編集などで内容が変わったファイルは {len(result.changed)} 件です: {'、'.join(result.changed)}"
+        ),
         "hint": f"対象ファイルの変更を確認し、手動編集を破棄してよい場合は {force} を指定して再実行してください。",
     }
 
@@ -236,7 +247,7 @@ class ReplaceHistoryStore:
         replace_id: str,
         *,
         force: bool = False,
-    ) -> tuple[list[pathlib.Path], list[pathlib.Path], list[str]]:
+    ) -> UndoResult:
         meta = self.load_replace(replace_id)
         entries = list(meta.get("files", []))
         encoding = str(meta["command"]["encoding"])
@@ -252,19 +263,19 @@ class ReplaceHistoryStore:
             currents.append(file_path.read_bytes() if file_path.exists() else None)
 
         if not force:
-            mismatched = False
-            for entry, current in zip(entries, currents, strict=True):
-                current_hash: str | None = None
-                if current is not None:
-                    before_bytes_path = files_dir / entry["sanitized"] / _BEFORE_BYTES_FILENAME
-                    if before_bytes_path.exists():
-                        current_hash = hashlib.sha256(current).hexdigest()
-                    else:
-                        current_hash = hashlib.sha256(_decode_like_read_text(current, encoding).encode("utf-8")).hexdigest()
-                if current_hash != entry["after_hash"]:
-                    mismatched = True
-            if mismatched:
-                return [], paths, warnings
+            missing: list[str] = []
+            changed: list[str] = []
+            for entry, file_path, current in zip(entries, paths, currents, strict=True):
+                if current is None:
+                    missing.append(pyfltr.paths.normalize_separators(file_path))
+                    continue
+                before_bytes_path = files_dir / entry["sanitized"] / _BEFORE_BYTES_FILENAME
+                if not before_bytes_path.exists():
+                    current = _decode_like_read_text(current, encoding).encode("utf-8")
+                if hashlib.sha256(current).hexdigest() != entry["after_hash"]:
+                    changed.append(pyfltr.paths.normalize_separators(file_path))
+            if missing or changed:
+                return UndoResult(restored=[], skipped=paths, warnings=warnings, missing=missing, changed=changed)
 
         updates: list[pyfltr.grep_.transaction.FileUpdate] = []
         for entry, file_path, current in zip(entries, paths, currents, strict=True):
@@ -277,7 +288,7 @@ class ReplaceHistoryStore:
             pyfltr.grep_.transaction.write_updates(updates)
         except pyfltr.grep_.transaction.WriteFailure as exc:
             raise ReplaceFailure(exc.describe(), replace_id=replace_id) from exc
-        return [update.file for update in updates], [], warnings
+        return UndoResult(restored=paths, skipped=[], warnings=warnings)
 
     def list_replaces(self, *, limit: int | None = None) -> list[dict[str, typing.Any]]:
         if limit is not None and limit < 0:

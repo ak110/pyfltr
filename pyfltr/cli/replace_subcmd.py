@@ -406,7 +406,7 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
     replace_id = args.pattern
     store = pyfltr.grep_.history.ReplaceHistoryStore()
     try:
-        restored, skipped, history_warnings = store.undo_replace(replace_id, force=args.force)
+        result = store.undo_replace(replace_id, force=args.force)
     except pyfltr.grep_.history.ReplaceFailure as exc:
         sys.stderr.write(f"エラー: {exc.describe(undo=f'`pyfltr replace --undo {replace_id} --force`')}\n")
         return 1
@@ -422,13 +422,14 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
         sys.stderr.write(f"エラー: {message}\n")
         return 1
 
+    restored, skipped = result.restored, result.skipped
     exit_code = 1 if skipped else 0
-    for warning in history_warnings:
+    for warning in result.warnings:
         pyfltr.warnings_.emit_warning(
             source="replace-undo", message=warning, hint="`git diff`で復元後の内容と改行を確認してください。"
         )
     if skipped:
-        notice = pyfltr.grep_.history.describe_undo_skipped(skipped, force="--force")
+        notice = pyfltr.grep_.history.describe_undo_skipped(result, force="--force")
         pyfltr.warnings_.emit_warning(source="replace-undo", message=notice["message"], hint=notice["hint"])
 
     if output_format == "jsonl":
