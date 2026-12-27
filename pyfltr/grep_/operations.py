@@ -333,7 +333,7 @@ def execute_replace(
             continue
         except UnicodeEncodeError as exc:
             raise EncodingError(
-                f"置換後の文字列 {exc.object[exc.start : exc.end]!r} を文字コード {request.encoding} で表せないため、"
+                f"置換後の文字列 {exc.object[exc.start : exc.end]!r} を文字コード {exc.encoding} で表せないため、"
                 f"どのファイルも変更せずに中止しました: {file}",
                 alternative="置換式からその文字を除くか、",
             ) from exc

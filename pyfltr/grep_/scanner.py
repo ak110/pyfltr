@@ -1,12 +1,31 @@
 import bisect
 import codecs
 import collections.abc
+import dataclasses
 import pathlib
 import re
 
 import pyfltr.paths
 import pyfltr.warnings_
 from pyfltr.grep_.types import FileMatchSummary, MatchRecord
+
+_BOMS = {
+    "utf-8": codecs.BOM_UTF8,
+    "utf-16-le": codecs.BOM_UTF16_LE,
+    "utf-16-be": codecs.BOM_UTF16_BE,
+    "utf-32-le": codecs.BOM_UTF32_LE,
+    "utf-32-be": codecs.BOM_UTF32_BE,
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class DecodedFile:
+    original: bytes
+    body: bytes
+    text: str
+    encoding: str
+    bom: bytes
+
 
 _TYPE_PATTERNS: dict[str, tuple[str, ...]] = {
     "python": ("*.py", "*.pyi"),
@@ -103,13 +122,43 @@ def scan_files(
                 return
 
 
-def _read_search_text(file: pathlib.Path, encoding: str) -> str:
+def decode_bytes(content: bytes, encoding: str) -> DecodedFile:
+    codec = codecs.lookup(encoding).name
+    if codec == "utf-16":
+        if content.startswith(codecs.BOM_UTF16_LE):
+            bom = codecs.BOM_UTF16_LE
+            codec = "utf-16-le"
+        elif content.startswith(codecs.BOM_UTF16_BE):
+            bom = codecs.BOM_UTF16_BE
+            codec = "utf-16-be"
+        else:
+            return DecodedFile(content, content, content.decode(encoding), codec, b"")
+        body = content[len(bom) :]
+        return DecodedFile(content, body, body.decode(codec), codec, bom)
+
+    canonical = "utf-8" if codec == "utf-8-sig" else codec
+    candidate = _BOMS.get(canonical, b"")
+    bom = candidate if content.startswith(candidate) else b""
+    body = content[len(bom) :]
     try:
-        return file.read_text(encoding=encoding).removeprefix("\ufeff")
+        text = body.decode(canonical)
     except UnicodeDecodeError:
-        if codecs.lookup(encoding).name != "utf-8":
+        if codec != "utf-8":
             raise
-    return file.read_text(encoding="cp932")
+        return DecodedFile(content, content, content.decode("cp932"), "cp932", b"")
+    return DecodedFile(content, body, text, canonical, bom)
+
+
+def read_decoded_file(file: pathlib.Path, encoding: str) -> DecodedFile:
+    return decode_bytes(file.read_bytes(), encoding)
+
+
+def normalize_newlines(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _read_search_text(file: pathlib.Path, encoding: str) -> str:
+    return normalize_newlines(read_decoded_file(file, encoding).text)
 
 
 def _scan_text(

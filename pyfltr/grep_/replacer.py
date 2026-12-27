@@ -8,14 +8,6 @@ import re
 import pyfltr.grep_.scanner
 from pyfltr.grep_.types import ReplaceRecord
 
-_BOMS = {
-    "utf-8": codecs.BOM_UTF8,
-    "utf-16-le": codecs.BOM_UTF16_LE,
-    "utf-16-be": codecs.BOM_UTF16_BE,
-    "utf-32-le": codecs.BOM_UTF32_LE,
-    "utf-32-be": codecs.BOM_UTF32_BE,
-}
-
 
 @dataclasses.dataclass(frozen=True)
 class ReplacementResult:
@@ -28,13 +20,10 @@ class ReplacementResult:
 
 
 @dataclasses.dataclass(frozen=True)
-class _ReplacementInput:
-    original: bytes
-    body: bytes
-    text: str
-    byte_offsets: list[int]
-    encoding: str
-    bom: bytes
+class _Found:
+    start: int
+    end: int
+    match: re.Match[str]
 
 
 def apply_replace_to_file(
@@ -45,19 +34,10 @@ def apply_replace_to_file(
     encoding: str,
     whole_text: bool = False,
 ) -> ReplacementResult:
-    source = _read_content(file, encoding)
-    before_content, raw_offsets = _search_view(source.text)
+    decoded = pyfltr.grep_.scanner.read_decoded_file(file, encoding)
+    before_content = pyfltr.grep_.scanner.normalize_newlines(decoded.text)
     matches = list(_find_matches(before_content, pattern, whole_text=whole_text))
-    after_content, after_bytes, count = _replace_matches(before_content, source, raw_offsets, matches, replacement)
-    records: list[ReplaceRecord] = []
-    if count > 0:
-        records = _build_replace_records(
-            file=file,
-            matches=matches,
-            replacement=replacement,
-            before_content=before_content,
-        )
-    return ReplacementResult(before_content, after_content, source.original, source.bom + after_bytes, count, records)
+    return _finalize_replace(file, decoded, before_content, matches, replacement)
 
 
 def apply_block_replace_to_file(
@@ -71,8 +51,8 @@ def apply_block_replace_to_file(
     encoding: str,
     whole_text: bool = False,
 ) -> ReplacementResult:
-    source = _read_content(file, encoding)
-    before_content, raw_offsets = _search_view(source.text)
+    decoded = pyfltr.grep_.scanner.read_decoded_file(file, encoding)
+    before_content = pyfltr.grep_.scanner.normalize_newlines(decoded.text)
     line_ranges = pyfltr.grep_.scanner.compute_block_ranges(
         before_content,
         anchor,
@@ -86,72 +66,53 @@ def apply_block_replace_to_file(
         for found in _find_matches(before_content, search_pattern, whole_text=whole_text)
         if _offset_in_ranges(found.start, found.end, char_ranges)
     ]
-    after_content, after_bytes, count = _replace_matches(before_content, source, raw_offsets, matches, replacement)
-
-    records: list[ReplaceRecord] = []
-    if count > 0:
-        records = _build_replace_records(
-            file=file,
-            matches=matches,
-            replacement=replacement,
-            before_content=before_content,
-        )
-    return ReplacementResult(before_content, after_content, source.original, source.bom + after_bytes, count, records)
+    return _finalize_replace(file, decoded, before_content, matches, replacement)
 
 
-def _read_content(file: pathlib.Path, encoding: str) -> _ReplacementInput:
-    content = file.read_bytes()
-    codec = codecs.lookup(encoding).name
-    bom = b""
-    if codec == "utf-16":
-        if content.startswith(codecs.BOM_UTF16_LE):
-            bom = codecs.BOM_UTF16_LE
-            codec = "utf-16-le"
-        elif content.startswith(codecs.BOM_UTF16_BE):
-            bom = codecs.BOM_UTF16_BE
-            codec = "utf-16-be"
-        else:
-            content.decode(encoding)
-    else:
-        codec = "utf-8" if codec == "utf-8-sig" else codec
-        candidate = _BOMS.get(codec, b"")
-        bom = candidate if content.startswith(candidate) else b""
-    body = content[len(bom) :]
+def _finalize_replace(
+    file: pathlib.Path,
+    decoded: pyfltr.grep_.scanner.DecodedFile,
+    before_content: str,
+    matches: list[_Found],
+    replacement: str,
+) -> ReplacementResult:
+    if not matches:
+        return ReplacementResult(before_content, before_content, decoded.original, decoded.original, 0, [])
+    byte_offsets = _build_byte_offsets(decoded.body, decoded.encoding)
+    raw_offsets = _build_raw_offsets(decoded.text) if "\r" in decoded.text else None
+    after_content, after_bytes, count = _replace_matches(
+        before_content, decoded, byte_offsets, raw_offsets, matches, replacement
+    )
+    records = _build_replace_records(
+        file=file,
+        matches=matches,
+        replacement=replacement,
+        before_content=before_content,
+    )
+    return ReplacementResult(before_content, after_content, decoded.original, decoded.bom + after_bytes, count, records)
+
+
+def _build_byte_offsets(body: bytes, codec: str) -> list[int]:
     decoder = codecs.getincrementaldecoder(codec)(errors="strict")
-    characters: list[str] = []
     byte_offsets = [0]
     for index, byte in enumerate(body, start=1):
         decoded = decoder.decode(bytes((byte,)))
         if decoded:
-            characters.append(decoded)
             byte_offsets.extend([index] * len(decoded))
     final = decoder.decode(b"", final=True)
     if final:
-        characters.append(final)
         byte_offsets.extend([len(body)] * len(final))
-    return _ReplacementInput(content, body, "".join(characters), byte_offsets, codec, bom)
+    return byte_offsets
 
 
-def _search_view(content: str) -> tuple[str, list[int]]:
-    search_chars: list[str] = []
+def _build_raw_offsets(content: str) -> list[int]:
     raw_offsets = [0]
     index = 0
-    while index < len(content):
-        if content[index] == "\r":
-            index += 2 if content[index : index + 2] == "\r\n" else 1
-            search_chars.append("\n")
-        else:
-            search_chars.append(content[index])
-            index += 1
+    length = len(content)
+    while index < length:
+        index += 2 if content[index : index + 2] == "\r\n" else 1
         raw_offsets.append(index)
-    return "".join(search_chars), raw_offsets
-
-
-@dataclasses.dataclass(frozen=True)
-class _Found:
-    start: int
-    end: int
-    match: re.Match[str]
+    return raw_offsets
 
 
 def _find_matches(content: str, pattern: re.Pattern[str], *, whole_text: bool) -> collections.abc.Iterator[_Found]:
@@ -166,8 +127,9 @@ def _find_matches(content: str, pattern: re.Pattern[str], *, whole_text: bool) -
 
 def _replace_matches(
     content: str,
-    source: _ReplacementInput,
-    raw_offsets: list[int],
+    decoded: pyfltr.grep_.scanner.DecodedFile,
+    byte_offsets: list[int],
+    raw_offsets: list[int] | None,
     matches: list[_Found],
     replacement: str,
 ) -> tuple[str, bytes, int]:
@@ -178,16 +140,19 @@ def _replace_matches(
     for found in matches:
         expanded = found.match.expand(replacement)
         content_parts.extend((content[cursor : found.start], expanded))
+        start_raw = cursor if raw_offsets is None else raw_offsets[cursor]
+        end_raw = found.start if raw_offsets is None else raw_offsets[found.start]
         byte_parts.extend(
             (
-                source.body[source.byte_offsets[raw_offsets[cursor]] : source.byte_offsets[raw_offsets[found.start]]],
-                expanded.encode(source.encoding),
+                decoded.body[byte_offsets[start_raw] : byte_offsets[end_raw]],
+                expanded.encode(decoded.encoding),
             )
         )
         cursor = found.end
         count += 1
     content_parts.append(content[cursor:])
-    byte_parts.append(source.body[source.byte_offsets[raw_offsets[cursor]] :])
+    tail_raw = cursor if raw_offsets is None else raw_offsets[cursor]
+    byte_parts.append(decoded.body[byte_offsets[tail_raw] :])
     return "".join(content_parts), b"".join(byte_parts), count
 
 
