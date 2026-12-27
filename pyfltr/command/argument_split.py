@@ -5,8 +5,8 @@ import re
 import time
 
 import pyfltr.command.core_
-import pyfltr.command.process
 import pyfltr.config.model
+import pyfltr.executable
 import pyfltr.tools
 
 _LIMIT = 8191 - 1300
@@ -19,12 +19,14 @@ cmd.exeの1行の上限（8,191文字）から、ラッパーがNode.jsとスク
 _SHELL_META = re.compile(r"""[()\[\]%!^"`<>&|;, *?]""")
 _ESCAPE_LENGTH = 3
 _QUOTE_LENGTH = 9
+_PERCENT_LENGTH = 8
 
 
 def _estimated_length(argument: str) -> int:
     # pnpmなどは子の`.cmd`を起動する時、引数を引用符で囲み、記号ごとに`^`を最大3つ付ける。 pyfltr: allow-comment
     length = len(argument.encode("utf-16-le", "surrogatepass")) // 2
-    return length + _QUOTE_LENGTH + _ESCAPE_LENGTH * len(_SHELL_META.findall(argument))
+    escapes = _ESCAPE_LENGTH * len(_SHELL_META.findall(argument)) + _PERCENT_LENGTH * argument.count("%")
+    return length + _QUOTE_LENGTH + escapes
 
 
 def _uses_command_wrapper(request: pyfltr.command.core_.ExecutionRequest) -> bool:
@@ -33,8 +35,8 @@ def _uses_command_wrapper(request: pyfltr.command.core_.ExecutionRequest) -> boo
     runner = request.params.effective_runner
     if runner != "direct" and runner in pyfltr.tools.JS_RUNNERS:
         return True
-    executable = pyfltr.command.process.resolve_commandline(request.params.commandline[:1], request.env)[0]
-    return executable.lower().endswith((".cmd", ".bat"))
+    executable = request.params.commandline[0]
+    return pyfltr.executable.is_batch_file(pyfltr.executable.find_executable(executable, request.env) or executable)
 
 
 def _chunk_sizes(arguments: list[str], budget: int) -> list[int]:

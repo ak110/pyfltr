@@ -7,6 +7,7 @@ import typing
 
 import pyfltr.config.config
 import pyfltr.config.model
+import pyfltr.executable
 import pyfltr.paths
 import pyfltr.warnings_
 
@@ -232,7 +233,7 @@ def _prunable_git_dirs(directories: set[pathlib.Path], *, cwd: pathlib.Path) -> 
     paths = {os.fsencode(path.as_posix() + "/") for path in directories}
     try:
         confirmed = subprocess.run(
-            ["git", "check-ignore", "--stdin", "-z"],
+            pyfltr.executable.launch_arguments(["git", "check-ignore", "--stdin", "-z"]),
             input=b"\0".join(sorted(paths)) + b"\0",
             capture_output=True,
             timeout=5,
@@ -295,7 +296,7 @@ def _dedup_selection_key(path: pathlib.Path, *, cwd_base: pathlib.Path) -> tuple
 def _is_ignored_single_path(path: pathlib.Path, *, cwd: pathlib.Path | None = None) -> bool:
     try:
         result = subprocess.run(
-            ["git", "check-ignore", "--quiet", str(path)],
+            pyfltr.executable.launch_arguments(["git", "check-ignore", "--quiet", str(path)]),
             capture_output=True,
             timeout=10,
             check=False,
@@ -309,7 +310,7 @@ def _is_ignored_single_path(path: pathlib.Path, *, cwd: pathlib.Path | None = No
 def _work_tree_state(cwd: pathlib.Path) -> typing.Literal["inside", "outside", "unknown"]:
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
+            pyfltr.executable.launch_arguments(["git", "rev-parse", "--is-inside-work-tree"]),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -333,7 +334,7 @@ def _work_tree_state(cwd: pathlib.Path) -> typing.Literal["inside", "outside", "
         probe_env["GIT_CONFIG_GLOBAL"] = os.devnull
         try:
             resolve_result = subprocess.run(
-                ["git", "rev-parse", "--resolve-git-dir", str(git_dir_path)],
+                pyfltr.executable.launch_arguments(["git", "rev-parse", "--resolve-git-dir", str(git_dir_path)]),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -400,7 +401,7 @@ def _filter_by_gitignore(paths: list[pathlib.Path], *, cwd: pathlib.Path | None 
     rel_strs = [rel for _, rel in in_repo]
     try:
         result = subprocess.run(
-            ["git", "check-ignore", "--stdin", "-z"],
+            pyfltr.executable.launch_arguments(["git", "check-ignore", "--stdin", "-z"]),
             input="\0".join(rel_strs),
             capture_output=True,
             text=True,
@@ -464,7 +465,7 @@ def filter_by_changed_since(all_files: list[pathlib.Path], ref: str, *, cwd: pat
 def _get_git_toplevel(cwd: pathlib.Path) -> pathlib.Path | None:
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
+            pyfltr.executable.launch_arguments(["git", "rev-parse", "--show-toplevel"]),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -483,7 +484,7 @@ def _get_git_toplevel(cwd: pathlib.Path) -> pathlib.Path | None:
 def _get_changed_files(ref: str, *, cwd: pathlib.Path | None = None) -> list[str] | None:
     try:
         result = subprocess.run(
-            ["git", "diff", "--name-only", "-z", ref],
+            pyfltr.executable.launch_arguments(["git", "diff", "--name-only", "-z", ref]),
             capture_output=True,
             text=True,
             encoding="utf-8",

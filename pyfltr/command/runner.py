@@ -3,7 +3,6 @@ import functools
 import os
 import pathlib
 import platform
-import shutil
 import sys
 
 import pyfltr.command.mise
@@ -12,6 +11,7 @@ import pyfltr.command.structured_output
 import pyfltr.command.subprojects
 import pyfltr.config.config
 import pyfltr.config.model
+import pyfltr.executable
 import pyfltr.tools
 from pyfltr.command.env import build_mise_subprocess_env
 from pyfltr.tool_types import BinToolSpec
@@ -108,12 +108,12 @@ def _is_tool_active_in_mise_config(
 
 @functools.lru_cache(maxsize=1)
 def ensure_uv_available() -> bool:
-    return shutil.which("uv") is not None
+    return pyfltr.executable.find_executable("uv") is not None
 
 
 @functools.lru_cache(maxsize=1)
 def ensure_uvx_available() -> bool:
-    return shutil.which("uvx") is not None
+    return pyfltr.executable.find_executable("uvx") is not None
 
 
 @functools.lru_cache(maxsize=1)
@@ -127,7 +127,7 @@ def cwd_has_uv_lock(
 
 def _resolve_python_tool_direct(command: str) -> str:
     bin_name = PYTHON_TOOL_BIN[command]
-    resolved = shutil.which(bin_name)
+    resolved = pyfltr.executable.find_executable(bin_name)
     if resolved is None:
         raise FileNotFoundError(bin_name)
     return resolved
@@ -141,7 +141,7 @@ def _resolve_direct_executable(bin_name: str) -> str:
                 candidate = pathlib.Path(dotnet_root) / candidate_name
                 if candidate.is_file() and os.access(candidate, os.X_OK):
                     return str(candidate)
-    resolved = shutil.which(bin_name)
+    resolved = pyfltr.executable.find_executable(bin_name)
     if resolved is None:
         raise FileNotFoundError(bin_name)
     return resolved
@@ -458,8 +458,8 @@ def ensure_mise_available(
     has_tool_spec = len(resolved.prefix) >= 2 and resolved.prefix[1] != "--"
     tool_spec = resolved.prefix[1] if has_tool_spec else ""
 
-    if shutil.which("mise") is None:
-        resolved_path = shutil.which(bin_name)
+    if pyfltr.executable.find_executable("mise") is None:
+        resolved_path = pyfltr.executable.find_executable(bin_name)
         if resolved_path is None:
             raise FileNotFoundError(bin_name)
         return dataclasses.replace(

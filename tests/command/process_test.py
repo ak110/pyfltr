@@ -102,9 +102,10 @@ class _FakePopen:
         return self.returncode
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windowsでは、PATHにない名前を起動しない")
 def test_run_subprocess_keeps_original_name_when_unresolved(mocker) -> None:
     _FakePopen.last_args_holder = []
-    mocker.patch("pyfltr.command.process.shutil.which", return_value=None)
+    mocker.patch("shutil.which", return_value=None)
     mocker.patch("pyfltr.command.process.subprocess.Popen", _FakePopen)
 
     pyfltr.command.process.run_subprocess(["missing-tool", "arg"], {"PATH": "/usr/bin"})
@@ -116,9 +117,9 @@ def test_run_subprocess_resolves_via_env_path(mocker, tmp_path: pathlib.Path, mo
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     # WindowsのshUtil.whichはPATHEXTに列挙された拡張子で実行ファイルを判定するため、
-    # ダミー実行ファイル名を`.bat`にする（POSIXでは実行属性0o755で判定される）。
+    # ダミー実行ファイル名を`.exe`にする（POSIXでは実行属性0o755で判定される）。 pyfltr: allow-comment
     if os.name == "nt":
-        target = bin_dir / "faketool.bat"
+        target = bin_dir / "faketool.exe"
         target.write_text("")
     else:
         target = bin_dir / "faketool"
@@ -140,36 +141,13 @@ def test_run_subprocess_resolves_via_env_path(mocker, tmp_path: pathlib.Path, mo
 
 def test_run_subprocess_does_not_mutate_commandline(mocker) -> None:
     _FakePopen.last_args_holder = []
-    mocker.patch("pyfltr.command.process.shutil.which", return_value="/resolved/tool")
+    mocker.patch("shutil.which", return_value="/resolved/tool")
     mocker.patch("pyfltr.command.process.subprocess.Popen", _FakePopen)
 
     original = ["tool", "arg"]
     pyfltr.command.process.run_subprocess(original, {"PATH": "/usr/bin"})
 
     assert original == ["tool", "arg"]
-
-
-def test_resolve_commandline_uses_env_path_without_mutation(tmp_path: pathlib.Path, monkeypatch) -> None:
-    command = "faketool"
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    if os.name == "nt":
-        target = bin_dir / f"{command}.cmd"
-        target.write_text("")
-    else:
-        target = bin_dir / command
-        target.write_text("")
-        target.chmod(0o755)
-    monkeypatch.setenv("PATH", "/nonexistent-pyfltr-test-path")
-    original = [command, "config", "--json"]
-
-    resolved = pyfltr.command.process.resolve_commandline(original, {"PATH": str(bin_dir)})
-
-    assert pathlib.Path(resolved[0]).parent == bin_dir
-    assert pathlib.Path(resolved[0]).stem == command
-    assert resolved[1:] == ["config", "--json"]
-    assert original == [command, "config", "--json"]
-    assert pyfltr.command.process.resolve_commandline(original, {"PATH": str(tmp_path / "empty")}) == original
 
 
 @contextlib.contextmanager

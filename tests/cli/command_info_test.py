@@ -454,7 +454,7 @@ def test_command_info_python_tool_uv_info_shows_fallback(
 ) -> None:
     monkeypatch.setattr(pyfltr.command.runner, "cwd_has_uv_lock", lambda: False)
     monkeypatch.setattr(pyfltr.command.runner, "ensure_uv_available", lambda: True)
-    monkeypatch.setattr("pyfltr.command.runner.shutil.which", lambda name: f"/fake/bin/{name}" if name == "mypy" else None)
+    monkeypatch.setattr("shutil.which", lambda name: f"/fake/bin/{name}" if name == "mypy" else None)
     out = _run("mypy", output_format="json", capsys=capsys)
     info = json.loads(out)
     assert "uv_info" in info
@@ -509,7 +509,7 @@ def test_command_info_python_tool_uvx_runner_fallback_when_uvx_missing(
 ) -> None:
     monkeypatch.setattr(pyfltr.command.runner, "ensure_uvx_available", lambda: False)
     monkeypatch.setattr(
-        "pyfltr.command.runner.shutil.which",
+        "shutil.which",
         lambda name: f"/fake/bin/{name}" if name == "mypy" else None,
     )
     config = pyfltr.config.config.create_default_config()
@@ -527,7 +527,7 @@ def test_command_info_python_tool_python_runner_direct_omits_uv_info(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "pyfltr.command.runner.shutil.which",
+        "shutil.which",
         lambda name: f"/fake/bin/{name}" if name == "mypy" else None,
     )
     config = pyfltr.config.config.create_default_config()

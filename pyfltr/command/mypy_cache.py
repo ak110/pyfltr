@@ -20,6 +20,7 @@ import tomlkit.exceptions
 
 import pyfltr.command.core_
 import pyfltr.command.process
+import pyfltr.executable
 import pyfltr.file_lock
 import pyfltr.timestamps
 import pyfltr.user_cache
@@ -85,7 +86,9 @@ def _repository_key(cwd: pathlib.Path) -> tuple[str, pathlib.Path] | None:
     env = {name: value for name, value in os.environ.items() if name not in _GIT_ENV_OVERRIDES}
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "--show-prefix"],
+            pyfltr.executable.launch_arguments(
+                ["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "--show-prefix"]
+            ),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -171,7 +174,7 @@ def _dependency_fingerprint(request: pyfltr.command.core_.ExecutionRequest) -> s
         return None
     try:
         observed = subprocess.run(
-            [*probe, "-c", _DISTRIBUTIONS],
+            pyfltr.executable.launch_arguments([*probe, "-c", _DISTRIBUTIONS], request.env),
             capture_output=True,
             encoding="utf-8",
             timeout=15,

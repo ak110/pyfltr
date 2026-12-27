@@ -32,6 +32,7 @@ import pyfltr.command.targets
 import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.config.selection
+import pyfltr.executable
 import pyfltr.launch_command
 import pyfltr.output.auxiliary
 import pyfltr.output.formatters
@@ -373,7 +374,7 @@ def _initialize_output(
         pyfltr.output.logging_.configure_structured_output(None)
 
     if not args.no_clear and sys.stdout.isatty() and pyfltr.cli.output_format.detect_agent_indicator() is None:
-        clear_cmd = ["cmd", "/c", "cls"] if os.name == "nt" else ["clear"]
+        clear_cmd = [pyfltr.executable.command_processor(), "/c", "cls"] if os.name == "nt" else ["clear"]
         subprocess.run(clear_cmd, check=False)
 
     quiet = bool(getattr(args, "quiet", False))

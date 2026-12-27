@@ -10,7 +10,6 @@ import dataclasses
 import os
 import pathlib
 import shlex
-import shutil
 import signal
 import subprocess
 import threading
@@ -21,7 +20,7 @@ import psutil
 
 import pyfltr.command.core_
 import pyfltr.config.model
-from pyfltr.command.env import get_env_path
+import pyfltr.executable
 
 if typing.TYPE_CHECKING:
     import pyfltr.command.execution_details
@@ -224,13 +223,6 @@ def _on_timeout(proc: subprocess.Popen[str], fired: threading.Event) -> None:
         _kill_process_tree(proc, timeout=5.0)
 
 
-def resolve_commandline(commandline: list[str], env: dict[str, str]) -> list[str]:
-    resolved = shutil.which(commandline[0], path=get_env_path(env))
-    if resolved is not None and resolved != commandline[0]:
-        return [resolved, *commandline[1:]]
-    return commandline
-
-
 def run_subprocess(
     commandline: list[str],
     env: dict[str, str],
@@ -242,7 +234,6 @@ def run_subprocess(
     timeout: float | None = None,
     cwd: pathlib.Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    popen_commandline = resolve_commandline(commandline, env)
     if is_interrupted is not None and is_interrupted():
         raise InterruptedExecution
     popen_extra: dict[str, typing.Any] = {}
@@ -258,7 +249,7 @@ def run_subprocess(
     start_monotonic = time.monotonic()
     try:
         with subprocess.Popen(
-            popen_commandline,
+            pyfltr.executable.launch_arguments(commandline, env),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             env=env,

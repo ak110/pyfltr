@@ -276,12 +276,21 @@ select = [
   "S602", # subprocessのshell=True
   "S604", # shell=Trueを渡す関数呼び出し
   "S605", # os.systemなどシェルを起動する関数
-  "S608", # 文字列結合・書式化で組み立てたSQL
+  # 名前だけの起動（S607）とPATHの探索（TID251）は、`pyfltr/executable.py`へ集める。
+  # Windowsで起動ディレクトリの同名のファイルを動かさないための、本リポジトリ固有の設定
+  "S607",
+  "TID251",
+  "S608",   # 文字列結合・書式化で組み立てたSQL
 ]
 # コードの幅は`ruff format`が保つ。折り返せない文字列とコメントの幅だけで失敗させない
 ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 "**_test.py" = ["S102", "S301", "S306", "S307", "S602", "S604", "S605", "S608"]
+"{tests,scripts,.claude}/**" = ["S607", "TID251"]
+"pyfltr/executable.py" = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"shutil.which".msg = "`pyfltr.executable.find_executable`を使う"
 
 [tool.mypy]
 # https://mypy.readthedocs.io/en/stable/config_file.html

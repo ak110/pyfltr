@@ -5,17 +5,9 @@ import stat
 import typing
 
 import pyfltr.config.model
+import pyfltr.executable
 
 logger = __import__("logging").getLogger(__name__)
-
-
-def get_env_path(env: dict[str, str]) -> str | None:
-    if os.name == "nt":
-        for key, value in env.items():
-            if key.upper() == "PATH":
-                return value
-        return None
-    return env.get("PATH")
 
 
 _MISE_TOOL_PATH_MARKERS: tuple[str, ...] = (
@@ -127,7 +119,7 @@ def _needs_pnpm_age(commandline: typing.Sequence[str], cwd: pathlib.Path | None,
 
     if any(arg.lower().startswith(("--userc", "--globalc", "--pref")) for arg in commandline):
         return True
-    node = shutil.which("node", path=get_env_path(env))
+    node = pyfltr.executable.find_executable("node", env)
     if not node:
         return True
     try:

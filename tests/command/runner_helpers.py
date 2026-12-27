@@ -35,7 +35,7 @@ def setup_uv_runner(monkeypatch: pytest.MonkeyPatch) -> typing.Callable[..., Non
         monkeypatch.setattr(pyfltr.command.runner, "ensure_uv_available", lambda: uv_available)
         if python_bin_dir is not None:
             monkeypatch.setattr(
-                "pyfltr.command.runner.shutil.which",
+                "shutil.which",
                 lambda name: f"{python_bin_dir}/{name}" if name in pyfltr.command.runner.PYTHON_TOOL_BIN.values() else None,
             )
 

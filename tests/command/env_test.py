@@ -146,20 +146,6 @@ def test_build_subprocess_env_npm_config_actually_effective(monkeypatch: pytest.
     assert proc.stdout.strip() == "4321"
 
 
-def test_get_env_path_windows_uses_case_insensitive_key(monkeypatch) -> None:
-    monkeypatch.setattr("pyfltr.command.env.os.name", "nt")
-    assert pyfltr.command.env.get_env_path({"Path": "/tmp/bin"}) == "/tmp/bin"
-    assert pyfltr.command.env.get_env_path({"path": "/tmp/bin"}) == "/tmp/bin"
-    assert pyfltr.command.env.get_env_path({"PATH": "/tmp/bin"}) == "/tmp/bin"
-
-
-def test_get_env_path_posix_strict_key(monkeypatch) -> None:
-    monkeypatch.setattr("pyfltr.command.env.os.name", "posix")
-    assert pyfltr.command.env.get_env_path({"Path": "/tmp/bin"}) is None
-    assert pyfltr.command.env.get_env_path({"PATH": "/usr/bin"}) == "/usr/bin"
-    assert pyfltr.command.env.get_env_path({"Path": "/tmp/bin", "PATH": "/usr/bin"}) == "/usr/bin"
-
-
 def test_dedupe_environ_path_posix_trailing_slash_treated_as_duplicate(monkeypatch) -> None:
     monkeypatch.setattr("pyfltr.command.env.os.name", "posix")
     monkeypatch.setattr("pyfltr.command.env.os.pathsep", ":")

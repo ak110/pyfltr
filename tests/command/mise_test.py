@@ -115,7 +115,7 @@ def test_get_mise_active_tools_cache_key_differs_by_allow_side_effects(
 def test_get_mise_active_tools_status_mise_not_found(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
     monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
     monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("pyfltr.command.mise.shutil.which", lambda name: None if name == "mise" else "/bin/" + name)
+    monkeypatch.setattr("shutil.which", lambda name: None if name == "mise" else "/bin/" + name)
     config = pyfltr.config.config.create_default_config()
     result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=False, cwd=tmp_path)
     assert result.status == "mise-not-found"
@@ -127,7 +127,7 @@ def test_get_mise_active_tools_status_untrusted_no_side_effects(
 ) -> None:
     monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
     monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("pyfltr.command.mise.shutil.which", lambda name: f"/usr/local/bin/{name}")
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
 
     def fake_run_with_trust(
         args: list[str],
@@ -150,7 +150,7 @@ def test_get_mise_active_tools_status_untrusted_no_side_effects(
 def test_get_mise_active_tools_status_trust_failed(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
     monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
     monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("pyfltr.command.mise.shutil.which", lambda name: f"/usr/local/bin/{name}")
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
 
     def fake_run_with_trust(
         args: list[str],
@@ -173,7 +173,7 @@ def test_get_mise_active_tools_status_trust_failed(monkeypatch: pytest.MonkeyPat
 def test_get_mise_active_tools_status_exec_error_oserror(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
     monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
     monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("pyfltr.command.mise.shutil.which", lambda name: f"/usr/local/bin/{name}")
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
 
     def fake_run_with_trust(
         args: list[str],
@@ -196,7 +196,7 @@ def test_get_mise_active_tools_status_exec_error_oserror(monkeypatch: pytest.Mon
 def test_get_mise_active_tools_status_json_parse_error(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
     monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
     monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("pyfltr.command.mise.shutil.which", lambda name: f"/usr/local/bin/{name}")
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
 
     def fake_run_with_trust(
         args: list[str],
@@ -219,7 +219,7 @@ def test_get_mise_active_tools_status_json_parse_error(monkeypatch: pytest.Monke
 def test_get_mise_active_tools_status_unexpected_shape(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
     monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
     monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("pyfltr.command.mise.shutil.which", lambda name: f"/usr/local/bin/{name}")
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
 
     def fake_run_with_trust(
         args: list[str],
@@ -242,7 +242,7 @@ def test_get_mise_active_tools_status_unexpected_shape(monkeypatch: pytest.Monke
 def test_get_mise_active_tools_status_ok_with_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
     monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
     monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("pyfltr.command.mise.shutil.which", lambda name: f"/usr/local/bin/{name}")
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
 
     def fake_run_with_trust(
         args: list[str],

@@ -329,7 +329,7 @@ def test_ignored_generated_files_do_not_reach_git_file_filter(tmp_path: pathlib.
     inputs: list[str] = []
 
     def run(args: list[str], **kwargs: typing.Any) -> typing.Any:
-        if args[:2] == ["git", "check-ignore"] and isinstance(value := kwargs.get("input"), str):
+        if args[1:2] == ["check-ignore"] and isinstance(value := kwargs.get("input"), str):
             inputs.extend(pathlib.Path(path).as_posix() for path in value.split("\0") if path)
         return real_run(args, check=kwargs.pop("check", False), **kwargs)
 
@@ -564,7 +564,7 @@ def test_work_tree_state_returns_unknown_on_git_dir_probe_timeout(
     )
 
     def timeout_probe(args: list[str], **kwargs: typing.Any) -> typing.Any:
-        if args == ["git", "rev-parse", "--is-inside-work-tree"]:
+        if args[1:] == ["rev-parse", "--is-inside-work-tree"]:
             return main_result
         raise subprocess.TimeoutExpired(cmd=args, timeout=kwargs["timeout"])
 
@@ -587,7 +587,7 @@ def test_expand_all_files_warns_on_check_ignore_failure(tmp_path: pathlib.Path, 
     original_run = subprocess.run
 
     def fake_run(args, **kwargs):  # type: ignore[no-untyped-def]
-        if isinstance(args, list) and args[:2] == ["git", "check-ignore"] and "--stdin" in args:
+        if isinstance(args, list) and args[1:2] == ["check-ignore"] and "--stdin" in args:
             return fake_result
         return original_run(args, **kwargs)  # pylint: disable=subprocess-run-check  # 呼び出し元のkwargsを転送
 
@@ -643,7 +643,7 @@ def test_expand_all_files_warns_on_unexpected_check_ignore_failure_outside_workt
     original_run = subprocess.run
 
     def fake_run(args: list[str], **kwargs: typing.Any) -> typing.Any:
-        if args[:2] == ["git", "check-ignore"] and "--stdin" in args:
+        if args[1:2] == ["check-ignore"] and "--stdin" in args:
             return fake_result
         kwargs.pop("check", None)
         return original_run(args, check=False, **kwargs)
@@ -676,9 +676,9 @@ def _mock_git_ignore_failure(monkeypatch: pytest.MonkeyPatch, stderr: str) -> No
     original_run = subprocess.run
 
     def fake_run(args: list[str], **kwargs: typing.Any) -> typing.Any:
-        if args[:2] == ["git", "check-ignore"] and "--stdin" in args:
+        if args[1:2] == ["check-ignore"] and "--stdin" in args:
             return check_ignore_result
-        if args == ["git", "rev-parse", "--is-inside-work-tree"]:
+        if args[1:] == ["rev-parse", "--is-inside-work-tree"]:
             return rev_parse_result
         kwargs.pop("check", None)
         return original_run(args, check=False, **kwargs)
@@ -748,9 +748,9 @@ def test_expand_all_files_warns_when_git_env_overrides_worktree_state(
     original_run = subprocess.run
 
     def fake_run(args: list[str], **kwargs: typing.Any) -> typing.Any:
-        if args[:2] == ["git", "check-ignore"] and "--stdin" in args:
+        if args[1:2] == ["check-ignore"] and "--stdin" in args:
             return check_ignore_result
-        if args == ["git", "rev-parse", "--is-inside-work-tree"]:
+        if args[1:] == ["rev-parse", "--is-inside-work-tree"]:
             return rev_parse_result
         kwargs.pop("check", None)
         return original_run(args, check=False, **kwargs)

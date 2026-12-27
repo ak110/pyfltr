@@ -1,5 +1,6 @@
 ---
 paths:
+  - "pyfltr/executable.py"
   - "pyfltr/command/process.py"
   - "pyfltr/command/env.py"
   - "pyfltr/command/runner.py"
@@ -18,6 +19,8 @@ paths:
   `ensure_mise_available`内の`mise exec --version` / `mise trust`にも同じ除外envを明示的に渡す。
   対症療法であり、mise側の修正後は撤去または維持を再検討する余地がある。
   詳細は`pyfltr/command/env.py`の`build_subprocess_env` / `build_mise_subprocess_env`に集約する
+- 外部コマンドは`pyfltr/executable.py`の`launch_arguments`を通して起動し、実行ファイルは`find_executable`で探す。
+  理由は`docs/development/architecture.md`「外部コマンドの起動と実行ファイルの探索」にある
 - subprocessの出力をテキストで取得する場合は`encoding`と`errors`を明示する。
   実行ホストの既定文字コードへ委ねると、CP932環境ではreader thread内の`UnicodeDecodeError`が
   ツールの実行が成功したときに表面化する。

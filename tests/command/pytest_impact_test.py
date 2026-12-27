@@ -388,7 +388,7 @@ def test_pytest_impact_preserves_explicit_scope(
     )
     env = {"TESTSCOPE": "existing"}
     mocker.patch("pyfltr.command.env.build_subprocess_env", return_value=env.copy())
-    mocker.patch("pyfltr.command.runner.shutil.which", return_value=str(tmp_path / "pytest"))
+    mocker.patch("shutil.which", return_value=str(tmp_path / "pytest"))
     process = mocker.patch(
         "pyfltr.command.process.run_process",
         return_value=pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=["pytest"], returncode=0, stdout=""),
@@ -430,7 +430,7 @@ def test_pytest_impact_without_affected_tests_succeeds_without_pytest(
     for name in ("first_test.py", "second_test.py", "README.md"):
         (tmp_path / name).touch()
     probe = mocker.patch("pyfltr.command.pytest_impact.probe", return_value=probe_result)
-    mocker.patch("pyfltr.command.runner.shutil.which", return_value=str(tmp_path / "pytest"))
+    mocker.patch("shutil.which", return_value=str(tmp_path / "pytest"))
     process = mocker.patch(
         "pyfltr.command.process.run_process",
         return_value=pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=["pytest"], returncode=0, stdout=""),
@@ -475,7 +475,7 @@ def test_pytest_impact_interrupted_selection_does_not_start_pytest(tmp_path: pat
     for name in ("first_test.py", "README.md"):
         (tmp_path / name).touch()
     mocker.patch("pyfltr.command.pytest_impact.probe", side_effect=pyfltr.command.process.InterruptedExecution)
-    mocker.patch("pyfltr.command.runner.shutil.which", return_value=str(tmp_path / "pytest"))
+    mocker.patch("shutil.which", return_value=str(tmp_path / "pytest"))
     process = mocker.patch("pyfltr.command.process.run_process")
     args = pyfltr.run_options.RunOptions(changed_since="HEAD")
     ctx = _testconf.make_execution_context(config, [pathlib.Path("README.md")], start_cwd=tmp_path)

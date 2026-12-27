@@ -2,12 +2,12 @@ import dataclasses
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import typing
 
 import pyfltr.config.config
 import pyfltr.config.model
+import pyfltr.executable
 from pyfltr.command.env import build_mise_subprocess_env
 
 logger = __import__("logging").getLogger(__name__)
@@ -79,7 +79,7 @@ def _query_mise_active_tools(
     allow_side_effects: bool,
     cwd: pathlib.Path | None = None,
 ) -> MiseActiveToolsResult:
-    if shutil.which("mise") is None:
+    if pyfltr.executable.find_executable("mise") is None:
         return MiseActiveToolsResult(status="mise-not-found")
     mise_env = build_mise_subprocess_env(dict(os.environ))
     ls_args = ["mise", "ls", "--current", "--json"]
@@ -98,7 +98,7 @@ def run_mise_with_trust(
     trusted = False
     while True:
         check = subprocess.run(
-            args,
+            pyfltr.executable.launch_arguments(args),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -112,7 +112,7 @@ def run_mise_with_trust(
         stderr = check.stderr
         if not trusted and allow_side_effects and config["mise-auto-trust"] and "not trusted" in stderr:
             trust = subprocess.run(
-                ["mise", "trust", "--yes", "--all"],
+                pyfltr.executable.launch_arguments(["mise", "trust", "--yes", "--all"]),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

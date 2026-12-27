@@ -13,6 +13,7 @@ import tomlkit.exceptions
 
 import pyfltr.command.targets
 import pyfltr.config.model
+import pyfltr.executable
 import pyfltr.paths
 
 if typing.TYPE_CHECKING:
@@ -283,7 +284,7 @@ def _filter_ignored_subprojects(
         return set()
     try:
         proc = subprocess.run(
-            ["git", "check-ignore", "--stdin", "-z"],
+            pyfltr.executable.launch_arguments(["git", "check-ignore", "--stdin", "-z"]),
             input="\0".join(s for _, s in rel_inputs),
             capture_output=True,
             text=True,

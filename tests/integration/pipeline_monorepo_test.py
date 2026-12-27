@@ -449,7 +449,7 @@ def test_monorepo_tool_resolution_warning_is_emitted_once(
     def _missing_tool(_name: str, **_kwargs: object) -> None:
         return None
 
-    monkeypatch.setattr("pyfltr.command.runner.shutil.which", _missing_tool)
+    monkeypatch.setattr("shutil.which", _missing_tool)
     pyfltr.cli.main.run(["run", "--work-dir", str(tmp_path), "--commands=mypy", "--no-archive", "--no-cache", "--no-gitignore"])
 
     messages = [

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import sys
 import typing
 
@@ -16,6 +15,7 @@ import pyfltr.command.tool_resolution
 import pyfltr.command.tool_version
 import pyfltr.config.config
 import pyfltr.config.model
+import pyfltr.executable
 import pyfltr.output.auxiliary
 
 
@@ -151,7 +151,7 @@ def collect_info(command: str, config: pyfltr.config.model.Config, *, do_check: 
             command, config, list(resolved.commandline), additional_args=[], fix_stage=True
         )
     # 公開論理値pnpxは互換なpnpm dlx形式へ写像されるため、確認対象の実行ファイルはpnpmとなる。
-    base["executable_resolved"] = shutil.which(resolved.executable) or resolved.executable
+    base["executable_resolved"] = pyfltr.executable.find_executable(resolved.executable) or resolved.executable
 
     if resolved.effective_runner == "mise":
         active_result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=do_check)

@@ -102,7 +102,7 @@ def test_uvx_default_tool_missing_returns_resolution_failed_with_individual_pack
     config = pyfltr.config.config.create_default_config()
     config.values[command] = True
     monkeypatch.setattr(pyfltr.command.runner, "ensure_uvx_available", lambda: False)
-    monkeypatch.setattr("pyfltr.command.runner.shutil.which", lambda _name: None)
+    monkeypatch.setattr("shutil.which", lambda _name: None)
 
     result = pyfltr.command.dispatcher.execute_command(
         command,
@@ -158,7 +158,7 @@ def test_uv_audit_below_minimum_version_is_not_downgraded_by_severity(
             args=list(commandline), returncode=0, stdout="uv 0.10.9", timeout_exceeded=False
         )
 
-    monkeypatch.setattr(pyfltr.command.runner.shutil, "which", _fake_which)
+    monkeypatch.setattr("shutil.which", _fake_which)
     monkeypatch.setattr(pyfltr.command.process, "run_process_loop", _fake_run)
     config = pyfltr.config.config.create_default_config()
     config.values["uv-audit"] = True
@@ -686,7 +686,7 @@ def _setup_python_tool_runner(monkeypatch: pytest.MonkeyPatch, *, uv_available: 
     monkeypatch.setattr(pyfltr.command.runner, "ensure_uv_available", lambda: uv_available)
     if not uv_available:
         monkeypatch.setattr(
-            "pyfltr.command.runner.shutil.which",
+            "shutil.which",
             lambda name: f"/fake/bin/{name}" if name in pyfltr.command.runner.PYTHON_TOOL_BIN.values() else None,
         )
 

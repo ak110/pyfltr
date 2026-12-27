@@ -16,6 +16,7 @@ import pyfltr.command.process
 import pyfltr.command.subprojects
 import pyfltr.command.targets
 import pyfltr.config.model
+import pyfltr.executable
 import pyfltr.file_lock
 import pyfltr.paths
 import pyfltr.run_options
@@ -108,7 +109,7 @@ def probe(
     try:
         with (
             subprocess.Popen(
-                [*python, "-c", _PROBE, "record" if record else "select", *invocation],
+                pyfltr.executable.launch_arguments([*python, "-c", _PROBE, "record" if record else "select", *invocation], env),
                 cwd=cwd,
                 env=env,
                 stdout=subprocess.PIPE,

@@ -7,6 +7,8 @@ import subprocess
 
 import yaml
 
+import pyfltr.executable
+
 
 class VerificationSyncError(ValueError):
     pass
@@ -27,7 +29,9 @@ class RepositoryFiles:
             self.entries[path] = (mode, oid if stage == b"0" else b"")
 
     def git(self, *args: str) -> bytes:
-        return subprocess.run(["git", *args], cwd=self.cwd, check=True, capture_output=True).stdout
+        return subprocess.run(
+            pyfltr.executable.launch_arguments(["git", *args]), cwd=self.cwd, check=True, capture_output=True
+        ).stdout
 
     def worktree_path(self, path: str) -> pathlib.Path:
         candidate = self.cwd
@@ -51,7 +55,7 @@ class RepositoryFiles:
 
 def find_root(cwd: pathlib.Path) -> pathlib.Path | None:
     result = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
+        pyfltr.executable.launch_arguments(["git", "rev-parse", "--show-toplevel"]),
         cwd=cwd,
         check=False,
         capture_output=True,

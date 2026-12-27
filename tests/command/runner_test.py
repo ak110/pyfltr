@@ -241,7 +241,7 @@ def test_build_commandline_package_manager_audit_resolves_direct(
         del kwargs
         return f"/usr/bin/{name}"
 
-    monkeypatch.setattr("pyfltr.command.runner.shutil.which", _fake_which)
+    monkeypatch.setattr("shutil.which", _fake_which)
     config = pyfltr.config.config.create_default_config()
     resolved = pyfltr.command.runner.build_commandline(command, config)
     assert resolved.runner == "direct"
@@ -314,7 +314,7 @@ def test_resolve_bin_commandline_mise_success(mocker) -> None:
     assert path == "mise"
     assert prefix == ["exec", "shellcheck@latest", "--", "shellcheck"]
     assert mock_run.call_count == 1
-    assert mock_run.call_args.args[0] == ["mise", "exec", "shellcheck@latest", "--", "shellcheck", "--version"]
+    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "shellcheck@latest", "--", "shellcheck", "--version"]
 
 
 @pytest.mark.real_mise_subprocess
@@ -339,7 +339,7 @@ def test_resolve_bin_commandline_mise_custom_version(mocker) -> None:
     assert path == "mise"
     assert prefix == ["exec", "shellcheck@0.9.0", "--", "shellcheck"]
     assert mock_run.call_count == 1
-    assert mock_run.call_args.args[0] == ["mise", "exec", "shellcheck@0.9.0", "--", "shellcheck", "--version"]
+    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "shellcheck@0.9.0", "--", "shellcheck", "--version"]
 
 
 def test_resolve_bin_commandline_mise_not_installed_fallback(mocker) -> None:
@@ -388,7 +388,7 @@ def test_resolve_bin_commandline_glab_ci_lint_mise(mocker) -> None:
     assert path == "mise"
     assert prefix == ["exec", "glab@latest", "--", "glab"]
     assert mock_run.call_count == 1
-    assert mock_run.call_args.args[0] == ["mise", "exec", "glab@latest", "--", "glab", "--version"]
+    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "glab@latest", "--", "glab", "--version"]
     assert config["glab-ci-lint-args"] == ["ci", "lint"]
 
 
@@ -999,7 +999,7 @@ def test_ensure_mise_available_check_args_with_tool_spec(mocker) -> None:
     )
     config = pyfltr.config.config.create_default_config()
     pyfltr.command.runner.ensure_mise_available(resolved, config, command="cargo-fmt")
-    assert mock_run.call_args.args[0] == ["mise", "exec", "rust@latest", "--", "cargo", "--version"]
+    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "rust@latest", "--", "cargo", "--version"]
 
 
 @pytest.mark.real_mise_subprocess
@@ -1018,7 +1018,7 @@ def test_ensure_mise_available_check_args_without_tool_spec(mocker) -> None:
     )
     config = pyfltr.config.config.create_default_config()
     pyfltr.command.runner.ensure_mise_available(resolved, config, command="cargo-fmt")
-    assert mock_run.call_args.args[0] == ["mise", "exec", "--", "cargo", "--version"]
+    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "--", "cargo", "--version"]
 
 
 @pytest.mark.real_mise_subprocess
@@ -1050,7 +1050,7 @@ def test_ensure_mise_available_sets_runner_fallback_when_mise_missing(mocker) ->
             return None
         return f"/usr/bin/{name}"
 
-    mocker.patch("pyfltr.command.runner.shutil.which", side_effect=fake_which)
+    mocker.patch("shutil.which", side_effect=fake_which)
     resolved = pyfltr.command.runner.ResolvedCommandline(
         executable="mise",
         prefix=["exec", "rust@latest", "--", "cargo"],
@@ -1140,7 +1140,7 @@ def test_build_commandline_ruff_check_resolves_ruff_bin(setup_uv_runner) -> None
 
 
 def test_build_commandline_python_tool_direct_uses_python_tool_bin_map(monkeypatch) -> None:
-    monkeypatch.setattr("pyfltr.command.runner.shutil.which", lambda name: f"/custom/bin/{name}" if name == "mypy" else None)
+    monkeypatch.setattr("shutil.which", lambda name: f"/custom/bin/{name}" if name == "mypy" else None)
     config = pyfltr.config.config.create_default_config()
     config.values["mypy-runner"] = "direct"
     resolved = pyfltr.command.runner.build_commandline("mypy", config)
@@ -1177,7 +1177,7 @@ def test_build_commandline_python_tool_uvx_with_uvx_present(monkeypatch: pytest.
 def test_build_commandline_python_tool_uvx_falls_back_when_uvx_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pyfltr.command.runner, "ensure_uvx_available", lambda: False)
     monkeypatch.setattr(
-        "pyfltr.command.runner.shutil.which",
+        "shutil.which",
         lambda name: f"/fake/bin/{name}" if name in pyfltr.command.runner.PYTHON_TOOL_BIN.values() else None,
     )
     config = pyfltr.config.config.create_default_config()
@@ -1200,7 +1200,7 @@ def test_build_commandline_python_runner_delegation_to_uvx(monkeypatch: pytest.M
 
 def test_build_commandline_python_runner_delegation_to_direct(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "pyfltr.command.runner.shutil.which",
+        "shutil.which",
         lambda name: f"/fake/bin/{name}" if name == "mypy" else None,
     )
     config = pyfltr.config.config.create_default_config()
@@ -1242,7 +1242,7 @@ def test_build_commandline_uv_runner_with_path_override_skips_validation() -> No
 
 def test_build_commandline_direct_unregistered_falls_back_to_path_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "pyfltr.command.runner.shutil.which",
+        "shutil.which",
         lambda name: f"/usr/local/bin/{name}" if name in ("typos", "yamllint") else None,
     )
     config = pyfltr.config.config.create_default_config()
@@ -1255,7 +1255,7 @@ def test_build_commandline_direct_unregistered_falls_back_to_path_resolution(mon
 
 
 def test_build_commandline_direct_unregistered_raises_when_not_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("pyfltr.command.runner.shutil.which", lambda _name: None)
+    monkeypatch.setattr("shutil.which", lambda _name: None)
     config = pyfltr.config.config.create_default_config()
     with pytest.raises(FileNotFoundError, match="typos"):
         pyfltr.command.runner.build_commandline("typos", config)
