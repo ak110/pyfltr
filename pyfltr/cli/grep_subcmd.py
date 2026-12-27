@@ -181,8 +181,13 @@ def _execute_grep(
         output_format=typing.cast(pyfltr.grep_.adaptive.OutputFormat, output_format),
         **pyfltr.cli.grep_replace_common.pattern_arguments(args),
     )
+
+    def open_output() -> None:
+        if output_format == "jsonl":
+            pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
+
     try:
-        result = pyfltr.grep_.operations.execute_grep(request)
+        result = pyfltr.grep_.operations.execute_grep(request, on_start=open_output)
     except pyfltr.grep_.operations.TargetConfigError as exc:
         sys.stderr.write(f"{pyfltr.config.config.format_config_error(exc, retry='`pyfltr grep`')}\n")
         return 1
@@ -203,7 +208,6 @@ def _execute_grep(
     pattern_repr = "|".join(patterns) if len(patterns) > 1 else patterns[0]
 
     if output_format == "jsonl":
-        pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
         pyfltr.grep_.jsonl_records.emit_grep_header(
             pattern=pattern_repr,
             files=files_scanned,

@@ -175,9 +175,11 @@ def _check_replacement(pattern: re.Pattern[str], replacement: str) -> None:
         ) from exc
 
 
-def execute_grep(request: GrepRequest) -> GrepResult:
+def execute_grep(request: GrepRequest, *, on_start: collections.abc.Callable[[], None] | None = None) -> GrepResult:
     _check_encoding(request.encoding)
     compiled = request.compile(request.patterns)
+    if on_start is not None:
+        on_start()
     before_ctx, after_ctx = request.context_widths()
     _config, expanded = expand_targets(request.targets)
     matches: list[MatchRecord] = []

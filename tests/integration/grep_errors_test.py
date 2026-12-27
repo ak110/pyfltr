@@ -102,3 +102,16 @@ def test_replace_unwritable_output(tmp_path: pathlib.Path) -> None:
         pyfltr.cli.main.run(["replace", "abc", "x", str(target), "--output-format=jsonl", f"--output-file={tmp_path}"])
     assert error.value.code == 1
     assert target.read_bytes() == b"abc\n"
+
+
+def test_grep_reuses_jsonl_destination(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "many.txt"
+    output = tmp_path / "search.jsonl"
+    args = ["grep", "test", ".", "--no-auto-summary", "--output-format=jsonl", f"--output-file={output}"]
+    for count in (500, 500, 0):
+        target.write_bytes(b"test abc\n" * count + b"abc\n")
+        assert pyfltr.cli.main.run(args) == (0 if count else 1)
+        records = [json.loads(line) for line in output.read_bytes().splitlines()]
+        assert [record["kind"] for record in records] == ["header", *(["match"] * count), "summary"]
+        assert records[-1]["total_matches"] == count
