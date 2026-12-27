@@ -160,32 +160,40 @@ def _prepare_output(
     if destination is not None and output_format != "text":
         try:
             if ".." in destination.parts:
-                args.output_file = (
-                    pathlib.Path(os.path.abspath(destination)) if output_format == "jsonl" else destination.resolve()
-                )
-            overlaps = _output_overlaps(args.output_file, paths, undo=args.undo)
-        except (OSError, RuntimeError) as exc:
-            parser.exit(
-                1, f"エラー: 出力先 {destination} を確認できません（{exc}）。`--output-file`に別のパスを指定してください。\n"
-            )
+                destination.parent.mkdir(parents=True, exist_ok=True)
+            output_path = pathlib.Path(os.path.abspath(destination)) if output_format == "jsonl" else destination
+            overlaps = _output_overlaps(parser, output_path, paths, undo=args.undo)
+        except OSError as exc:
+            error = pyfltr.output.auxiliary.OutputFileError(destination, exc)
+            parser.exit(1, f"エラー: {error}\nファイルは変更していません。出力先を直してから再実行してください。\n")
         if overlaps:
             parser.exit(1, f"エラー: {destination} は操作の対象です。`--output-file`には別のファイルを指定してください。\n")
     if output_format == "jsonl":
         pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
 
 
-def _output_overlaps(destination: pathlib.Path, paths: list[pathlib.Path], *, undo: bool) -> bool:
+def _output_overlaps(
+    parser: argparse.ArgumentParser, destination: pathlib.Path, paths: list[pathlib.Path], *, undo: bool
+) -> bool:
     try:
         stat = destination.stat()
     except (FileNotFoundError, NotADirectoryError):
         if not undo:
             return False
-        resolved = destination.resolve()
-        return any(path.resolve() == resolved for path in paths)
+        resolved = pathlib.Path(os.path.realpath(destination))
+        return any(pathlib.Path(os.path.realpath(path)) == resolved for path in paths)
     for path in paths:
-        with contextlib.suppress(FileNotFoundError):
+        try:
             if os.path.samestat(stat, path.stat()):
                 return True
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            parser.exit(
+                1,
+                f"エラー: 操作対象 {path} を確認できません（{exc.strerror}）。ファイルは変更していません。"
+                "対象のパスとアクセス権を確認してから再実行してください。\n",
+            )
     return False
 
 
