@@ -213,8 +213,6 @@
     "CREATE_NEW_PROCESS_GROUPはWindows専用の定数。getattrの3引数形式を使うと": 1,
     "POSIX慣習でタイムアウト停止に使われる124を踏襲し、シェル経由のtimeout(1)等と整合させる。": 1,
     "Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。": 1,
-    "os.killpg / os.getpgid / signal.SIGKILLはPOSIX専用でWindows型スタブに未定義。": 1,
-    "os.nameガード下なので実行時は安全。型チェッカーの誤検知だけ局所コメントで抑止する。": 1,
     "psutilは、プロセスツリーの停止で初めて使う時に読み込む。": 1,
     "ruff B009のgetattr→属性アクセス変換対象外になるため、型チェッカー誤検知を回避できる。": 1
   },

@@ -16,7 +16,6 @@ import pyfltr.command.process
 import pyfltr.command.subprojects
 import pyfltr.command.targets
 import pyfltr.config.model
-import pyfltr.executable
 import pyfltr.file_lock
 import pyfltr.paths
 import pyfltr.run_options
@@ -107,17 +106,14 @@ def probe(
     popen_extra: dict[str, Any] = {} if os.name == "nt" else {"start_new_session": True}
     start = time.perf_counter()
     try:
-        with (
-            subprocess.Popen(
-                pyfltr.executable.launch_arguments([*python, "-c", _PROBE, "record" if record else "select", *invocation], env),
-                cwd=cwd,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                **popen_extra,
-            ) as proc,
-            pyfltr.command.process.tracked_process_tree(proc),
-        ):
+        with pyfltr.command.process.tracked_process_tree(
+            [*python, "-c", _PROBE, "record" if record else "select", *invocation],
+            env,
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            **popen_extra,
+        ) as proc:
             try:
                 stdout, _ = proc.communicate(timeout=timeout)
             except subprocess.TimeoutExpired:

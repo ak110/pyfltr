@@ -211,6 +211,22 @@ def _interrupt_during_communicate(monkeypatch: pytest.MonkeyPatch, dest: pathlib
     monkeypatch.setattr(subprocess.Popen, "communicate", communicate)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="起動と登録の間にPOSIXのSIGINTを送る")
+def test_probe_sigint_before_registration(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dest, env = _slow_selection(tmp_path, monkeypatch, "direct")
+    enter = subprocess.Popen.__enter__
+
+    def interrupt(proc: subprocess.Popen[bytes]) -> subprocess.Popen[bytes]:
+        _wait_started(dest)
+        os.kill(os.getpid(), signal.SIGINT)
+        return enter(proc)
+
+    monkeypatch.setattr(subprocess.Popen, "__enter__", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        pytest_impact.probe(["pytest"], "direct", tmp_path, env, [], record=False)
+    _assert_selection_stopped(dest)
+
+
 @pytest.mark.parametrize("interrupt", ["simulated", "sigint"])
 @pytest.mark.parametrize("timeout", [10.0, None])
 @pytest.mark.parametrize("launcher", ["direct", "uv-like", "uv"])

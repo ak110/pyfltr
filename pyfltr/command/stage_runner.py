@@ -325,8 +325,11 @@ def run_stages(
         if parallel:
             aborted_commands: set[str] = set()
             with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as executor:
-                future_to_command = {executor.submit(execute, command, False): command for command in parallel}
+                future_to_command: dict[concurrent.futures.Future, str] = {}
                 try:
+                    with pyfltr.command.process.defer_interrupts():
+                        for command in parallel:
+                            future_to_command[executor.submit(execute, command, False)] = command
                     for future in concurrent.futures.as_completed(future_to_command):
                         command = future_to_command[future]
                         try:
