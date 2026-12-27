@@ -511,7 +511,7 @@ def test_allow_external_paths_keeps_external(
     ctx = _testconf.make_execution_context(config, [internal, external], start_cwd=tmp_path)
     result = pyfltr.command.dispatcher.execute_command(command, _testconf.make_args(allow_external_paths=True), ctx)
 
-    assert str(external) in result.commandline
+    assert external in [pathlib.Path(argument) for argument in result.commandline]
     assert pyfltr.warnings_.filtered_direct_files(reason="external") == []
     assert not [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "external-path"]
 
@@ -544,7 +544,7 @@ def test_allow_external_paths_via_cli(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert exit_code == 0
     assert len(captured) == 1
     commandline = captured[0]
-    assert str(external) in commandline
+    assert external in [pathlib.Path(argument) for argument in commandline]
     assert "--config" in commandline
     assert str(config_file.resolve()) in commandline
     assert pyfltr.warnings_.filtered_direct_files(reason="external") == []
