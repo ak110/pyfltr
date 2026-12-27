@@ -13,6 +13,7 @@ from tests.integration import concurrent_runs_helper as helper
 
 _LEGACY_COMMIT = "60855c2a81737bac9fd717781b8b98c01d29f6f2"
 _PRE_PRIORITY_COMMIT = "4b566edcfad9a5e17dd46300501577fbaf37f9b8"
+_V3_37_0_COMMIT = "48825cf7369e628c329882cdf12c26b029673353"
 _WORKER = """import json
 import os
 import pathlib
@@ -54,7 +55,7 @@ def _prepare_legacy(tmp_path: pathlib.Path, repository: pathlib.Path, commit: st
     (package / "__init__.py").touch()
     (package / "command" / "__init__.py").touch()
     sources = ["file_lock.py", "user_cache.py", "command/execution_slot.py"]
-    if commit == _PRE_PRIORITY_COMMIT:
+    if commit in (_PRE_PRIORITY_COMMIT, _V3_37_0_COMMIT):
         sources.append("timestamps.py")
     for relative in sources:
         source = subprocess.run(
@@ -87,13 +88,6 @@ def test_legacy_holder_excludes_current_process_until_release(
     ) as old:
         try:
             _wait_for(tmp_path / "old-entered", old)
-            if sys.platform == "linux":
-                owner_path = tmp_path / "locks" / "execution.owner.json"
-                record = json.loads(owner_path.read_text(encoding="utf-8"))
-                record["create_time"] += 9
-                owner_path.write_text(json.dumps(record), encoding="utf-8")
-                owner = pyfltr.command.execution_slot.read_owner(tmp_path / "locks")
-                assert owner is not None and owner.is_alive()
             with subprocess.Popen(
                 [*argv, "new", "-", str(tmp_path)],
                 stdout=subprocess.PIPE,
@@ -162,52 +156,14 @@ def test_legacy_and_current_holders_keep_two_concurrent_runs(monkeypatch: pytest
     assert third.returncode == 0, third_error
 
 
-@pytest.mark.parametrize("current_role", ["new", "priority"])
-def test_current_request_uses_second_slot_behind_legacy_waiter(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, current_role: str
-) -> None:
-    monkeypatch.delenv(pyfltr.command.execution_slot.SLOTS_ENV, raising=False)
-    repository = pathlib.Path(__file__).resolve().parents[2]
-    legacy = _prepare_legacy(tmp_path, repository)
-    worker = tmp_path / "worker.py"
-    worker.write_text(_WORKER, encoding="utf-8")
-    argv = [sys.executable, "-I", str(worker)]
-    with subprocess.Popen(
-        [*argv, "old", str(legacy), str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-    ) as old:
-        try:
-            _wait_for(tmp_path / "old-entered", old)
-            with subprocess.Popen(
-                [*argv, "old2", str(legacy), str(tmp_path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE
-            ) as old2:
-                try:
-                    _wait_for(tmp_path / "old2-waiting", old2)
-                    with subprocess.Popen(
-                        [*argv, current_role, "-", str(tmp_path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE
-                    ) as current:
-                        _, current_error = current.communicate(timeout=30)
-                    assert current.returncode == 0, current_error
-                    assert (tmp_path / f"{current_role}-entered").exists()
-                    assert not (tmp_path / f"{current_role}-waiting").exists()
-                    assert not (tmp_path / "old2-entered").exists()
-                    _, old_error = old.communicate(timeout=10)
-                    _, old2_error = old2.communicate(timeout=30)
-                finally:
-                    old2.communicate(timeout=30)
-        finally:
-            old.communicate(timeout=10)
-    assert old.returncode == 0, old_error
-    assert old2.returncode == 0, old2_error
-    assert (tmp_path / "old2-entered").exists()
-
-
 @pytest.mark.timeout(120)
-def test_pre_priority_two_slot_version_shares_capacity_and_progress(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+@pytest.mark.parametrize("commit", [_PRE_PRIORITY_COMMIT, _V3_37_0_COMMIT], ids=["pre-priority", "v3.37.0"])
+def test_prior_two_slot_version_shares_capacity_and_progress(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, commit: str
 ) -> None:
     monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "2")
     repository = pathlib.Path(__file__).resolve().parents[2]
-    base = _prepare_legacy(tmp_path, repository, _PRE_PRIORITY_COMMIT)
+    base = _prepare_legacy(tmp_path, repository, commit)
     worker = tmp_path / "worker.py"
     worker.write_text(_WORKER, encoding="utf-8")
     roles = ("old-holder-gated", "holder-gated", "old-waiter-gated", "priority-gated")

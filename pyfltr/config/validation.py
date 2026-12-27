@@ -399,6 +399,13 @@ def register_custom_command(
         )
         return
 
+    short_static = definition.get("short-static", definition.get("short_static", False))
+    if not isinstance(short_static, bool):
+        _skip_registration(
+            f"カスタムコマンド `{name}` の `short-static` は真偽値で指定してください",
+        )
+        return
+
     raw_severity: typing.Any = definition.get("severity", "error")
     if raw_severity not in SEVERITY_VALUES:
         _skip_registration(
@@ -433,6 +440,7 @@ def register_custom_command(
         targets=targets,
         error_pattern=error_pattern,
         config_files=config_files,
+        short_static=short_static,
     )
     config.command_names.append(name)
 
@@ -442,6 +450,7 @@ def register_custom_command(
     config.values[f"{name}-extend-args"] = [str(item) for item in extend_args]
     config.values[f"{name}-fast"] = fast
     config.values[f"{name}-pass-filenames"] = pass_filenames
+    config.values[f"{name}-short-static"] = short_static
     config.values[f"{name}-severity"] = severity
     if not timeout_reserved:
         config.values[timeout_key] = timeout

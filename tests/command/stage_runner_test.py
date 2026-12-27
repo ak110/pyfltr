@@ -1,4 +1,6 @@
+import collections.abc
 import concurrent.futures
+import contextlib
 import dataclasses
 import datetime as dt
 import json
@@ -606,25 +608,86 @@ def test_run_stages_requests_termination_before_waiting_for_running_tools(
     assert time.monotonic() - started < 5
 
 
-def test_can_run_short_static_allows_textlint_and_markdownlint(tmp_path: pathlib.Path) -> None:
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    config.values["markdownlint"] = True
+def test_is_short_static_command_uses_tool_def_and_config(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[tool.pyfltr]
+textlint = true
+markdownlint = true
+gitleaks = true
+gitleaks-short-static = true
+
+[tool.pyfltr.custom-commands.fast-scan]
+type = "linter"
+path = "fast-scan"
+targets = "*.md"
+pass-filenames = false
+short-static = true
+
+[tool.pyfltr.custom-commands.slow-custom]
+type = "linter"
+path = "slow-custom"
+targets = "*.md"
+""".lstrip(),
+        encoding="utf-8",
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
     target = tmp_path / "doc.md"
     target.write_text("# title\n", encoding="utf-8")
     base_ctx = make_execution_context(config, [target], start_cwd=tmp_path).base
     # pylint: disable=protected-access  # short-static許可判定の境界条件を直接検証する。
-    can_run = pyfltr.command.stage_runner._can_run_short_static
+    is_short = pyfltr.command.stage_runner._is_short_static_command
 
-    base_ctx.short_static = frozenset({"textlint", "markdownlint"})
-    assert can_run(["textlint", "markdownlint"], base_ctx) is True
+    assert is_short("textlint", base_ctx) is True
+    assert is_short("markdownlint", base_ctx) is True
+    assert is_short("gitleaks", base_ctx) is True
+    assert is_short("fast-scan", base_ctx) is True
+    assert is_short("slow-custom", base_ctx) is False
 
-    base_ctx.short_static = frozenset({"textlint"})
-    assert can_run(["textlint", "markdownlint"], base_ctx) is False
+    base_ctx.short_static = frozenset({"slow-custom"})
+    assert is_short("slow-custom", base_ctx) is True
 
-    base_ctx.short_static = frozenset({"textlint", "markdownlint"})
     config.values["textlint-extend-args"] = ["--quiet"]
-    assert can_run(["textlint", "markdownlint"], base_ctx) is False
+    assert is_short("textlint", base_ctx) is False
+
+
+def test_run_stages_keeps_order_when_slotted_formatter_remains(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[tool.pyfltr]
+comment-check = true
+
+[tool.pyfltr.custom-commands.slow-fmt]
+type = "formatter"
+path = "slow-fmt"
+targets = "*.py"
+""".lstrip(),
+        encoding="utf-8",
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    target = tmp_path / "sample.py"
+    target.write_text("x = 1\n", encoding="utf-8")
+    base_ctx = make_execution_context(config, [target], start_cwd=tmp_path).base
+    base_ctx.short_static_scope = True
+    events: list[str] = []
+
+    @contextlib.contextmanager
+    def fake_hold(**_kwargs: typing.Any) -> collections.abc.Generator[None, None, None]:
+        events.append("hold-enter")
+        try:
+            yield
+        finally:
+            events.append("hold-exit")
+
+    monkeypatch.setattr(pyfltr.command.execution_slot, "hold", fake_hold)
+
+    def _execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
+        del fix_stage
+        events.append(f"run:{command}")
+        return make_command_result(command, returncode=0)
+
+    pyfltr.command.stage_runner.run_stages(["slow-fmt", "comment-check"], base_ctx, _execute)
+    assert events == ["hold-enter", "run:slow-fmt", "run:comment-check", "hold-exit"]
 
 
 @pytest.mark.parametrize(

@@ -6,6 +6,7 @@ from pyfltr.tool_types import BinToolSpec, CommandInfo, FunctionRef, StructuredO
 COMMANDS: dict[str, CommandInfo] = {
     "ec": CommandInfo(
         type="linter",
+        short_static=True,
         targets="*",
         bin_spec=BinToolSpec(
             bin_name="editorconfig-checker",
@@ -23,6 +24,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "shellcheck": CommandInfo(
         type="linter",
+        short_static=True,
         targets="*.sh",
         per_file_cost=0.03,
         subproject_aware=False,
@@ -49,6 +51,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "typos": CommandInfo(
         type="linter",
+        short_static=True,
         targets="*",
         fixed_cost=0.04,
         per_file_cost=0.007,
@@ -74,6 +77,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "actionlint": CommandInfo(
         type="linter",
+        short_static=True,
         targets=[".github/workflows/*.yaml", ".github/workflows/*.yml"],
         fixed_cost=0.2,
         bin_spec=BinToolSpec(bin_name="actionlint"),
@@ -89,6 +93,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "pinact": CommandInfo(
         type="linter",
+        short_static=True,
         targets=[".github/workflows/*.yaml", ".github/workflows/*.yml"],
         fixed_cost=0.1,
         bin_spec=BinToolSpec(bin_name="pinact"),
@@ -120,6 +125,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "yamllint": CommandInfo(
         type="linter",
+        short_static=True,
         targets=["*.yaml", "*.yml"],
         fixed_cost=0.1,
         per_file_cost=0.01,
@@ -148,6 +154,7 @@ COMMANDS: dict[str, CommandInfo] = {
         parser=FunctionRef[[str], list[ErrorLocation]]("pyfltr.parsing.native", "parse_hadolint_json"),
         structured_output=("hadolint-structured", StructuredOutputSpec(inject=["--format=json"], conflicts=["--format", "-f"])),
         type="linter",
+        short_static=True,
         targets=["Dockerfile", "Dockerfile.*", "*.Dockerfile"],
         fixed_cost=0.2,
         per_file_cost=0.05,
@@ -208,6 +215,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "bandit": CommandInfo(
         type="linter",
+        short_static=True,
         targets="*.py",
         fixed_cost=0.3,
         per_file_cost=0.05,
@@ -229,6 +237,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "test-copies": CommandInfo(
         type="linter",
+        short_static=True,
         targets=["*_test.py", "*_spec.py", "*.test.ts", "*.test.tsx", "*.spec.ts", "*.spec.tsx", "*.rs"],
         fixed_cost=0.1,
         per_file_cost=0.005,

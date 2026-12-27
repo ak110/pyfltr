@@ -142,7 +142,6 @@ def run_commands_with_cli(
         include_fix_stage=include_fix_stage,
         fail_fast=fail_fast,
         slot_priority=args.slot_priority,
-        slot_short=args.slot_short,
         callbacks=pyfltr.command.stage_runner.StageCallbacks(
             archive=archive_hook,
             on_result=record,
@@ -294,6 +293,7 @@ def _run_pipeline(
             fail_fast=bool(getattr(args, "fail_fast", False)),
             exclude_always_targets=bool(getattr(args, "no_always_targets", False)),
         )
+        base_ctx.short_static_scope = pyfltr.cli.pipeline_targets.is_short_static_scope(args, base_ctx)
         base_ctx.short_static = pyfltr.cli.pipeline_targets.short_static_commands(args, base_ctx)
         ctx = _prepare_run_output(
             args,

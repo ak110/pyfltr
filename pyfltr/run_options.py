@@ -46,7 +46,6 @@ class RunOptions:
     include_fix_stage: bool = False
     command_arguments: dict[str, str] = dataclasses.field(default_factory=dict)
     slot_priority: bool = False
-    slot_short: bool = False
     short_static: str | None = None
 
     @classmethod

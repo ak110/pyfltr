@@ -54,6 +54,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "ruff-check": CommandInfo(
         type="linter",
+        short_static=True,
         fixed_cost=0.01,
         python_bin="ruff",
         diagnostic_pattern=r"^(?P<file>.+?):(?P<line>\d+):(?P<col>\d+):\s*(?P<message>[A-Z]+\d+\s+.+)",
@@ -109,6 +110,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "ty": CommandInfo(
         type="linter",
+        short_static=True,
         fixed_cost=0.05,
         per_file_cost=0.01,
         python_bin="ty",
@@ -125,6 +127,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "arid": CommandInfo(
         type="linter",
+        short_static=True,
         fixed_cost=0.05,
         per_file_cost=0.0002,
         python_bin="arid",

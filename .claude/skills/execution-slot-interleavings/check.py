@@ -17,10 +17,8 @@ from pyfltr.command import execution_slot
 NEW, WAITING, DONE = -3, -2, -1
 ACTORS = 4
 State = tuple[tuple[int, ...], tuple[int, ...]]
-Kind = typing.Literal["legacy", "fifo", "normal", "priority"]
-KINDS: tuple[Kind, ...] = ("legacy", "fifo", "normal", "priority")
-ReservedKind = typing.Literal["reserved-normal", "reserved-short", "reserved-priority"]
-RESERVED_KINDS: tuple[Kind | ReservedKind, ...] = (*KINDS, "reserved-normal", "reserved-short", "reserved-priority")
+Kind = typing.Literal["fifo", "normal", "priority"]
+KINDS: tuple[Kind, ...] = ("fifo", "normal", "priority")
 
 
 class Retry(Exception):
@@ -56,7 +54,6 @@ def poll(
     occupied: tuple[int, ...],
     *,
     priority: bool,
-    admission: typing.Literal["normal", "short"] | None,
 ) -> int | None:
     """_acquireを一度の調停区間だけ進め、取得した枠または待機を返す。"""
     directory = pathlib.Path("locks")
@@ -76,9 +73,7 @@ def poll(
         mock.patch.object(execution_slot.time, "sleep", side_effect=Retry),
     ):
         try:
-            result = execution_slot._acquire(
-                directory, slots, label=None, should_abort=None, on_wait=None, priority=priority, admission=admission
-            )
+            result = execution_slot._acquire(directory, slots, label=None, should_abort=None, on_wait=None, priority=priority)
         except Retry:
             if held != before:
                 raise AssertionError(("poll leaked locks", held, before)) from None
@@ -108,32 +103,24 @@ def release(count: int, occupied: tuple[int, ...], slot: int) -> None:
 # pylint: enable=protected-access
 
 
-def _preceding_requests(queue: tuple[int, ...], kinds: tuple[Kind | ReservedKind, ...], actor: int) -> list[int]:
+def _preceding_requests(queue: tuple[int, ...], kinds: tuple[Kind, ...], actor: int) -> list[int]:
     index = queue.index(actor)
     ahead = list(queue[:index])
     match kinds[actor]:
-        case "priority" | "reserved-priority":
-            barrier = max((i for i, other in enumerate(ahead) if kinds[other] == "legacy"), default=-1)
-            return [other for i, other in enumerate(ahead) if i <= barrier or kinds[other] in {"priority", "reserved-priority"}]
-        case "normal" | "reserved-normal" | "reserved-short":
-            for other in queue[index + 1 :]:
-                if kinds[other] == "legacy":
-                    break
-                if kinds[other] in {"priority", "reserved-priority"}:
-                    ahead.append(other)
-    return ahead
+        case "priority":
+            return [other for other in ahead if kinds[other] == "priority"]
+        case "normal":
+            return [*ahead, *(other for other in queue[index + 1 :] if kinds[other] == "priority")]
+        case "fifo":
+            return ahead
 
 
-def check(count: int, kinds: tuple[Kind | ReservedKind, ...], reached: set[str]) -> int:
+def check(count: int, kinds: tuple[Kind, ...], reached: set[str]) -> int:
     """空の状態から登録・調停・取消・解放の全順序を探索する。 pyfltr: allow-comment"""
 
     def invariant(state: State) -> bool:
         occupied = [value for value in state[0] if value >= 0]
-        return (
-            len(occupied) == len(set(occupied))
-            and all(value < count for value in occupied)
-            and all(value <= 0 for kind, value in zip(kinds, state[0], strict=True) if kind == "reserved-normal")
-        )
+        return len(occupied) == len(set(occupied)) and all(value < count for value in occupied)
 
     def next_states(state: State) -> list[tuple[str, State]]:
         states, queue = state
@@ -141,13 +128,9 @@ def check(count: int, kinds: tuple[Kind | ReservedKind, ...], reached: set[str])
         if len(occupied) == count:
             reached.add("all-slots-held")
         suffix = {
-            "legacy": "id",
             "fifo": "m-id",
             "normal": "m-priority",
             "priority": "m-priority-id",
-            "reserved-normal": "m-normal-id",
-            "reserved-short": "m-short-id",
-            "reserved-priority": "m-priority-short-id",
         }
         waiters = tuple(
             pathlib.Path(f"execution.wait-{index:020d}-{suffix[kinds[actor]]}") for index, actor in enumerate(queue)
@@ -164,56 +147,27 @@ def check(count: int, kinds: tuple[Kind | ReservedKind, ...], reached: set[str])
             elif value == WAITING:
                 index = queue.index(actor)
                 kind = kinds[actor]
-                priority = kind in {"priority", "reserved-priority"}
+                priority = kind == "priority"
                 if priority:
                     add("cancel", actor, DONE, tuple(other for other in queue if other != actor))
-                admission: typing.Literal["normal", "short"] | None = None
-                arbitration_queue = queue
-                order = range(1 if kind == "legacy" else count)
-                if kind == "reserved-normal":
-                    admission = "normal"
-                    arbitration_queue = tuple(
-                        other for other in queue if kinds[other] not in {"reserved-short", "reserved-priority"}
-                    )
-                    order = range(1)
-                elif kind in {"reserved-short", "reserved-priority"}:
-                    admission = "short"
-                    arbitration_queue = tuple(other for other in queue if kinds[other] != "reserved-normal")
-                    normal_pending = len(arbitration_queue) < len(queue)
-                    order = range(1, 0 if normal_pending else -1, -1)
-                ahead = _preceding_requests(arbitration_queue, kinds, actor)
-                eligible = [
-                    slot for slot in order if not ahead or (slot > 0 and all(kinds[other] == "legacy" for other in ahead))
-                ]
+                ahead = _preceding_requests(queue, kinds, actor)
+                eligible = range(count) if not ahead else range(0)
                 expected = next((slot for slot in eligible if slot not in occupied), None)
-                free = (
-                    expected
-                    if kind in {"legacy", "fifo"}
-                    else poll(count, waiters, waiters[index], occupied, priority=priority, admission=admission)
-                )
+                free = expected if kind == "fifo" else poll(count, waiters, waiters[index], occupied, priority=priority)
                 if free != expected:
                     raise AssertionError(("poll", actor, free, expected))
                 if kind in {"normal", "priority"} and any(kinds[other] == "fifo" for other in queue):
                     reached.add("mixed-fifo")
                 if free is not None:
-                    if (
-                        admission == "short"
-                        and free == 1
-                        and 0 in occupied
-                        and any(kinds[other] == "reserved-normal" and states[other] == WAITING for other in queue[:index])
-                    ):
-                        reached.add("short-passes-blocked-normal")
                     if kind == "priority" and any(kinds[other] == "normal" for other in queue[:index]):
                         reached.add("priority-overtakes")
-                    if free > 0 and any(kinds[other] == "legacy" for other in queue[:index]):
-                        reached.add("slot-with-legacy-waiter")
                     add("acquire", actor, free, queue)
                 elif kind in {"normal", "priority"} and (occupied or ahead):
                     reached.add("wait")
             elif actor in queue:
                 add("dequeue", actor, value, tuple(other for other in queue if other != actor))
             elif value >= 0:
-                if kinds[actor] not in {"legacy", "fifo"}:
+                if kinds[actor] != "fifo":
                     release(count, occupied, value)
                 add("release", actor, DONE, queue)
         return steps
@@ -260,16 +214,9 @@ def main() -> None:
             "priority-overtakes",
             "mixed-fifo",
         }
-        if count > 1:
-            required.add("slot-with-legacy-waiter")
         if missing := required - reached:
             raise AssertionError(f"slots={count}: missing coverage: {sorted(missing)}")
         print(f"slots={count}: {len(sizes)} actor assignments, {sum(sizes)} states; reached={', '.join(sorted(reached))}")
-    reserved: set[str] = set()
-    sizes = [check(2, kinds, reserved) for kinds in itertools.product(RESERVED_KINDS, repeat=3)]
-    if "short-passes-blocked-normal" not in reserved:
-        raise AssertionError("短い要求が枠0を占有・待機する通常要求を通過しなかった")
-    print(f"reserved: {len(sizes)} actor assignments, {sum(sizes)} states; reached={', '.join(sorted(reserved))}")
 
 
 if __name__ == "__main__":

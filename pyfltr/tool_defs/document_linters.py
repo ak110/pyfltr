@@ -7,6 +7,7 @@ from pyfltr.tool_types import BinToolSpec, CommandInfo, FunctionRef, StructuredO
 COMMANDS: dict[str, CommandInfo] = {
     "markdownlint": CommandInfo(
         type="linter",
+        short_static=True,
         targets="*.md",
         fixed_cost=0.9,
         per_file_cost=0.035,
@@ -44,6 +45,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "textlint": CommandInfo(
         type="linter",
+        short_static=True,
         targets="*.md",
         fixed_cost=2.3,
         per_file_cost=0.4,
@@ -127,6 +129,7 @@ COMMANDS: dict[str, CommandInfo] = {
     # 対象ファイル名はDESIGN.md固定（公式仕様）。js-runner経由でnpmパッケージから起動する。
     "designmd": CommandInfo(
         type="linter",
+        short_static=True,
         targets="DESIGN.md",
         fixed_cost=1.5,
         js_bin="design.md",
@@ -167,6 +170,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "colloquial-check": CommandInfo(
         type="linter",
+        short_static=True,
         targets="*",
         fixed_cost=0.1,
         per_file_cost=0.005,
@@ -183,6 +187,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "markdown-structure": CommandInfo(
         type="linter",
+        short_static=True,
         targets="*.md",
         fixed_cost=0.2,
         per_file_cost=0.01,
@@ -200,6 +205,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "comment-check": CommandInfo(
         type="linter",
+        short_static=True,
         targets=[f"*{suffix}" for suffix in SUFFIXES],
         fixed_cost=0.1,
         per_file_cost=0.005,

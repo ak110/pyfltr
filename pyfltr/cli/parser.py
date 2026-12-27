@@ -235,19 +235,13 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
     common.add_argument(
         "--short-static",
         metavar="COMMANDS",
-        help="実効設定で少数ファイルを短時間に調べると確認した静的ツール名をカンマ区切りで指定します。"
-        "対象ファイルとツールが条件に合う静的前段は共有実行枠を待ちません。"
-        "ツール自身が追加で読むファイルは制限しません。",
+        help="互換用オプションです。少数ファイルに対する短い組み込み静的検査は指定なしで共有枠を待たずに進みます。"
+        "カスタムコマンドは設定の short-static = true を使用してください。",
     )
     common.add_argument(
         "--slot-priority",
         action="store_true",
         help="この検証が取得できる実行枠で、通常の待機より優先します。実行中の検証は中断しません。",
-    )
-    common.add_argument(
-        "--slot-short",
-        action="store_true",
-        help="短時間と確認した検証を短い要求として扱います。PYFLTR_RESERVE_SHORT_SLOT=1で総枠が2のときだけ有効です。",
     )
     common.add_argument(
         "--fail-fast",

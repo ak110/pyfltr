@@ -36,5 +36,6 @@ def test_short_static_only_applies_to_explicit_small_file_sets(
         start_cwd=project,
     )
 
+    assert pyfltr.cli.pipeline_targets.is_short_static_scope(options, context) is expected
     commands = pyfltr.cli.pipeline_targets.short_static_commands(options, context)
     assert commands == (frozenset({"comment-check"}) if expected else frozenset())

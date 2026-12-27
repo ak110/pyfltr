@@ -68,6 +68,7 @@ class CommandInfo:
     """推定固定コスト（秒）。並列実行のスケジューリングに使用する。"""
     per_file_cost: float = 0.0
     """推定ファイルあたりコスト（秒/file）。並列実行のスケジューリングに使用する。"""
+    short_static: bool = False
     config_files: list[str] = dataclasses.field(default_factory=list)
     """このコマンドの設定ファイル候補（glob可）。
 

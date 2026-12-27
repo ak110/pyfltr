@@ -164,23 +164,32 @@ def _slot_resume_message(wait: pyfltr.command.execution_slot.SlotWait) -> str:
     return f"実行枠の待機を終えました（{elapsed}、理由: {wait.outcome}）。残りのツールはスキップされます。"
 
 
-_SHORT_STATIC_BUILTINS = frozenset(
-    {"ruff-format", "ruff-check", "ty", "arid", "typos", "comment-check", "colloquial-check", "textlint", "markdownlint"}
-)
-
-
-def _can_run_short_static(commands: list[str], base_ctx: pyfltr.command.core_.ExecutionBaseContext) -> bool:
-    if len(set(commands)) > 12 or not base_ctx.short_static.issuperset(commands):
-        return False
-    return all(
-        config.commands[command].type != "tester"
-        and (not config.commands[command].builtin or command in _SHORT_STATIC_BUILTINS)
-        and not pyfltr.config.model.command_setting(config.values, command, "extend-args", [])
-        and pyfltr.config.model.command_setting(config.values, command, "pass-filenames", True)
-        for config in (base_ctx.config, *base_ctx.subproject_configs.values())
-        for command in commands
-        if command in config.commands
-    )
+def _is_short_static_command(command: str, base_ctx: pyfltr.command.core_.ExecutionBaseContext) -> bool:
+    for config in (base_ctx.config, *base_ctx.subproject_configs.values()):
+        if command not in config.commands:
+            continue
+        info = config.commands[command]
+        if info.type == "tester":
+            return False
+        configured = bool(pyfltr.config.model.command_setting(config.values, command, "short-static", info.short_static))
+        if info.builtin:
+            if not configured:
+                return False
+            explicitly_enabled = not info.short_static and configured
+            if not explicitly_enabled:
+                if pyfltr.config.model.command_setting(config.values, command, "extend-args", []):
+                    return False
+                if not pyfltr.config.model.command_setting(config.values, command, "pass-filenames", True):
+                    return False
+        else:
+            if not configured and command not in base_ctx.short_static:
+                return False
+            if not configured:
+                if pyfltr.config.model.command_setting(config.values, command, "extend-args", []):
+                    return False
+                if not pyfltr.config.model.command_setting(config.values, command, "pass-filenames", True):
+                    return False
+    return True
 
 
 def run_stages(
@@ -191,7 +200,6 @@ def run_stages(
     include_fix_stage: bool = False,
     fail_fast: bool = False,
     slot_priority: bool = False,
-    slot_short: bool = False,
     callbacks: StageCallbacks | None = None,
     results: list[pyfltr.command.core_.CommandResult] | None = None,
 ) -> list[pyfltr.command.core_.CommandResult]:
@@ -350,27 +358,35 @@ def run_stages(
         flush_fix_failures()
         return collected
 
-    static = [command for command in parallel if command != "pytest"]
-    short_static = [*fixers, *formatters, *static]
-    use_short_static = bool(short_static) and _can_run_short_static(short_static, base_ctx)
+    short_fixers: list[str] = []
+    short_formatters: list[str] = []
+    short_parallel: list[str] = []
+    slot_fixers, slot_formatters, slot_parallel = fixers, formatters, parallel
+    if base_ctx.short_static_scope and all(_is_short_static_command(command, base_ctx) for command in [*fixers, *formatters]):
+        short_fixers = fixers
+        short_formatters = formatters
+        short_parallel = [command for command in parallel if _is_short_static_command(command, base_ctx)]
+        short_parallel_set = set(short_parallel)
+        slot_fixers = []
+        slot_formatters = []
+        slot_parallel = [command for command in parallel if command not in short_parallel_set]
     try:
-        if use_short_static:
-            if not execute_with_cleanup(fixers, formatters, static, jobs=min(config["jobs"], 2)):
-                skip([command for command in parallel if command == "pytest"])
-                return collected
-            fixers, formatters, parallel = [], [], [command for command in parallel if command == "pytest"]
-        if fixers or formatters or parallel:
+        if (short_fixers or short_formatters or short_parallel) and not execute_with_cleanup(
+            short_fixers, short_formatters, short_parallel, jobs=min(config["jobs"], 2)
+        ):
+            skip([*slot_formatters, *slot_parallel])
+            return collected
+        if slot_fixers or slot_formatters or slot_parallel:
             with pyfltr.command.execution_slot.hold(
                 priority=slot_priority,
-                short=slot_short,
                 should_abort=hooks.is_interrupted,
                 on_wait=_notify_slot_wait,
                 on_wait_interval=on_wait_interval if reporter is not None or hooks.on_slot_wait is not None else None,
             ):
-                execute_with_cleanup(fixers, formatters, parallel)
+                execute_with_cleanup(slot_fixers, slot_formatters, slot_parallel)
     except pyfltr.command.execution_slot.WaitAborted as error:
         completed = {result.command for result in collected}
-        skip([command for command in [*formatters, *parallel] if command not in completed], reason=str(error) or None)
+        skip([command for command in [*slot_formatters, *slot_parallel] if command not in completed], reason=str(error) or None)
         flush_fix_failures()
     return collected
 

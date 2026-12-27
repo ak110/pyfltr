@@ -4,6 +4,7 @@ from pyfltr.tool_types import BinToolSpec, CommandInfo
 COMMANDS: dict[str, CommandInfo] = {
     "prettier": CommandInfo(
         type="formatter",
+        short_static=True,
         fixed_cost=1.5,
         per_file_cost=0.02,
         targets=[
@@ -36,6 +37,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "ruff-format": CommandInfo(
         type="formatter",
+        short_static=True,
         fixed_cost=0.02,
         python_bin="ruff",
         language="python",
@@ -53,6 +55,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "uv-sort": CommandInfo(
         type="formatter",
+        short_static=True,
         targets="pyproject.toml",
         fixed_cost=0.2,
         python_bin="uv-sort",
@@ -67,6 +70,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "shfmt": CommandInfo(
         type="formatter",
+        short_static=True,
         targets="*.sh",
         subproject_aware=False,
         bin_spec=BinToolSpec(bin_name="shfmt"),
@@ -84,6 +88,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "taplo": CommandInfo(
         type="formatter",
+        short_static=True,
         targets="*.toml",
         glob_operands=True,
         fixed_cost=0.3,

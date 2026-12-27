@@ -124,10 +124,9 @@ def test_child_process_inherits_owner(tmp_path: pathlib.Path, lock_dir: pathlib.
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linuxの壁時計補正と/procの同一性照合")
-@pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("clock_shift", [-9, 9])
 def test_clock_correction_preserves_liveness_and_inheritance(
-    tmp_path: pathlib.Path, lock_dir: pathlib.Path, legacy: bool, clock_shift: int
+    tmp_path: pathlib.Path, lock_dir: pathlib.Path, clock_shift: int
 ) -> None:
     script = tmp_path / "child.py"
     script.write_text(_CHILD_SCRIPT, encoding="utf-8")
@@ -135,9 +134,6 @@ def test_clock_correction_preserves_liveness_and_inheritance(
         path = lock_dir / "execution.owner.json"
         record = json.loads(path.read_text(encoding="utf-8"))
         record["create_time"] += clock_shift
-        if legacy:
-            record.pop("boot_id")
-            record.pop("linux_start_time")
         path.write_text(json.dumps(record), encoding="utf-8")
         owner = pyfltr.command.execution_slot.read_owner(lock_dir)
         assert owner is not None and owner.is_alive()
@@ -523,19 +519,6 @@ def test_slot_count_rejects_out_of_range(monkeypatch: pytest.MonkeyPatch, lock_d
 
 
 @pytest.mark.timeout(120)
-def test_short_reservation_does_not_open_a_second_slot(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, lock_dir: pathlib.Path
-) -> None:
-    monkeypatch.setenv(pyfltr.command.execution_slot.RESERVE_SHORT_SLOT_ENV, "1")
-    with (
-        _holder(tmp_path, lock_dir),
-        pytest.raises(pyfltr.command.execution_slot.WaitAborted),
-        pyfltr.command.execution_slot.hold(lock_dir=lock_dir, short=True, should_abort=lambda: True),
-    ):
-        pytest.fail("総枠1では短い検証も空きを待つ")
-
-
-@pytest.mark.timeout(120)
 def test_two_slots_let_second_process_enter_and_third_wait(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, lock_dir: pathlib.Path
 ) -> None:
@@ -560,16 +543,13 @@ def test_two_slots_let_second_process_enter_and_third_wait(
 
 
 @pytest.mark.timeout(120)
-@pytest.mark.parametrize("reserve_short", [False, True])
 def test_child_inherits_owner_of_second_slot(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, lock_dir: pathlib.Path, reserve_short: bool
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, lock_dir: pathlib.Path
 ) -> None:
     monkeypatch.delenv(pyfltr.command.execution_slot.SLOTS_ENV)
-    if reserve_short:
-        monkeypatch.setenv(pyfltr.command.execution_slot.RESERVE_SHORT_SLOT_ENV, "1")
     script = tmp_path / "child.py"
     script.write_text(_CHILD_SCRIPT, encoding="utf-8")
-    with _holder(tmp_path, lock_dir), pyfltr.command.execution_slot.hold(lock_dir=lock_dir, short=reserve_short):
+    with _holder(tmp_path, lock_dir), pyfltr.command.execution_slot.hold(lock_dir=lock_dir):
         completed = subprocess.run(
             [sys.executable, str(script), str(lock_dir)],
             capture_output=True,

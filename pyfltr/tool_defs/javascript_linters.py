@@ -53,6 +53,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "biome": CommandInfo(
         type="linter",
+        short_static=True,
         targets=[*JS_COMMON_TARGETS, "*.json", "*.jsonc", "*.css"],
         js_bin="biome",
         pnpx_package="@biomejs/biome",
@@ -92,6 +93,7 @@ COMMANDS: dict[str, CommandInfo] = {
         parser=FunctionRef[[str], list[ErrorLocation]]("pyfltr.parsing.native", "parse_oxlint_json"),
         structured_output=("oxlint-structured", StructuredOutputSpec(inject=["--format=json"], conflicts=["--format", "-f"])),
         type="linter",
+        short_static=True,
         targets=[*JS_COMMON_TARGETS, "*.vue", "*.svelte"],
         fixed_cost=0.7,
         js_bin="oxlint",

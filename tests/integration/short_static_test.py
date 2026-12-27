@@ -47,16 +47,26 @@ def test_short_static_checks_finish_while_both_slots_are_held(tmp_path: pathlib.
                     "p.write_text(p.read_text().replace('value=1', 'value = 1'), encoding='utf-8')",
                 ],
                 "targets": "*.py",
+                "short-static": True,
+            },
+            "no-filename-short": {
+                "type": "linter",
+                "path": sys.executable,
+                "args": ["-c", "import pathlib; pathlib.Path('no-filename-ran').touch()"],
+                "targets": "*.py",
+                "pass-filenames": False,
+                "short-static": True,
             },
         },
     )
     path = sample / "sample.py"
     (sample / "ignored.py").write_text("value=1\n", encoding="utf-8")
     path.write_text("value=1\n", encoding="utf-8")
-    check = helper.pyfltr_argv("run", commands="local-format,comment-check")
+    check = helper.pyfltr_argv("run", commands="local-format,comment-check,no-filename-short")
     targets = [path.name, "ignored.py"]
-    fast = [*check[:-1], "--short-static=local-format,comment-check", *targets]
-    long_check = [*helper.pyfltr_argv("run")[:-1], "--short-static=slot-probe", "sample.txt"]
+    auto_fast = [*check[:-1], *targets]
+    compat_fast = [*check[:-1], "--short-static=local-format,comment-check", *targets]
+    long_check = [*helper.pyfltr_argv("run")[:-1], "sample.txt"]
 
     with helper.start(helper.pyfltr_argv("run"), first) as a, helper.start(helper.pyfltr_argv("run"), second) as b:
         helper.wait_for(
@@ -65,12 +75,13 @@ def test_short_static_checks_finish_while_both_slots_are_held(tmp_path: pathlib.
             observed=lambda: helper.describe(log, a, b),
         )
         try:
-            with helper.start(fast, sample) as good:
+            with helper.start(auto_fast, sample) as good:
                 assert good.wait(timeout=30) == 0, good.stdout + good.stderr
                 assert path.read_text(encoding="utf-8") == "value = 1\n"
                 assert (sample / "ignored.py").read_text(encoding="utf-8") == "value=1\n"
+                assert (sample / "no-filename-ran").is_file()
             path.write_text("value = 1  # 値は1です。\n", encoding="utf-8")
-            with helper.start(fast, sample) as invalid:
+            with helper.start(compat_fast, sample) as invalid:
                 assert invalid.wait(timeout=30) == 1, invalid.stdout + invalid.stderr
                 assert "sample.py" in invalid.stdout
             with helper.start(long_check, sample) as waiter:
@@ -82,9 +93,6 @@ def test_short_static_checks_finish_while_both_slots_are_held(tmp_path: pathlib.
                 assert "sample" not in helper.intervals(log)
                 release.touch()
                 assert waiter.wait(timeout=30) == 0, waiter.stdout + waiter.stderr
-            with helper.start([*check[:-1], *targets], sample) as bad:
-                assert bad.wait(timeout=30) == 1, bad.stdout + bad.stderr
-                assert "sample.py" in bad.stdout
         finally:
             release.touch()
         assert a.wait(timeout=30) == 0
@@ -92,7 +100,7 @@ def test_short_static_checks_finish_while_both_slots_are_held(tmp_path: pathlib.
 
 
 @pytest.mark.timeout(105)
-def test_pytest_waits_after_short_static_stage(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pytest_waits_after_short_static_stage_without_flag(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "2")
     log = tmp_path / "intervals.log"
     release = tmp_path / "release"
@@ -122,7 +130,7 @@ def test_pytest_waits_after_short_static_stage(tmp_path: pathlib.Path, monkeypat
                 expected="共有枠を2つとも保持する",
                 observed=lambda: helper.describe(log, a, b),
             )
-            with helper.start([*check[:-1], "--short-static=comment-check", "example_test.py"], sample) as mixed:
+            with helper.start([*check[:-1], "example_test.py"], sample) as mixed:
                 helper.wait_for(
                     lambda: pyfltr.command.execution_slot.waiter_count() == 1,
                     expected="静的検査が完了してpytestが共有枠を待つ",
@@ -142,7 +150,7 @@ def test_pytest_waits_after_short_static_stage(tmp_path: pathlib.Path, monkeypat
 
 
 @pytest.mark.timeout(105)
-def test_short_static_allows_textlint_and_markdownlint_and_waits_when_out_of_scope(
+def test_short_static_runs_fast_automatically_and_waits_when_out_of_scope(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "2")
@@ -198,16 +206,26 @@ def test_short_static_allows_textlint_and_markdownlint_and_waits_when_out_of_sco
     for index, doc in enumerate(docs):
         doc.write_text("# NG\n" if index == 0 else "# ok\n", encoding="utf-8")
 
+    fast_argv = [
+        sys.executable,
+        "-m",
+        "pyfltr",
+        "fast",
+        "--output-format=jsonl",
+        "--no-ui",
+        "--no-fix",
+        "--no-always-targets",
+        "--no-cache",
+        "doc0.md",
+    ]
     base_argv = [
         *helper.pyfltr_argv("run", commands="textlint,markdownlint")[:-1],
         "--no-fix",
         "--no-always-targets",
         "--no-cache",
     ]
-    short_argv = [*base_argv, "--short-static=textlint,markdownlint", "doc0.md"]
-    no_flag_argv = [*base_argv, "doc0.md"]
-    nine_files_argv = [*base_argv, "--short-static=textlint,markdownlint", *(doc.name for doc in docs)]
-    dir_argv = [*base_argv, "--short-static=textlint,markdownlint", "."]
+    nine_files_argv = [*base_argv, *(doc.name for doc in docs)]
+    dir_argv = [*base_argv, "."]
 
     def _diagnostics(run: helper.Run) -> list[tuple[str, str, list[dict]]]:
         return sorted(
@@ -223,14 +241,13 @@ def test_short_static_allows_textlint_and_markdownlint_and_waits_when_out_of_sco
                 expected="共有枠を2つとも保持する",
                 observed=lambda: helper.describe(log, a, b),
             )
-            with helper.start(short_argv, sample) as short_run:
+            with helper.start(fast_argv, sample) as short_run:
                 short_rc = short_run.wait(timeout=30)
                 assert short_rc == 1, short_run.stdout + short_run.stderr
                 short_diags = _diagnostics(short_run)
                 assert [cmd for cmd, _, _ in short_diags] == ["markdownlint", "textlint"]
 
             for label, waiting_argv in (
-                ("--short-static未指定", no_flag_argv),
                 ("対象9件", nine_files_argv),
                 ("ディレクトリ指定", dir_argv),
             ):
@@ -251,8 +268,3 @@ def test_short_static_allows_textlint_and_markdownlint_and_waits_when_out_of_sco
             release.touch()
         assert a.wait(timeout=30) == 0
         assert b.wait(timeout=30) == 0
-
-    with helper.start(no_flag_argv, sample) as slotted_run:
-        slotted_rc = slotted_run.wait(timeout=30)
-        assert slotted_rc == short_rc, slotted_run.stdout + slotted_run.stderr
-        assert _diagnostics(slotted_run) == short_diags

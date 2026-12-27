@@ -4,7 +4,6 @@ __lazy_modules__ = ["psutil"]
 import collections.abc
 import contextlib
 import dataclasses
-import itertools
 import json
 import logging
 import os
@@ -29,23 +28,14 @@ DEFAULT_SLOTS = 2
 """同時に外部ツールを実行できる独立した検証の既定の上限。"""
 SLOTS_ENV = "PYFLTR_EXECUTION_SLOTS"
 """上限を`DEFAULT_SLOTS`以下へ下げる環境変数。資源が不足するホストで1件ずつに戻す退避手段である。"""
-RESERVE_SHORT_SLOT_ENV = "PYFLTR_RESERVE_SHORT_SLOT"
 _QUEUE_FILENAME = "execution.queue.lock"
 _MULTI_SLOT_MARK = "m"
-"""複数の枠を扱う実装の要求ファイル名に入れる目印。枠を1つだけ扱う実装の要求（`execution.wait-<連番>-<乱数>`）と区別する。"""
+"""3.37.0など複数枠を扱う既存版と要求ファイル名の形式を揃える目印。 pyfltr: allow-comment"""
 _PRIORITY_MARK = "priority"
-_NORMAL_MARK = "normal"
-_SHORT_MARK = "short"
-_Admission = typing.Literal["normal", "short"]
 _POLL_INTERVAL = 0.2
 """待機中の再試行間隔（秒）。解放から次の取得までの遅れと、待機中の負荷の釣り合いで選ぶ。"""
 _CREATE_TIME_TOLERANCE = 1.0
 """保持者記録とプロセスの生成時刻を同一とみなす差（秒）。pidの再利用を取り違えないための判定に使う。"""
-_SEQUENCE_STEP = 2**20
-"""末尾へ登録する要求の連番の間隔。
-
-区切りで枠を譲って取り直す実装は新規要求を取り直し要求の前の空き番号へ置くため、その実装と同じ保存先を共有しても登録順を保てるよう間隔を空ける。
-"""
 
 _local = threading.local()
 
@@ -62,9 +52,7 @@ class SlotOwner:
 
     def is_alive(self) -> bool:
         try:
-            if sys.platform == "linux":
-                if self.linux_start_time is None:
-                    return psutil.pid_exists(self.pid)
+            if sys.platform == "linux" and self.linux_start_time is not None:
                 return _linux_identity(self.pid) == (self.boot_id, self.linux_start_time)
             return abs(psutil.Process(self.pid).create_time() - self.create_time) < _CREATE_TIME_TOLERANCE
         except (psutil.Error, OSError, ValueError, IndexError):
@@ -126,9 +114,7 @@ def hold(
     on_wait_interval: WaitIntervalCallback | None = None,
     lock_dir: pathlib.Path | None = None,
     priority: bool = False,
-    short: bool = False,
 ) -> collections.abc.Generator[None, None, None]:
-    """共有の実行枠を保有する。短時間と確認した検証だけが `short=True` を渡す。 pyfltr: allow-comment"""
     if getattr(_local, "depth", 0):
         _local.depth += 1
         try:
@@ -139,15 +125,10 @@ def hold(
 
     directory = lock_dir if lock_dir is not None else default_lock_dir()
     slots = [_slot_paths(directory, index) for index in range(slot_count())]
-    admission: _Admission | None = None
-    if len(slots) > 1 and os.environ.get(RESERVE_SHORT_SLOT_ENV) == "1":
-        admission = "short" if short else "normal"
     held: list[tuple[pyfltr.file_lock.FileLock, pathlib.Path]] = []
 
     def acquire() -> bool:
-        slot = _acquire(
-            directory, slots, label=label, should_abort=should_abort, on_wait=on_wait, priority=priority, admission=admission
-        )
+        slot = _acquire(directory, slots, label=label, should_abort=should_abort, on_wait=on_wait, priority=priority)
         if slot is not None:
             held.append(slot)
         return slot is not None
@@ -232,15 +213,11 @@ def _sequence(path: pathlib.Path) -> int:
 
 
 @contextlib.contextmanager
-def _request(
-    directory: pathlib.Path, *, priority: bool, admission: _Admission | None
-) -> collections.abc.Generator[pathlib.Path, None, None]:
+def _request(directory: pathlib.Path, *, priority: bool) -> collections.abc.Generator[pathlib.Path, None, None]:
     with _queue_guard(directory):
         waiters = _waiters(directory)
-        sequence = _sequence(waiters[-1]) + _SEQUENCE_STEP if waiters else _SEQUENCE_STEP
+        sequence = _sequence(waiters[-1]) + 1 if waiters else 1
         marker = f"{_MULTI_SLOT_MARK}-{_PRIORITY_MARK}" if priority else _MULTI_SLOT_MARK
-        if admission is not None:
-            marker += f"-{_SHORT_MARK if admission == 'short' else _NORMAL_MARK}"
         with tempfile.NamedTemporaryFile(
             prefix=f"execution.wait-{sequence:020d}-{marker}-", dir=directory, delete=False
         ) as file:
@@ -258,11 +235,6 @@ def _request(
             request_lock.release(remove=True)
 
 
-def _is_legacy_request(path: pathlib.Path) -> bool:
-    parts = path.name.split("-")
-    return not (len(parts) >= 4 and parts[2] == _MULTI_SLOT_MARK)
-
-
 def _is_priority_request(path: pathlib.Path) -> bool:
     parts = path.name.split("-", 4)
     return len(parts) == 5 and parts[2:4] == [_MULTI_SLOT_MARK, _PRIORITY_MARK]
@@ -271,41 +243,8 @@ def _is_priority_request(path: pathlib.Path) -> bool:
 def _eligible_slots(waiters: list[pathlib.Path], request: pathlib.Path, count: int) -> range:
     if request not in waiters:
         return range(0)
-    # 枠を1つだけ扱う実装は到着順で判定する。これをまたいで並べ替えると互いに待ち得る。 pyfltr: allow-comment
-    ordered = [
-        path
-        for legacy, group in itertools.groupby(waiters, key=_is_legacy_request)
-        for path in (group if legacy else sorted(group, key=lambda item: not _is_priority_request(item)))
-    ]
-    ahead = ordered[: ordered.index(request)]
-    if not ahead:
-        return range(count)
-    if all(_is_legacy_request(path) for path in ahead):
-        return range(1, count)
-    return range(0)
-
-
-def _admission_mark(path: pathlib.Path) -> str | None:
-    parts = path.name.split("-")
-    if len(parts) >= 5 and parts[2] == _MULTI_SLOT_MARK and parts[-2] in {_NORMAL_MARK, _SHORT_MARK}:
-        return parts[-2]
-    return None
-
-
-def _candidates(
-    waiters: list[pathlib.Path], request: pathlib.Path, count: int, admission: _Admission | None
-) -> collections.abc.Iterable[int]:
-    if admission is None:
-        return _eligible_slots(waiters, request, count)
-
-    marked = [(path, _admission_mark(path)) for path in waiters]
-    if admission == "normal":
-        return _eligible_slots([path for path, mark in marked if mark != _SHORT_MARK], request, 1)
-
-    short_queue = [path for path, mark in marked if mark != _NORMAL_MARK]
-    eligible = _eligible_slots(short_queue, request, count)
-    normal_waiting = any(mark == _NORMAL_MARK for _, mark in marked)
-    return tuple(index for index in reversed(eligible) if index != 0 or not normal_waiting)
+    ordered = sorted(waiters, key=lambda item: not _is_priority_request(item))
+    return range(count) if ordered[0] == request else range(0)
 
 
 def waiter_count(lock_dir: pathlib.Path | None = None) -> int:
@@ -339,9 +278,8 @@ def _acquire(
     should_abort: collections.abc.Callable[[], bool] | None,
     on_wait: collections.abc.Callable[[SlotOwner | None], None] | None,
     priority: bool,
-    admission: _Admission | None,
 ) -> tuple[pyfltr.file_lock.FileLock, pathlib.Path] | None:
-    with _request(directory, priority=priority, admission=admission) as request:
+    with _request(directory, priority=priority) as request:
         notified = False
         while True:
             owners = read_owners(directory)
@@ -349,7 +287,7 @@ def _acquire(
                 return None
             with _queue_guard(directory):
                 waiters = _waiters(directory)
-                for index in _candidates(waiters, request, len(slots), admission):
+                for index in _eligible_slots(waiters, request, len(slots)):
                     lock_path, owner_path = slots[index]
                     lock = pyfltr.file_lock.FileLock(lock_path)
                     if not lock.try_acquire():
@@ -387,7 +325,7 @@ def _write_owner(owner_path: pathlib.Path, label: str | None) -> None:
 def _read_owner(owner_path: pathlib.Path) -> SlotOwner | None:
     try:
         raw: typing.Any = json.loads(owner_path.read_text(encoding="utf-8"))
-        owner = SlotOwner(
+        return SlotOwner(
             pid=int(raw["pid"]),
             create_time=float(raw["create_time"]),
             cwd=str(raw["cwd"]),
@@ -396,13 +334,6 @@ def _read_owner(owner_path: pathlib.Path) -> SlotOwner | None:
             linux_start_time=None if raw.get("linux_start_time") is None else int(raw["linux_start_time"]),
             boot_id=None if raw.get("boot_id") is None else str(raw["boot_id"]),
         )
-        if sys.platform == "linux" and owner.linux_start_time is None:
-            with contextlib.suppress(OSError, ValueError, IndexError):
-                identity = _linux_identity(owner.pid)
-                lock_path = owner_path.with_name(owner_path.name.replace(".owner.json", ".lock"))
-                if _linux_holds_lock(owner.pid, lock_path) and _linux_identity(owner.pid) == identity:
-                    owner = dataclasses.replace(owner, boot_id=identity[0], linux_start_time=identity[1])
-        return owner
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError):
         return None
 
@@ -442,26 +373,6 @@ def _linux_is_ancestor(owner: SlotOwner) -> bool:
             expected_start = parent[1]
     except (OSError, ValueError, IndexError):
         return False
-
-
-def _linux_holds_lock(pid: int, lock_path: pathlib.Path) -> bool:
-    stat = lock_path.stat()
-    for info in pathlib.Path(f"/proc/{pid}/fdinfo").iterdir():
-        try:
-            lines = info.read_text(encoding="ascii").splitlines()
-        except FileNotFoundError:
-            continue
-        for line in lines:
-            fields = line.split()
-            if len(fields) != 9 or fields[:1] != ["lock:"] or fields[2:5] != ["FLOCK", "ADVISORY", "WRITE"]:
-                continue
-            major, minor, inode = fields[6].split(":")
-            # os.major / os.minorはPOSIX専用でWindows型スタブに未定義。この関数はLinuxからだけ呼ぶ。
-            dev_major = os.major(stat.st_dev)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
-            dev_minor = os.minor(stat.st_dev)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
-            if (int(fields[5]), int(major, 16), int(minor, 16), int(inode)) == (pid, dev_major, dev_minor, stat.st_ino):
-                return True
-    return False
 
 
 def _is_ancestor(owner: SlotOwner) -> bool:

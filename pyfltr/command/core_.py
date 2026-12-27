@@ -109,6 +109,7 @@ class ExecutionBaseContext:
     偽のとき、fix段で実行したツールは同じ実行の通常の段でも必ず実行される。
     textlintのfix段はこれを前提に、通常の段と重複する検査を省く（`pyfltr.command.textlint_fix`）。
     """
+    short_static_scope: bool = False
     short_static: frozenset[str] = frozenset()
     _temporary_directory_stack: contextlib.ExitStack | None = dataclasses.field(default=None, init=False, repr=False)
     _temporary_directory_path: pathlib.Path | None = dataclasses.field(default=None, init=False, repr=False)

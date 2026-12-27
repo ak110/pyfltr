@@ -50,7 +50,6 @@ def _isolate_mypy_cache_env(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _isolate_execution_slots_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(pyfltr.command.execution_slot.SLOTS_ENV, raising=False)
-    monkeypatch.delenv(pyfltr.command.execution_slot.RESERVE_SHORT_SLOT_ENV, raising=False)
 
 
 real_get_mise_active_tools = pyfltr.command.mise.get_mise_active_tools

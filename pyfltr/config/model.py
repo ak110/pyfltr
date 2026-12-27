@@ -249,6 +249,17 @@ def register_command_subproject_aware_defaults(
 register_command_subproject_aware_defaults(DEFAULT_CONFIG, pyfltr.tools.BUILTIN_COMMANDS)
 
 
+def register_command_short_static_defaults(
+    defaults: dict[str, typing.Any],
+    builtin_commands: dict[str, pyfltr.tool_types.CommandInfo],
+) -> None:
+    for command, info in builtin_commands.items():
+        defaults[f"{command}-short-static"] = info.short_static
+
+
+register_command_short_static_defaults(DEFAULT_CONFIG, pyfltr.tools.BUILTIN_COMMANDS)
+
+
 def resolve_subproject_aware(values: dict[str, typing.Any], command: str, default: bool) -> bool:
     raw = command_setting(values, command, "subproject-aware", default)
     if isinstance(raw, bool):

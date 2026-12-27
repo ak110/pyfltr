@@ -42,21 +42,27 @@ class PreparedTargets:
     unmet: list[str]
 
 
-def short_static_commands(
-    args: pyfltr.run_options.RunOptions, base_ctx: pyfltr.command.core_.ExecutionBaseContext
-) -> frozenset[str]:
-    if not args.short_static or not 1 <= len(args.targets) <= 8:
-        return frozenset()
+def is_short_static_scope(args: pyfltr.run_options.RunOptions, base_ctx: pyfltr.command.core_.ExecutionBaseContext) -> bool:
+    if not 1 <= len(args.targets) <= 8:
+        return False
     if args.changed_since is not None or args.only_failed or args.slot_priority or any(args.command_arguments.values()):
-        return frozenset()
+        return False
     try:
         root = base_ctx.start_cwd.resolve()
         files = {(root / target).resolve(strict=True) for target in args.targets}
         if any(not path.is_relative_to(root) or not path.is_file() for path in files):
-            return frozenset()
+            return False
         if any((root / path).resolve() not in files for path in base_ctx.all_files):
-            return frozenset()
+            return False
     except (OSError, RuntimeError):
+        return False
+    return True
+
+
+def short_static_commands(
+    args: pyfltr.run_options.RunOptions, base_ctx: pyfltr.command.core_.ExecutionBaseContext
+) -> frozenset[str]:
+    if not args.short_static or not is_short_static_scope(args, base_ctx):
         return frozenset()
     return frozenset(name.strip() for name in args.short_static.split(",") if name.strip())
 
