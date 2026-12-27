@@ -158,15 +158,35 @@ def _prepare_output(
 ) -> None:
     destination: pathlib.Path | None = args.output_file
     if destination is not None and output_format != "text":
-        if destination.is_file():
-            stat = destination.stat()
-            overlaps = any(path.exists() and os.path.samestat(stat, path.stat()) for path in paths)
-        else:
-            overlaps = args.undo and destination.resolve() in (path.resolve() for path in paths)
+        try:
+            if ".." in destination.parts:
+                args.output_file = (
+                    pathlib.Path(os.path.abspath(destination)) if output_format == "jsonl" else destination.resolve()
+                )
+            overlaps = _output_overlaps(args.output_file, paths, undo=args.undo)
+        except (OSError, RuntimeError) as exc:
+            parser.exit(
+                1, f"エラー: 出力先 {destination} を確認できません（{exc}）。`--output-file`に別のパスを指定してください。\n"
+            )
         if overlaps:
             parser.exit(1, f"エラー: {destination} は操作の対象です。`--output-file`には別のファイルを指定してください。\n")
     if output_format == "jsonl":
         pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
+
+
+def _output_overlaps(destination: pathlib.Path, paths: list[pathlib.Path], *, undo: bool) -> bool:
+    try:
+        stat = destination.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        if not undo:
+            return False
+        resolved = destination.resolve()
+        return any(path.resolve() == resolved for path in paths)
+    for path in paths:
+        with contextlib.suppress(FileNotFoundError):
+            if os.path.samestat(stat, path.stat()):
+                return True
+    return False
 
 
 def _execute_replace(

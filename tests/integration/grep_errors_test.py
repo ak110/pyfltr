@@ -242,13 +242,15 @@ def test_replace_output_overlaps_target(tmp_path: pathlib.Path, capsys: pytest.C
         message = capsys.readouterr().err
         assert str(destination) in message and "--output-file" in message and "別のファイル" in message
 
-    for destination, source in [(target, target), (link, target), (target, tmp_path)]:
+    nested = tmp_path / "new" / ".." / target.name
+    for destination, source in [(target, target), (link, target), (target, tmp_path), (nested, target)]:
         reject(destination, "abc", "x", str(source))
         assert target.read_bytes() == b"abc"
 
     assert pyfltr.cli.main.run(["replace", "abc", "x", str(target), "--output-format=json"]) == 0
     replace_id = json.loads(capsys.readouterr().out)["summary"]["replace_id"]
     reject(target, "--undo", replace_id)
+    reject(nested, "--undo", replace_id)
     assert target.read_bytes() == b"x"
 
 
