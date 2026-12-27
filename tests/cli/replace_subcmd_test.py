@@ -1146,20 +1146,37 @@ def test_replace_aborts_all_when_auto_cp932_cannot_encode_replacement(
     assert cp932_file.read_bytes() == cp932_original
 
 
+@pytest.mark.parametrize("extra_args", [["--dry-run"], [], ["--within", "ANCHOR"]])
 def test_replace_skips_undecodable_file_like_grep(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    extra_args: list[str],
 ) -> None:
     broken = tmp_path / "broken.bin"
-    cp932_file = tmp_path / "ok.cmd"
+    utf8_file = tmp_path / "ok_utf8.txt"
+    cp932_file = tmp_path / "ok_cp932.cmd"
     broken.write_bytes(b"\x81")
-    cp932_file.write_bytes("日本語 foo\r\n".encode("cp932"))
+    utf8_original = "ANCHOR 日本語 foo\n".encode()
+    cp932_original = "ANCHOR 日本語 foo\r\n".encode("cp932")
+    utf8_file.write_bytes(utf8_original)
+    cp932_file.write_bytes(cp932_original)
     monkeypatch.chdir(tmp_path)
 
-    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--output-format=jsonl", str(tmp_path)]) == 1
+    assert pyfltr.cli.main.run(["grep", "foo", "--output-format=jsonl", str(tmp_path)]) == 0
+    capsys.readouterr()
+
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", *extra_args, "--output-format=jsonl", str(tmp_path)]) == 0
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     warnings = [record for record in records if record["kind"] == "warning"]
     assert len(warnings) == 1
     assert "broken.bin" in warnings[0]["msg"]
-    assert cp932_file.read_bytes() == "日本語 bar\r\n".encode("cp932")
+    summary = records[-1]
+    assert summary["files_changed"] == 2
+    assert summary["total_replacements"] == 2
+    if "--dry-run" in extra_args:
+        assert utf8_file.read_bytes() == utf8_original
+        assert cp932_file.read_bytes() == cp932_original
+    else:
+        assert utf8_file.read_bytes() == "ANCHOR 日本語 bar\n".encode()
+        assert cp932_file.read_bytes() == "ANCHOR 日本語 bar\r\n".encode("cp932")

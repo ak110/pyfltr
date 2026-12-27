@@ -327,7 +327,10 @@ def execute_replace(
                     encoding=request.encoding,
                     whole_text=whole_text,
                 )
-        except (UnicodeDecodeError, OSError) as exc:
+        except UnicodeDecodeError as exc:
+            pyfltr.grep_.scanner.emit_read_failure_warning("replace", file, exc, encoding=request.encoding)
+            continue
+        except OSError as exc:
             pyfltr.grep_.scanner.emit_read_failure_warning("replace", file, exc, encoding=request.encoding)
             read_failures += 1
             continue
