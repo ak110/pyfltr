@@ -8,9 +8,10 @@ VALID_OUTPUT_FORMATS: frozenset[str] = frozenset(OUTPUT_FORMATS)
 
 class OutputFileError(Exception):
     def __init__(self, output_file: pathlib.Path, error: OSError) -> None:
+        blocking = next((parent for parent in output_file.parents if parent.exists() and not parent.is_dir()), None)
+        cause = f"{blocking}はディレクトリではありません" if blocking is not None else error.strerror or str(error)
         super().__init__(
-            f"結果を保存できません: {output_file}（{error.strerror or error}）。"
-            "`--output-file`には、書き込めるファイルのパスを指定してください。"
+            f"結果を保存できません: {output_file}（{cause}）。`--output-file`には、書き込めるファイルのパスを指定してください。"
         )
 
 

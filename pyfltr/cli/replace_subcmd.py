@@ -452,8 +452,10 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
             },
             args.output_file,
             next_step=(
-                f"取り消しは実行済みです（復元{len(restored)}件、見送り{len(skipped)}件）。"
-                f"{'' if skipped else '同じ取り消しは再実行せず、'}`git diff`で内容を確認してください。"
+                "取り消しは中断し、ファイルは変更していません。上の警告に対処し、出力先も直してから再実行してください。"
+                if skipped
+                else f"取り消しは実行済みです（{len(restored)}件のファイルを復元）。"
+                "同じ取り消しは再実行せず、`git diff`で内容を確認してください。"
             ),
         )
         if not saved:

@@ -117,6 +117,7 @@ def test_unsaved_json_guides_next_step(
         captured = capsys.readouterr()
         assert not captured.out
         assert "結果を保存できません" in captured.err and "--output-file" in captured.err
+        assert ("sample.txtはディレクトリではありません" in captured.err) == destination.startswith("sample.txt/")
         return captured.err
 
     for args in (["grep", "abc", "."], ["replace", "abc", "x", ".", "--dry-run"], ["replace", "none", "x", "."]):
@@ -135,7 +136,12 @@ def test_unsaved_json_guides_next_step(
 
     message = run_unsaved("replace", "--undo", replace_id)
     assert target.read_bytes() == b"abc\n"
-    assert "取り消しは実行済みです（復元1件、見送り0件）" in message
+    assert "取り消しは実行済みです（1件のファイルを復元）" in message
+
+    target.write_bytes(b"edited\n")
+    message = run_unsaved("replace", "--undo", replace_id)
+    assert target.read_bytes() == b"edited\n"
+    assert "ファイルは変更していません" in message and "実行済み" not in message
 
 
 @pytest.mark.parametrize("arguments", [["--output-format=jsonl"], ["--output-format=sarif"], ["--plan"]])

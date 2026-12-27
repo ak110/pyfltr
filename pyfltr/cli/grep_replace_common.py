@@ -13,6 +13,8 @@ import pyfltr.grep_.scanner
 import pyfltr.output.auxiliary
 import pyfltr.output.logging_
 
+_RETRY_STEP = "出力先を直してから、同じコマンドを再実行してください。"
+
 
 def target_request(args: argparse.Namespace) -> pyfltr.grep_.operations.TargetRequest:
     return pyfltr.grep_.operations.TargetRequest.from_paths(
@@ -93,14 +95,18 @@ def open_jsonl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Non
             args.output_file or sys.stdout, stop_on_broken_pipe=args.subcommand == "grep"
         )
     except OSError as exc:
-        parser.exit(1, f"JSONLの出力先を開けません: {exc}。出力先のパスと書き込み権限を確認してください。\n")
+        if args.output_file is None:
+            raise
+        error = pyfltr.output.auxiliary.OutputFileError(args.output_file, exc)
+        unchanged = "ファイルは変更していません。" if args.subcommand == "replace" else ""
+        parser.exit(1, f"エラー: {error}\n{unchanged}{_RETRY_STEP}\n")
 
 
 def print_json(
     payload: dict[str, typing.Any],
     output_file: pathlib.Path | None,
     *,
-    next_step: str = "出力先を直してから、同じコマンドを再実行してください。",
+    next_step: str = _RETRY_STEP,
 ) -> bool:
     try:
         pyfltr.output.auxiliary.print_json(payload, output_file, indent=2)
