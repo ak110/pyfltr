@@ -108,7 +108,9 @@ def _masked_markdown_arguments(
     file_args: list[str] = []
     remap: dict[str, str] = {}
     for target in targets:
-        original_arg = pyfltr.paths.file_argument(target, cwd=subproject_cwd, start_cwd=start_cwd, glob_operands=glob_operands)
+        original_arg = pyfltr.paths.file_argument(
+            target, cwd=subproject_cwd, start_cwd=start_cwd, glob_operands=glob_operands, textlint=command == "textlint"
+        )
         if not _is_mask_target(command, target, headings, fix_stage=fix_stage):
             file_args.append(original_arg)
             continue
@@ -123,7 +125,11 @@ def _masked_markdown_arguments(
         )
         temporary_path.parent.mkdir(parents=True, exist_ok=True)
         temporary_path.write_text(masked, encoding="utf-8")
-        file_args.append(pyfltr.paths.literal_glob(str(temporary_path)) if glob_operands else str(temporary_path))
+        file_args.append(
+            pyfltr.paths.literal_glob(str(temporary_path), textlint=command == "textlint")
+            if glob_operands
+            else str(temporary_path)
+        )
         remap[str(temporary_path)] = str(target)
     return file_args, remap or None
 
@@ -427,7 +433,11 @@ def _prepare_execution_params(
         commandline.extend(file_args)
         cache_commandline.extend(
             pyfltr.paths.file_argument(
-                t, cwd=subproject_cwd, start_cwd=start_for_mask, glob_operands=command_info.glob_operands
+                t,
+                cwd=subproject_cwd,
+                start_cwd=start_for_mask,
+                glob_operands=command_info.glob_operands,
+                textlint=command == "textlint",
             )
             for t in targets
         )

@@ -58,21 +58,29 @@ def to_start_relative(
 
 
 def file_argument(
-    target: pathlib.Path, *, cwd: pathlib.Path | None, start_cwd: pathlib.Path, glob_operands: bool = False
+    target: pathlib.Path,
+    *,
+    cwd: pathlib.Path | None,
+    start_cwd: pathlib.Path,
+    glob_operands: bool = False,
+    textlint: bool = False,
 ) -> str:
     name = str(target) if cwd is None else _target_relative_to_cwd(target, cwd=cwd, start_cwd=start_cwd)
     if glob_operands:
-        name = literal_glob(name)
+        name = literal_glob(name, textlint=textlint)
     return f"./{name}" if name.startswith("-") else name
 
 
-# markdownlint-cli2とtextlintは`\`を区切りへ変え、textlintの波括弧の展開は`[{]`の中にも及ぶため、`{`は範囲で表す。 pyfltr: allow-comment
-_GLOB_LITERALS = str.maketrans({**{char: f"[{char}]" for char in "[*?(|"}, "{": "[z-|]"})
+_GLOB_LITERALS = str.maketrans({char: f"[{char}]" for char in "[*?(|{"})
+# textlintのbrace-expansionは「${」を展開せず、minimatchは文字クラス内の降順の範囲「z-$」を捨てる。 pyfltr: allow-comment
+_TEXTLINT_LITERALS = {**_GLOB_LITERALS, ord("{"): "[z-${]"}
 
 
-def literal_glob(path: str) -> str:
+def literal_glob(path: str, *, textlint: bool = False) -> str:
     """引数をglobとして読むツールへ、パスをそのままのファイル名として渡す表現を返す。 pyfltr: allow-comment"""
-    pattern = (normalize_separators(path) if os.name == "nt" else path).translate(_GLOB_LITERALS)
+    pattern = (normalize_separators(path) if os.name == "nt" else path).translate(
+        _TEXTLINT_LITERALS if textlint else _GLOB_LITERALS
+    )
     return f"./{pattern}" if pattern.startswith(("!", "#", ":")) else pattern
 
 

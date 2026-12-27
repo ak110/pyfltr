@@ -88,7 +88,15 @@ def test_glob_operands_name_the_file_itself(
 
     result = pyfltr.command.dispatcher.execute_command(command, _testconf.make_args(), ctx)
 
-    expected = ["./!x", "./#x", "[(]app)/page", "[[]id]/page", "a[z-|]b,c}", "e[(]f)", "plain"]
+    expected = [
+        "./!x",
+        "./#x",
+        "[(]app)/page",
+        "[[]id]/page",
+        "a[z-${]b,c}" if command == "textlint" else "a[{]b,c}",
+        "e[(]f)",
+        "plain",
+    ]
     assert run.call_count > 0
     for call in run.call_args_list:
         assert call.args[0][-len(names) :] == [f"{stem}{suffix}" for stem in expected]
