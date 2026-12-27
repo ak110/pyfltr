@@ -68,13 +68,16 @@ def _finish_text_output(
     ctx: RunOutputContext,
     results: list[pyfltr.command.core_.CommandResult],
     warnings: list[dict[str, typing.Any]],
-    output_format: typing.Literal["text", "github-annotations"],
+    output_format: str,
+    exit_code: int,
 ) -> None:
     pyfltr.output.render.render_results(
         results,
         ctx.config,
         include_details=ctx.include_details,
         output_format=output_format,
+        exit_code=exit_code,
+        subcommand=ctx.subcommand,
         warnings=warnings,
     )
 
@@ -96,8 +99,7 @@ class TextFormatter:
         exit_code: int,
         warnings: list[dict[str, typing.Any]],
     ) -> None:
-        del exit_code
-        _finish_text_output(ctx, results, warnings, "text")
+        _finish_text_output(ctx, results, warnings, "text", exit_code)
 
 
 class GitHubAnnotationsFormatter:
@@ -117,8 +119,7 @@ class GitHubAnnotationsFormatter:
         exit_code: int,
         warnings: list[dict[str, typing.Any]],
     ) -> None:
-        del exit_code
-        _finish_text_output(ctx, results, warnings, "github-annotations")
+        _finish_text_output(ctx, results, warnings, "github-annotations", exit_code)
 
 
 class JSONLFormatter:
@@ -163,13 +164,7 @@ class JSONLFormatter:
             missing_targets=pyfltr.warnings_.filtered_direct_files(reason="missing"),
             completion=ctx.completion,
         )
-        pyfltr.output.render.render_results(
-            results,
-            ctx.config,
-            include_details=ctx.include_details,
-            output_format="jsonl",
-            warnings=warnings if ctx.output_file is not None else [],
-        )
+        _finish_text_output(ctx, results, warnings if ctx.output_file is not None else [], "jsonl", exit_code)
 
 
 class SARIFFormatter:
@@ -203,13 +198,7 @@ class SARIFFormatter:
             run_id=ctx.run_id,
         )
         pyfltr.output.logging_.structured_logger.info(json.dumps(sarif, ensure_ascii=False, indent=2))
-        pyfltr.output.render.render_results(
-            results,
-            ctx.config,
-            include_details=ctx.include_details,
-            output_format="sarif",
-            warnings=warnings,
-        )
+        _finish_text_output(ctx, results, warnings, "sarif", exit_code)
 
 
 class CodeQualityFormatter:
@@ -234,16 +223,9 @@ class CodeQualityFormatter:
         exit_code: int,
         warnings: list[dict[str, typing.Any]],
     ) -> None:
-        del exit_code
         payload = pyfltr.output.code_quality.build_code_quality_payload(results)
         pyfltr.output.logging_.structured_logger.info(json.dumps(payload, ensure_ascii=False, indent=2))
-        pyfltr.output.render.render_results(
-            results,
-            ctx.config,
-            include_details=ctx.include_details,
-            output_format="code-quality",
-            warnings=warnings,
-        )
+        _finish_text_output(ctx, results, warnings, "code-quality", exit_code)
 
 
 FORMATTERS: dict[str, type[OutputFormatter]] = {

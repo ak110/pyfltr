@@ -31,6 +31,8 @@ def apply_filter(
     all_targets_operation = (
         "--only-failed を外して" if only_failed_option == "--only-failed" else "only_failed=False に変更して"
     )
+    if from_run is not None:
+        all_targets_operation = f"{from_run_option} の指定を外し、{all_targets_operation}"
     archive_unreadable_hint = (
         "キャッシュディレクトリの読み取り権限を確認してください。"
         f"解消できない場合は {all_targets_operation}全体を実行してください。"
@@ -90,8 +92,8 @@ def apply_filter(
     failed_tools = _collect_failed_tools(store, last_run.run_id, commands, hint=archive_unreadable_hint)
     if not failed_tools:
         _emit_skip_warning(
-            f"直前の run ({run_label}) に失敗したツールが無いため、実行をスキップしました。",
-            hint=f"再実行は不要です。全体を確認し直す場合は {all_targets_operation}実行してください。",
+            f"参照した run ({run_label}) で失敗したツールが今回の対象にないため、実行をスキップしました。",
+            hint=f"全体を確認し直す場合は {all_targets_operation}実行してください。",
         )
         return commands, None, True
 

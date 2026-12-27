@@ -45,12 +45,14 @@ def build_summary_guidance(
                 else f"Use '{launcher} show-run {run_id}' for full per-command output stored in the run archive."
             )
     if applied_fixes_present:
-        notice = "formatter/fix-stage rewrote files"
-        if exit_code == 0:
-            notice += "; re-running is not required for these changes."
-        elif exit_code == 1 and not failure_present and subcommand == "ci":
-            notice += "; ci failed because files changed. Please review the changes and re-run ci."
-        else:
-            notice += ". Please review the changes before retrying."
-        items.append(notice)
+        items.append(rewrite_notice(exit_code, failure_present=failure_present, subcommand=subcommand))
     return items
+
+
+def rewrite_notice(exit_code: int, *, failure_present: bool, subcommand: str | None) -> str:
+    notice = "formatter/fix-stage rewrote files"
+    if exit_code == 0:
+        return notice + "; re-running is not required for these changes."
+    if exit_code == 1 and not failure_present and subcommand == "ci":
+        return notice + "; ci failed because files changed. Please review the changes and re-run ci."
+    return notice + ". Please review the changes before retrying."

@@ -572,7 +572,7 @@ def test_run_cli_header_format_source_env_pyfltr(mocker, capsys, monkeypatch):
 @pytest.mark.asyncio
 async def test_formatter_guidance_matches_exit(mode, allow, expected, tmp_path, capsys):
     (tmp_path / "pyproject.toml").write_text('[tool.pyfltr]\npreset = "latest"\npython = true\n', encoding="utf-8")
-    for name in ("cli.py", "mcp.py"):
+    for name in ("cli.py", "mcp.py", "plain.py"):
         (tmp_path / name).write_text("import os\nx=1\n", encoding="utf-8")
     args = [mode, "--work-dir", str(tmp_path), "--commands=ruff-format", "--output-format=jsonl", "--no-quiet"]
     if allow:
@@ -595,8 +595,24 @@ async def test_formatter_guidance_matches_exit(mode, allow, expected, tmp_path, 
     assert "rewrote" in notice
     assert ("failed" in notice) == bool(expected)
     assert ("not required" in notice) == (expected == 0)
-    for name in ("cli.py", "mcp.py"):
+    assert pyfltr.cli.main.run([*args, "--output-format=text", str(tmp_path / "plain.py")]) == expected
+    text = capsys.readouterr().out
+    assert f"pyfltr exit: {expected}" in text
+    assert notice in text
+    for name in ("cli.py", "mcp.py", "plain.py"):
         assert (tmp_path / name).read_text(encoding="utf-8") == "x = 1\n"
+
+    assert pyfltr.cli.main.run([*args, "--only-failed", str(tmp_path / "plain.py")]) == 0
+    retry = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert retry[-1]["completion"] == "not_reached"
+    hint = next(r["hint"] for r in retry if r.get("source") == "only-failed")
+    assert "--only-failed" in hint and "不要" not in hint
+    skipped = await pyfltr.cli.mcp_run_tools.tool_run(
+        paths=["mcp.py"], commands=["ruff-format"], mode=mode, work_dir=str(tmp_path), only_failed=True, from_run=result.run_id
+    )
+    assert skipped.completion == "not_reached"
+    assert skipped.skipped_reason and "only_failed=False" in skipped.skipped_reason
+    assert "from_run" in skipped.skipped_reason and "不要" not in skipped.skipped_reason
 
 
 def test_command_record_non_formatted_no_status_hint(default_config):

@@ -8,6 +8,7 @@ import pyfltr.command.slow_tests
 import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.output.diagnostics
+import pyfltr.output.guidance
 import pyfltr.output.logging_
 import pyfltr.parsing.entry
 import pyfltr.tools
@@ -65,13 +66,14 @@ def render_results(
     include_details: bool,
     output_format: str = "text",
     exit_code: int = 0,
+    subcommand: str | None = None,
     commands: list[str] | None = None,
     files: int | None = None,
     warnings: list[dict[str, typing.Any]] | None = None,
     run_id: str | None = None,
     launcher_prefix: list[str] | None = None,
 ) -> None:
-    del exit_code, commands, files, run_id, launcher_prefix
+    del commands, files, run_id, launcher_prefix
     ordered = sorted(results, key=lambda r: pyfltr.tools.command_index(config.command_names, r.command))
     warnings = warnings or []
 
@@ -91,7 +93,7 @@ def render_results(
 
     _write_fully_excluded_files_section(pyfltr.warnings_.filtered_direct_files(reason="excluded"))
 
-    _write_summary(ordered)
+    _write_summary(ordered, exit_code, subcommand)
 
 
 def _write_warnings_section(warnings: list[dict[str, typing.Any]]) -> None:
@@ -121,9 +123,14 @@ def _write_fully_excluded_files_section(files: list[str]) -> None:
             text_logger.info(f"    {path}")
 
 
-def _write_summary(ordered_results: list[pyfltr.command.core_.CommandResult]) -> None:
+def _write_summary(ordered_results: list[pyfltr.command.core_.CommandResult], exit_code: int, subcommand: str | None) -> None:
     with lock:
         text_logger.info(f"{'-' * 10} summary {'-' * (72 - 10 - 9)}")
         for result in ordered_results:
             text_logger.info(f"    {result.command:<16s} {result.get_status_text()}")
+        if any(result.formatted or result.fixed_files for result in ordered_results):
+            notice = pyfltr.output.guidance.rewrite_notice(
+                exit_code, failure_present=any(result.failed for result in ordered_results), subcommand=subcommand
+            )
+            text_logger.info(f"    pyfltr exit: {exit_code}. {notice}")
         text_logger.info("-" * 72)
