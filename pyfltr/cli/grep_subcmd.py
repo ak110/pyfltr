@@ -299,7 +299,8 @@ def _execute_grep(
             }
         if warning_records:
             payload["warnings"] = warning_records
-        pyfltr.cli.grep_replace_common.print_json(payload, args.output_file)
+        if not pyfltr.cli.grep_replace_common.print_json(payload, args.output_file):
+            return 1
     else:
         pyfltr.grep_.text_render.render_filtered_sections(
             warnings=pyfltr.warnings_.collected_warnings(),

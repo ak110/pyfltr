@@ -96,5 +96,15 @@ def open_jsonl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Non
         parser.exit(1, f"JSONLの出力先を開けません: {exc}。出力先のパスと書き込み権限を確認してください。\n")
 
 
-def print_json(payload: dict[str, typing.Any], output_file: pathlib.Path | None) -> None:
-    pyfltr.output.auxiliary.print_json(payload, output_file, indent=2)
+def print_json(
+    payload: dict[str, typing.Any],
+    output_file: pathlib.Path | None,
+    *,
+    next_step: str = "出力先を直してから、同じコマンドを再実行してください。",
+) -> bool:
+    try:
+        pyfltr.output.auxiliary.print_json(payload, output_file, indent=2)
+    except pyfltr.output.auxiliary.OutputFileError as exc:
+        sys.stderr.write(f"エラー: {exc}\n{next_step}\n")
+        return False
+    return True

@@ -363,7 +363,12 @@ def _initialize_output(
         output_file=output_file,
         force_text_on_stderr=force_text_on_stderr,
     )
-    formatter.configure_loggers(early_ctx)
+    try:
+        formatter.configure_loggers(early_ctx)
+    except OSError as error:
+        if output_file is None:
+            raise
+        raise pyfltr.output.auxiliary.OutputFileError(output_file, error) from error
     if not jsonl_warnings_reach_consumer:
         pyfltr.output.logging_.configure_structured_output(None)
 
@@ -790,14 +795,16 @@ def run_impl(
     if args.plan:
         try:
             return _show_static_plan(options, config, commands, start_cwd)
+        except pyfltr.output.auxiliary.OutputFileError as error:
+            logger.error("%s", error)
+            return 1
         except (ValueError, OSError) as error:
             logger.error("静的検査の予定を取得できません: %s。対象パスと設定を確認してください。", error)
             return 1
 
-    outcome = run_pipeline(
-        options,
-        commands,
-        config,
-        start_cwd=start_cwd,
-    )
+    try:
+        outcome = run_pipeline(options, commands, config, start_cwd=start_cwd)
+    except pyfltr.output.auxiliary.OutputFileError as error:
+        logger.error("%s検査は実行していません。出力先を直してから再実行してください。", error)
+        return 1
     return outcome.exit_code

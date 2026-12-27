@@ -300,7 +300,13 @@ def _execute_replace(
             "changes": json_records,
             "summary": replace_summary,
         }
-        pyfltr.cli.grep_replace_common.print_json(payload, args.output_file)
+        saved = pyfltr.cli.grep_replace_common.print_json(
+            payload,
+            args.output_file,
+            **({"next_step": _describe_unsaved_replace(replace_id, files_changed)} if replace_id and files_changed else {}),
+        )
+        if not saved:
+            return 1
     else:
         pyfltr.grep_.text_render.render_filtered_sections(
             warnings=pyfltr.warnings_.collected_warnings(),
@@ -317,6 +323,14 @@ def _execute_replace(
             pyfltr.grep_.text_render.render_replace_guidance(guidance)
 
     return exit_code
+
+
+def _describe_unsaved_replace(replace_id: str, files_changed: int) -> str:
+    return (
+        f"置換は実行済みです（{files_changed}件のファイルを変更）。同じ置換を再実行しないでください。\n"
+        f"変更したファイルは`pyfltr replace --show-history {replace_id}`で確認できます。\n"
+        f"元に戻すには`pyfltr replace --undo {replace_id}`を実行してください。"
+    )
 
 
 def _build_replace_guidance(
@@ -345,8 +359,7 @@ def _execute_list_history(output_format: str, output_file: pathlib.Path | None) 
             pyfltr.grep_.jsonl_records.emit_replace_history(entry)
         return 0
     if output_format == "json":
-        pyfltr.cli.grep_replace_common.print_json({"history": entries}, output_file)
-        return 0
+        return 0 if pyfltr.cli.grep_replace_common.print_json({"history": entries}, output_file) else 1
     if not entries:
         with pyfltr.output.logging_.text_output_lock:
             pyfltr.output.logging_.text_logger.info("(no replace history)")
@@ -374,8 +387,7 @@ def _execute_show_history(replace_id: str, output_format: str, output_file: path
         pyfltr.grep_.jsonl_records.emit_replace_history(meta)
         return 0
     if output_format == "json":
-        pyfltr.cli.grep_replace_common.print_json(meta, output_file)
-        return 0
+        return 0 if pyfltr.cli.grep_replace_common.print_json(meta, output_file) else 1
     with pyfltr.output.logging_.text_output_lock:
         pyfltr.output.logging_.text_logger.info(f"replace_id: {meta.get('replace_id')}")
         pyfltr.output.logging_.text_logger.info(f"saved_at: {meta.get('saved_at')}")
@@ -431,7 +443,7 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
         )
         pyfltr.warnings_.mark_delivered(warning_entries)
     elif output_format == "json":
-        pyfltr.cli.grep_replace_common.print_json(
+        saved = pyfltr.cli.grep_replace_common.print_json(
             {
                 "replace_id": replace_id,
                 "restored": [pyfltr.paths.normalize_separators(p) for p in restored],
@@ -439,7 +451,13 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
                 "exit": exit_code,
             },
             args.output_file,
+            next_step=(
+                f"取り消しは実行済みです（復元{len(restored)}件、見送り{len(skipped)}件）。"
+                f"{'' if skipped else '同じ取り消しは再実行せず、'}`git diff`で内容を確認してください。"
+            ),
         )
+        if not saved:
+            return 1
     else:
         pyfltr.grep_.text_render.render_undo_summary(
             replace_id=replace_id,

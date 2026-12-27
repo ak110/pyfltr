@@ -104,6 +104,49 @@ def test_replace_unwritable_output(tmp_path: pathlib.Path) -> None:
     assert target.read_bytes() == b"abc\n"
 
 
+@pytest.mark.parametrize("destination", [".", "sample.txt/nested/result.json"])
+def test_unsaved_json_guides_next_step(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], destination: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "sample.txt"
+    target.write_bytes(b"abc\n")
+
+    def run_unsaved(*args: str) -> str:
+        assert pyfltr.cli.main.run([*args, "--output-format=json", f"--output-file={destination}"]) == 1
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert "結果を保存できません" in captured.err and "--output-file" in captured.err
+        return captured.err
+
+    for args in (["grep", "abc", "."], ["replace", "abc", "x", ".", "--dry-run"], ["replace", "none", "x", "."]):
+        message = run_unsaved(*args)
+        assert "同じコマンドを再実行してください" in message and "実行済み" not in message
+        assert target.read_bytes() == b"abc\n"
+
+    message = run_unsaved("replace", "abc", "x", ".")
+    assert target.read_bytes() == b"x\n"
+    assert "置換は実行済みです（1件" in message and "再実行しないでください" in message
+    assert pyfltr.cli.main.run(["replace", "--list-history", "--output-format=json", "--output-file=history.json"]) == 0
+    replace_id = json.loads((tmp_path / "history.json").read_text(encoding="utf-8"))["history"][0]["replace_id"]
+    assert f"--undo {replace_id}" in message
+    run_unsaved("replace", "--list-history")
+    run_unsaved("replace", "--show-history", replace_id)
+
+    message = run_unsaved("replace", "--undo", replace_id)
+    assert target.read_bytes() == b"abc\n"
+    assert "取り消しは実行済みです（復元1件、見送り0件）" in message
+
+
+@pytest.mark.parametrize("arguments", [["--output-format=jsonl"], ["--output-format=sarif"], ["--plan"]])
+def test_run_unwritable_output(
+    tmp_path: pathlib.Path, capfd: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture, arguments: list[str]
+) -> None:
+    args = ["run", "--commands=typos", "--no-archive", f"--work-dir={tmp_path}", f"--output-file={tmp_path}", *arguments]
+    assert pyfltr.cli.main.run(args) == 1
+    assert "結果を保存できません" in capfd.readouterr().err + caplog.text
+
+
 def test_grep_reuses_jsonl_destination(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     target = tmp_path / "many.txt"
