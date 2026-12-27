@@ -37,6 +37,13 @@ update:
 	mise exec -- prek --config=.pre-commit-config.yaml autoupdate
 	$(MAKE) update-actions
 	$(MAKE) update-docker-base
+	$(MAKE) update-pnpm-reference-time
+
+update-pnpm-reference-time:
+	@set -eu; files=".github/workflows/ci.yaml .gitlab-ci.yml"; \
+	for file in $$files; do test "$$(grep -c '^  PNPM_CONFIG_REFERENCE_TIME: ' "$$file")" = 1; done; \
+	now=$$(date -u +%Y-%m-%dT%H:%M:%SZ); \
+	sed -i "s/^  PNPM_CONFIG_REFERENCE_TIME: .*/  PNPM_CONFIG_REFERENCE_TIME: \"$$now\"/" $$files
 
 # GitHub Actionsのアクションをハッシュピンで最新化（mise未導入時はスキップ）
 update-actions:
@@ -76,4 +83,4 @@ test: sync
 docs:
 	uv run mkdocs serve
 
-.PHONY: help clean-stale-dist-info sync setup update update-actions update-docker-base format test docs
+.PHONY: help clean-stale-dist-info sync setup update update-actions update-docker-base update-pnpm-reference-time format test docs

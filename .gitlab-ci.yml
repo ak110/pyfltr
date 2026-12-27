@@ -12,6 +12,8 @@ variables:
   PYTHONDEVMODE: "1"
   # サプライチェーン攻撃対策: uvがロックファイルを尊重する
   UV_FROZEN: "1"
+  PNPM_CONFIG_REFERENCE_TIME: "2026-12-27T10:30:00Z"
+  PNPM_CONFIG_MINIMUM_RELEASE_AGE: "1440"
   UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
   PNPM_STORE_PATH: "$CI_PROJECT_DIR/.cache/pnpm"
 

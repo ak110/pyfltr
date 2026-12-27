@@ -19,6 +19,9 @@ env:
   PYTHONDEVMODE: "1"
   # サプライチェーン攻撃対策: uvがロックファイルを尊重する
   UV_FROZEN: "1"
+  # pyfltr自身のpnpx互換性試験とlintで使う。利用者の設定例ではリポジトリ固有の時刻に固定しない。
+  PNPM_CONFIG_REFERENCE_TIME: "2026-12-27T10:30:00Z"
+  PNPM_CONFIG_MINIMUM_RELEASE_AGE: "1440"
 
 jobs:
   # pyfltr自身を公開する配布物の検査。利用者向けの品質チェック設定例には含めない。
