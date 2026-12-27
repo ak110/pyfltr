@@ -44,9 +44,10 @@ AGENTS.mdの「共通品質基準」が作業の対象ごとに指定するス�
 - `pyproject.toml` の `exclude-newer` で公開直後パッケージを一定期間除外し、サプライチェーン汚染リスクを低減する
     - `.npmrc` の `minimum-release-age` で、pnpm経由で解決するパッケージにも同じ公開待機（1440分）を適用する。
       JS系ツールをmise・pnpm経由で起動するため、Python系の `exclude-newer` と対で必要となる
-    - CIではpnpmの公開待機の基準時刻（`PNPM_CONFIG_REFERENCE_TIME`）を`make update`で進める。
-      textlint本体と依存の公開時刻にずれがあり、本体だけが待機を終えた時点を選ぶと解決に失敗する。
-      依存も待機を終えたら`make update-pnpm-reference-time`で基準時刻だけを更新できる
+    - 開発者が手元で`make update`を実行すると、GitHub ActionsとGitLab CIの設定にあるpnpmの公開待機の基準時刻（`PNPM_CONFIG_REFERENCE_TIME`）が進む。
+      textlint本体だけが待機を終えた時刻に固定すると、同じコミットでCIを再実行しても依存を解決できない。
+      依存も公開から24時間を過ぎたら、手元で`make update-pnpm-reference-time`を実行し、両方の設定を更新したコミットでCIを再実行する。
+      互換性試験のpnpm 10.0.0は公開待機に対応しておらず、公開直後の依存も選ぶことがある
 - GitHub Actionsのサードパーティアクションはハッシュピン留めで固定する（`make update-actions`で更新）
 - 公式Dockerイメージのベースイメージはdigestで固定する（`make update-docker-base`で更新し、`make update`から呼び出す）
 
