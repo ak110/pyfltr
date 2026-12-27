@@ -46,3 +46,46 @@ def test_dash_filename_is_an_operand(tmp_path: pathlib.Path, mocker, command: st
     result = pyfltr.command.dispatcher.execute_command(command, _testconf.make_args(), ctx)
     assert [call.args[0][-1] for call in run.call_args_list] == [f"./{name}"] * steps
     assert result.target_files == [target]
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("fix_stage", [False, True])
+@pytest.mark.parametrize("command", ["markdownlint", "textlint"])
+def test_glob_operands_name_the_file_itself(
+    tmp_path: pathlib.Path, mocker, command: str, fix_stage: bool, nested: bool
+) -> None:
+    names = ["!x.md", "#x.md", "(app)/page.md", "[id]/page.md", "a{b,c}.md", "e(f).md", "plain.md"]
+    cwd = tmp_path / "sub(1)" if nested else tmp_path
+    targets = []
+    for name in names:
+        (cwd / name).parent.mkdir(parents=True, exist_ok=True)
+        (cwd / name).write_bytes(b"")
+        targets.append((cwd / name).relative_to(tmp_path))
+    config = pyfltr.config.config.create_default_config()
+    config.values[command] = True
+    base = pyfltr.command.core_.ExecutionBaseContext(
+        config=config,
+        cache_store=None,
+        cache_run_id=None,
+        start_cwd=tmp_path,
+        all_files=targets,
+        subproject_files={cwd: targets},
+    )
+    ctx = pyfltr.command.core_.ExecutionContext(base=base, subproject_cwd=cwd if nested else None, fix_stage=fix_stage)
+    run = mocker.patch(
+        "pyfltr.command.process.run_subprocess",
+        return_value=subprocess.CompletedProcess([command], returncode=0, stdout=""),
+    )
+
+    result = pyfltr.command.dispatcher.execute_command(command, _testconf.make_args(), ctx)
+
+    assert run.call_args.args[0][-len(names) :] == [
+        "./!x.md",
+        "./#x.md",
+        "[(]app)/page.md",
+        "[[]id]/page.md",
+        "a[z-|]b,c}.md",
+        "e[(]f).md",
+        "plain.md",
+    ]
+    assert result.target_files == targets

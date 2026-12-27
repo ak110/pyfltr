@@ -57,9 +57,23 @@ def to_start_relative(
         return normalize_separators(normalized)
 
 
-def file_argument(target: pathlib.Path, *, cwd: pathlib.Path | None, start_cwd: pathlib.Path) -> str:
+def file_argument(
+    target: pathlib.Path, *, cwd: pathlib.Path | None, start_cwd: pathlib.Path, glob_operands: bool = False
+) -> str:
     name = str(target) if cwd is None else _target_relative_to_cwd(target, cwd=cwd, start_cwd=start_cwd)
+    if glob_operands:
+        name = literal_glob(name)
     return f"./{name}" if name.startswith("-") else name
+
+
+# markdownlint-cli2とtextlintは`\`を区切りへ変え、textlintの波括弧の展開は`[{]`の中にも及ぶため、`{`は範囲で表す。 pyfltr: allow-comment
+_GLOB_LITERALS = str.maketrans({**{char: f"[{char}]" for char in "[*?(|"}, "{": "[z-|]"})
+
+
+def literal_glob(path: str) -> str:
+    """引数をglobとして読むツールへ、パスをそのままのファイル名として渡す表現を返す。 pyfltr: allow-comment"""
+    pattern = (normalize_separators(path) if os.name == "nt" else path).translate(_GLOB_LITERALS)
+    return f"./{pattern}" if pattern.startswith(("!", "#", ":")) else pattern
 
 
 def _target_relative_to_cwd(target: pathlib.Path, *, cwd: pathlib.Path, start_cwd: pathlib.Path) -> str:

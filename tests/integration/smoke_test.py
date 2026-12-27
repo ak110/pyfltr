@@ -197,6 +197,27 @@ def test_pnpx_tools_smoke(subtests: pytest.Subtests, tmp_path: pathlib.Path) -> 
     ):
         with subtests.test(case.tool):
             _assert_tool_runs(case, tmp_path)
+    with subtests.test("markdownlintが記号を含む名前を検査する"):
+        _assert_markdownlint_checks_names(tmp_path / "names")
+
+
+def _assert_markdownlint_checks_names(workspace: pathlib.Path) -> None:
+    names = ["!x.md", "#x.md", "(app)/page.md", "[id]/page.md", "a[b].md", "a{b,c}.md", "e(f).md", "plain.md", "日本 語.md"]
+    ignored = "ignored(1).md"
+    for name in [*names, ignored]:
+        (workspace / name).parent.mkdir(parents=True, exist_ok=True)
+        (workspace / name).write_text("# T\n\n\ntext\n", encoding="utf-8")
+    (workspace / ".markdownlint-cli2.yaml").write_text("ignores: ['ignored*.md']\n", encoding="utf-8")
+    (workspace / "pyproject.toml").write_text("[tool.pyfltr]\nmarkdownlint = true\n", encoding="utf-8")
+    targets = tuple(f"./{name}" for name in [*names, ignored])
+
+    records = _run_pyfltr(workspace, "markdownlint", targets, no_fix=True)
+    assert sorted(record["file"] for record in records if record.get("kind") == "diagnostic") == sorted(names)
+
+    records = _run_pyfltr(workspace, "markdownlint", targets)
+    assert records[-1]["exit"] == 0, records
+    fixed = {name for name in [*names, ignored] if (workspace / name).read_text(encoding="utf-8") == "# T\n\ntext\n"}
+    assert fixed == set(names)
 
 
 def _assert_tool_runs(case: _Case, tmp_path: pathlib.Path) -> None:
