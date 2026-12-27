@@ -328,15 +328,10 @@ pyfltr list-runs --output-format=jsonl
 一覧には`RUN_ID`・`STARTED_AT`・`EXIT`・`FILES`・`COMMANDS`が表示される。
 アーカイブが存在しない環境では`(no runs)`を出力する。
 
-アーカイブの実体は次の場所に保存される。
-
-| OS | 保存先 |
-| --- | --- |
-| Linux | `~/.cache/pyfltr/` |
-| macOS | `~/Library/Caches/pyfltr/` |
-| Windows | `%LOCALAPPDATA%\pyfltr\Cache` |
-
-手動で削除する場合はそのディレクトリを対象にする。
+実行アーカイブだけを整理するには、[設定項目](configuration.md)の`archive-max-runs`（件数）、
+`archive-max-size-mb`（合計サイズ）、`archive-max-age-days`（保存日数）で上限を指定する。
+次に実行アーカイブを作成するとき、同じ保存先を使う全プロジェクトの古い実行履歴が上限に応じて自動で削除される。
+キャッシュディレクトリごと削除すると、`pyfltr replace --undo`に必要な置換履歴も失われる。
 
 アーカイブを無効化する場合は`--no-archive`オプションまたは
 `pyproject.toml`の`archive = false`設定を使う。
@@ -355,7 +350,8 @@ pyfltrは原因と対処を1つの警告にまとめて表示し、そのキー�
 
 - 表示されたサジェストの中に意図したキーがあればそれへ書き換える
 - サジェストが無い場合は`pyfltr config list --all`（MCPでは`config`ツールの`action="list", include_defaults=True`）で全キー一覧を確認する。
-  一覧上で`(default)`の注記が付くキーは既定値で動作中であり、上書きしたい場合のみpyproject.tomlへ追記する
+  テキスト出力の`(default)`は、指定した設定ファイルにそのキーがないことを示す
+- プリセットなどを適用した後の有効状態は、`pyfltr command-info mypy`のようにツール名を指定し、`enabled`で確認する
 - プロジェクト側（`pyproject.toml`）とグローバル設定（`~/.config/pyfltr/config.toml`）のどちらの未知キーも、
   停止せず警告して無視する。
   設定項目が追加される前のpyfltrで、その項目を含む設定を読んでも停止しないようにするためである

@@ -329,7 +329,7 @@ uvは実効cwdからプロジェクト環境を解決するため、実効cwdと
 ### Python系ツールのpython-runner経由解決
 
 Python系ツールの`{command}-runner`既定値は`"python-runner"`とする。
-対象は`python = true`で有効化されるruff-format / ruff-check / mypy / pylint / pyright / ty / arid / uv-sort / pytestの9ツールに、
+対象は言語カテゴリ`python`のruff-format / ruff-check / mypy / pylint / pyright / ty / arid / uv-sort / pytestの9ツールに、
 既定無効のbanditを加えた10ツールとする。
 `"python-runner"`はグローバル`python-runner`設定（既定`"uv"`、許容値`direct` / `uv` / `uvx`の3値）へ委譲する。
 `uv`指定ではcwdに`uv.lock`があり`uv`が利用可能な場合にプロジェクトのvenv経由で起動する。

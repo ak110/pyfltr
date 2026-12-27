@@ -121,8 +121,7 @@ ruff-format-check-args = ["check", "--fix"]
 uv-sort = true
 ```
 
-Python系ツールとして扱われ、`python = true`で有効化される（プリセット`20260411`以降に含まれる）。
-`mypy` / `pylint` / `pytest`も全プリセットに含まれ、`python = true`だけで有効化される。
+個別に指定する代わりに、プリセット`20260411`以降（`latest`を含む）と`python = true`を組み合わせても有効になる。
 
 ### bandit
 

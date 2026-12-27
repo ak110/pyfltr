@@ -269,6 +269,7 @@ PythonルートとRustサブディレクトリを併用する`pyproject.toml`の
 ```toml
 [tool.pyfltr]
 preset = "latest"
+python = true
 rust = true
 ```
 
