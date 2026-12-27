@@ -452,7 +452,7 @@ def ensure_mise_available(
     command: str | None = None,
     cwd: pathlib.Path | None = None,
 ) -> ResolvedCommandline:
-    if resolved.executable != "mise":
+    if resolved.effective_runner != "mise":
         return resolved
     bin_name = resolved.prefix[-1]
     has_tool_spec = len(resolved.prefix) >= 2 and resolved.prefix[1] != "--"
