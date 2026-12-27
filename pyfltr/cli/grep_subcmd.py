@@ -239,7 +239,7 @@ def _execute_grep(
         warning_entries = pyfltr.warnings_.collected_warnings()
         for warning_entry in warning_entries:
             pyfltr.grep_.jsonl_records.emit_warning(warning_entry)
-            if not pyfltr.output.logging_.output_file_failed():
+            if args.output_file is None:
                 pyfltr.warnings_.mark_delivered([warning_entry])
         adaptive_summary: dict[str, typing.Any] = (
             {}
@@ -262,6 +262,10 @@ def _execute_grep(
             warning_count=len(warning_entries),
             **adaptive_summary,
         )
+        if args.output_file is not None:
+            if not pyfltr.cli.grep_replace_common.finish_jsonl():
+                return 1
+            pyfltr.warnings_.mark_delivered(warning_entries)
     elif output_format == "json":
         warning_entries = pyfltr.warnings_.collected_warnings()
         warning_records: list[dict[str, typing.Any]] = []

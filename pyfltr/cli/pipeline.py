@@ -255,8 +255,7 @@ def _run_pipeline(
         completion = _evaluate_completion([], args, config, files_reached=0, unmet_commands=[])
         early_ctx = dataclasses.replace(early_ctx, completion=completion)
         formatter.on_start(early_ctx)
-        formatter.on_finish(early_ctx, [], returncode, pyfltr.warnings_.collected_warnings())
-        if error := pyfltr.output.logging_.finish_output_file():
+        if error := _finish_output(formatter, early_ctx, [], returncode):
             raise error
         return PipelineOutcome(returncode, None, completion)
 
@@ -549,6 +548,20 @@ def _execute_pipeline_commands(
     return results, returncode, ctx, interruption
 
 
+def _finish_output(
+    formatter: pyfltr.output.formatters.OutputFormatter,
+    ctx: pyfltr.output.formatters.RunOutputContext,
+    results: list[pyfltr.command.core_.CommandResult],
+    returncode: int,
+) -> pyfltr.output.auxiliary.OutputFileError | None:
+    warnings = pyfltr.warnings_.collected_warnings()
+    formatter.on_finish(ctx, results, returncode, warnings)
+    error = pyfltr.output.logging_.finish_output_file()
+    if error is None and ctx.jsonl_warnings_reach_consumer and isinstance(formatter, pyfltr.output.formatters.JSONLFormatter):
+        pyfltr.warnings_.mark_delivered(warnings)
+    return error
+
+
 def _finish_pipeline(
     args: pyfltr.run_options.RunOptions,
     base_ctx: pyfltr.command.core_.ExecutionBaseContext,
@@ -581,10 +594,9 @@ def _finish_pipeline(
         results, args, base_ctx.config, files_reached=len(base_ctx.all_files), unmet_commands=unmet
     )
     ctx = dataclasses.replace(ctx, completion=completion)
-    formatter.on_finish(ctx, results, returncode, pyfltr.warnings_.collected_warnings())
-    if error := pyfltr.output.logging_.finish_output_file():
+    if error := _finish_output(formatter, ctx, results, returncode):
         logger.error("%s再実行する前に、検査でファイルが変更されたか確認してください。", error)
-        returncode = 1
+        returncode = returncode or 1
 
     if interruption is None:
         pyfltr.cli.run_storage.finalize_archive(

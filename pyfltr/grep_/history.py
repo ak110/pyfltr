@@ -250,6 +250,7 @@ class ReplaceHistoryStore:
         replace_id: str,
         *,
         force: bool = False,
+        on_start: typing.Callable[[list[pathlib.Path]], None] | None = None,
     ) -> UndoResult:
         meta = self.load_replace(replace_id)
         entries = list(meta.get("files", []))
@@ -261,6 +262,8 @@ class ReplaceHistoryStore:
         # 照合に使ったバイト列をそのまま書込みの照合元にし、読み直さない。  pyfltr: allow-comment
         # 読み直すと、照合と読み直しの間に入った別の編集を照合元に取り込み、上書きしてしまう。  pyfltr: allow-comment
         paths = [_entry_path(meta, entry) for entry in entries]
+        if on_start is not None:
+            on_start(paths)
         currents: list[bytes | None] = []
         for file_path in paths:
             currents.append(file_path.read_bytes() if file_path.exists() else None)

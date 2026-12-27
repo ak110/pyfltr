@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import os
 import pathlib
 import sys
 import typing
@@ -152,6 +153,22 @@ def execute_replace(parser: argparse.ArgumentParser, args: argparse.Namespace) -
         return status if pyfltr.cli.grep_replace_common.finish_jsonl() else 1
 
 
+def _prepare_output(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, output_format: str, paths: list[pathlib.Path]
+) -> None:
+    destination: pathlib.Path | None = args.output_file
+    if destination is not None and output_format != "text":
+        if destination.is_file():
+            stat = destination.stat()
+            overlaps = any(path.exists() and os.path.samestat(stat, path.stat()) for path in paths)
+        else:
+            overlaps = args.undo and destination.resolve() in (path.resolve() for path in paths)
+        if overlaps:
+            parser.exit(1, f"エラー: {destination} は操作の対象です。`--output-file`には別のファイルを指定してください。\n")
+    if output_format == "jsonl":
+        pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
+
+
 def _execute_replace(
     parser: argparse.ArgumentParser,
     args: argparse.Namespace,
@@ -175,13 +192,13 @@ def _execute_replace(
     if args.within is not None and args.multiline:
         parser.error("`--within` と `-U/--multiline` は併用できません。どちらか一方を外してください。")
 
-    def emit_header(replace_id: str | None, files_count: int) -> None:
+    def emit_header(replace_id: str | None, paths: list[pathlib.Path]) -> None:
+        _prepare_output(parser, args, output_format, paths)
         if output_format == "jsonl":
-            pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
             pyfltr.grep_.jsonl_records.emit_replace_header(
                 pattern=args.pattern,
                 replacement=args.replacement,
-                files=files_count,
+                files=len(paths),
                 replace_id=replace_id,
                 dry_run=args.dry_run,
                 format_source=resolution.source,
@@ -415,7 +432,9 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
     replace_id = args.pattern
     store = pyfltr.grep_.history.ReplaceHistoryStore()
     try:
-        result = store.undo_replace(replace_id, force=args.force)
+        result = store.undo_replace(
+            replace_id, force=args.force, on_start=lambda paths: _prepare_output(parser, args, output_format, paths)
+        )
     except pyfltr.grep_.history.ReplaceFailure as exc:
         sys.stderr.write(f"エラー: {exc.describe(undo=f'`pyfltr replace --undo {replace_id} --force`')}\n")
         return 1
@@ -445,7 +464,7 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
         "取り消しは中断し、ファイルは変更していません。警告に対処し、出力先も直してから再実行してください。"
         if skipped
         else f"取り消しは実行済みです（{len(restored)}件のファイルを復元）。"
-        "同じ取り消しは再実行せず、`git diff`で内容を確認してください。"
+        "同じ取り消しは再実行せず、復元したファイルの内容を確認してください。"
     )
     if output_format == "jsonl":
         warning_entries = pyfltr.warnings_.collected_warnings()

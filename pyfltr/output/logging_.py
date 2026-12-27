@@ -65,12 +65,9 @@ class _PipeFileHandler(_PipeHandler, _StructuredFileHandler):
     pass
 
 
-def output_file_failed() -> bool:
-    return any(isinstance(h, _StructuredFileHandler) and h.error is not None for h in structured_logger.handlers)
-
-
 def check_output_file() -> None:
-    if output_file_failed() and (error := finish_output_file()) is not None:
+    failed = any(isinstance(h, _StructuredFileHandler) and h.error is not None for h in structured_logger.handlers)
+    if failed and (error := finish_output_file()) is not None:
         raise error
 
 

@@ -12,6 +12,7 @@ import pytest
 import pyfltr.cli.main
 import pyfltr.cli.mcp_grep_tools
 import pyfltr.output.logging_
+import pyfltr.output.ui
 
 
 def test_grep_jsonl_closed_pipe(tmp_path: pathlib.Path) -> None:
@@ -182,8 +183,13 @@ def test_grep_reuses_jsonl_destination(tmp_path: pathlib.Path, monkeypatch: pyte
 
 
 @pytest.mark.parametrize("output_format", ["jsonl", "sarif", "code-quality"])
+@pytest.mark.parametrize("interruption", [None, "confirmed", "unconfirmed"])
 def test_run_flush_failure(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, output_format: str
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    output_format: str,
+    interruption: pyfltr.output.ui.UIInterruption | None,
 ) -> None:
     class FlushFailure(io.StringIO):
         def flush(self) -> None:
@@ -193,7 +199,14 @@ def test_run_flush_failure(
     monkeypatch.setattr(logging.FileHandler, "_open", lambda self: FlushFailure())
     (tmp_path / "sample.py").touch()
     args = ["run", "--commands=comment-check", "--no-archive", f"--work-dir={tmp_path}", f"--output-format={output_format}"]
-    assert pyfltr.cli.main.run([*args, f"--output-file={tmp_path / 'report'}"]) == 1
+    if interruption:
+        args.append("--ui")
+        monkeypatch.setattr(
+            pyfltr.output.ui,
+            "run_commands_with_ui",
+            lambda *_args, **_kwargs: pyfltr.output.ui.UIExecutionResult([], 130, interruption),
+        )
+    assert pyfltr.cli.main.run([*args, f"--output-file={tmp_path / 'report'}"]) == (130 if interruption else 1)
     assert "disk full" in caplog.text and "report" in caplog.text
     assert "検査は実行していません" not in caplog.text
 
@@ -213,3 +226,41 @@ def test_replace_header_failure(
     assert target.read_bytes() == b"abc"
     message = capsys.readouterr().err
     assert "disk full" in message and "ファイルは変更していません" in message
+
+
+@pytest.mark.parametrize("output_format", ["json", "jsonl"])
+def test_replace_output_overlaps_target(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], output_format: str) -> None:
+    target = tmp_path / "sample.txt"
+    target.write_bytes(b"abc")
+    link = tmp_path / "report"
+    link.hardlink_to(target)
+
+    def reject(destination: pathlib.Path, *args: str) -> None:
+        with pytest.raises(SystemExit) as error:
+            pyfltr.cli.main.run(["replace", *args, f"--output-format={output_format}", f"--output-file={destination}"])
+        assert error.value.code == 1
+        message = capsys.readouterr().err
+        assert str(destination) in message and "--output-file" in message and "別のファイル" in message
+
+    for destination, source in [(target, target), (link, target), (target, tmp_path)]:
+        reject(destination, "abc", "x", str(source))
+        assert target.read_bytes() == b"abc"
+
+    assert pyfltr.cli.main.run(["replace", "abc", "x", str(target), "--output-format=json"]) == 0
+    replace_id = json.loads(capsys.readouterr().out)["summary"]["replace_id"]
+    reject(target, "--undo", replace_id)
+    assert target.read_bytes() == b"x"
+
+
+def test_close_failure_keeps_warning(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    class CloseFailure(io.StringIO):
+        def close(self) -> None:
+            super().close()
+            raise OSError("close failed")
+
+    monkeypatch.setattr(logging.FileHandler, "_open", lambda self: CloseFailure())
+    args = ["grep", "abc", str(tmp_path / "absent.txt"), "--output-format=jsonl", f"--output-file={tmp_path / 'report'}"]
+    assert pyfltr.cli.main.run(args) == 1
+    assert "absent.txt" in caplog.text

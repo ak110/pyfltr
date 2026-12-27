@@ -77,11 +77,7 @@ def setup_output(parser: argparse.ArgumentParser, args: argparse.Namespace) -> p
     else:
         pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.WARNING)
 
-    if (
-        output_format == "jsonl"
-        and args.subcommand == "replace"
-        and (args.undo or args.list_history or args.show_history is not None)
-    ):
+    if output_format == "jsonl" and args.subcommand == "replace" and (args.list_history or args.show_history is not None):
         open_jsonl(parser, args)
     else:
         pyfltr.output.logging_.configure_structured_output(None)
