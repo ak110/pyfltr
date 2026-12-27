@@ -179,17 +179,14 @@ fast = true
 
 ### cspell（スペルチェック、npm系）
 
-js-runner対応のスペルチェッカー。
-`package.json`でインストールする前提で、`js-runner = "pnpm"`と併用する。
+`package.json`のあるディレクトリで`pnpm add -D cspell`を実行する。
+カスタムコマンドの`path`にはPATH上の`pnpm`を指定し、`pnpm exec`でプロジェクトに導入したcspellを起動する。
 
 ```toml
-[tool.pyfltr]
-js-runner = "pnpm"
-
 [tool.pyfltr.custom-commands.cspell]
 type = "linter"
-path = "cspell"
-args = ["lint", "--no-progress", "--no-summary"]
+path = "pnpm"
+args = ["exec", "cspell", "lint", "--no-progress", "--no-summary"]
 targets = ["*.py", "*.md", "*.ts", "*.js"]
 error-pattern = '(?P<file>[^:]+):(?P<line>\d+):(?P<col>\d+)\s*-\s*(?P<message>.+)'
 fast = true

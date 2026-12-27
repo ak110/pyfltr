@@ -131,7 +131,8 @@ javascript = true
 # ローカル開発用：自動修正あり、formatter差分は成功扱い
 uvx --from pyfltr2 pyfltr run
 
-# CI・コミット前用：自動修正なし、formatter差分も失敗扱い
+# CI・コミット前用：linterのfixステージを省き、formatterによる書き換えを失敗扱いにする
+# 既定のruff-formatは整形前に未使用のimportを削除することもある
 uvx --from pyfltr2 pyfltr ci
 
 # pre-commitフック向け軽量チェック：重いツール（mypy / pylint / pytest等）を除外
