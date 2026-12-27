@@ -648,7 +648,52 @@ targets = "*.md"
     assert is_short("slow-custom", base_ctx) is True
 
     config.values["textlint-extend-args"] = ["--quiet"]
+    assert is_short("textlint", base_ctx) is True
+
+    config.values["textlint-short-static"] = False
     assert is_short("textlint", base_ctx) is False
+
+
+def _record_stage_slot_events(
+    monkeypatch: pytest.MonkeyPatch,
+    base_ctx: pyfltr.command.core_.ExecutionBaseContext,
+    commands: list[str],
+) -> list[str]:
+    events: list[str] = []
+
+    @contextlib.contextmanager
+    def fake_hold(**_kwargs: typing.Any) -> collections.abc.Generator[None, None, None]:
+        events.append("hold-enter")
+        try:
+            yield
+        finally:
+            events.append("hold-exit")
+
+    monkeypatch.setattr(pyfltr.command.execution_slot, "hold", fake_hold)
+
+    def _execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
+        del fix_stage
+        events.append(f"run:{command}")
+        return make_command_result(command, returncode=0)
+
+    pyfltr.command.stage_runner.run_stages(commands, base_ctx, _execute)
+    return events
+
+
+def test_run_stages_uses_slot_when_execution_slots_is_one(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(pyfltr.command.execution_slot.SLOTS_ENV, "1")
+    config = pyfltr.config.config.create_default_config()
+    config.values["comment-check"] = True
+    target = tmp_path / "sample.py"
+    target.write_text("x = 1\n", encoding="utf-8")
+    base_ctx = make_execution_context(config, [target], start_cwd=tmp_path).base
+    base_ctx.short_static_scope = True
+
+    assert _record_stage_slot_events(monkeypatch, base_ctx, ["comment-check"]) == [
+        "hold-enter",
+        "run:comment-check",
+        "hold-exit",
+    ]
 
 
 def test_run_stages_keeps_order_when_slotted_formatter_remains(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -669,25 +714,13 @@ targets = "*.py"
     target.write_text("x = 1\n", encoding="utf-8")
     base_ctx = make_execution_context(config, [target], start_cwd=tmp_path).base
     base_ctx.short_static_scope = True
-    events: list[str] = []
 
-    @contextlib.contextmanager
-    def fake_hold(**_kwargs: typing.Any) -> collections.abc.Generator[None, None, None]:
-        events.append("hold-enter")
-        try:
-            yield
-        finally:
-            events.append("hold-exit")
-
-    monkeypatch.setattr(pyfltr.command.execution_slot, "hold", fake_hold)
-
-    def _execute(command: str, fix_stage: bool) -> pyfltr.command.core_.CommandResult:
-        del fix_stage
-        events.append(f"run:{command}")
-        return make_command_result(command, returncode=0)
-
-    pyfltr.command.stage_runner.run_stages(["slow-fmt", "comment-check"], base_ctx, _execute)
-    assert events == ["hold-enter", "run:slow-fmt", "run:comment-check", "hold-exit"]
+    assert _record_stage_slot_events(monkeypatch, base_ctx, ["slow-fmt", "comment-check"]) == [
+        "hold-enter",
+        "run:slow-fmt",
+        "run:comment-check",
+        "hold-exit",
+    ]
 
 
 @pytest.mark.parametrize(

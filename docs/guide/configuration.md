@@ -235,6 +235,9 @@ pyfltr config list --all
 - {command}-subproject-aware : 指定したツールをサブプロジェクト単位で分割実行するか否か（per-tool）。
   既定値はビルトイン定義に従う。
   `mypy`・`pylint`・`pytest`・`textlint`等は`true`、`typos`・`shellcheck`・`shfmt`・`pre-commit`・`prek`等は`false`
+- {command}-short-static : 少数ファイル指定時に共有の実行枠を待たずに実行できる短い静的チェックか否か（per-tool）。
+  既定値はビルトイン定義（カスタムコマンドは`false`）に従う。
+  `true`を指定すると`pass-filenames = false`のツールも枠を待たずに実行する
 
 `prettier-check-args` / `prettier-write-args` / `shfmt-check-args` / `shfmt-write-args`などの
 2段階実行向け引数はツール別設定ページで詳しく扱う。

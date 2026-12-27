@@ -946,7 +946,7 @@ CLIの `pyfltr run` や `pyfltr fast` では `--slot-priority`、MCPの `run` �
 作業ディレクトリ内の通常ファイルを1〜8件明示した実行では、短い静的チェック（組み込みツールはツール定義で判定、`{command}-short-static`やカスタムコマンドの`short-static = true`で上書き可能）は共有枠の空きを待たずに最大2並列で先に進む。
 試験や重い静的チェック（`pytest`・`mypy`・`pylint`・`cargo`系・`dotnet`系など）を混ぜた場合は、短い静的チェックが完了した後に残りのツールだけが共有枠を待つ。
 整形段に枠を使うツールが残る場合は、整形の後にチェックする順序を保つため全体が共有枠を使う。
-`--changed-since`・`--only-failed`・`--slot-priority`・ツール固有のCLI引数との併用や、9件以上のファイル・ディレクトリ指定でも全体が共有枠を使う。
+`--changed-since`・`--only-failed`・`--slot-priority`・ツール固有のCLI引数との併用、`PYFLTR_EXECUTION_SLOTS=1`の指定、9件以上のファイル・ディレクトリ指定でも全体が共有枠を使う。
 既存の呼び出しとの互換のため`--short-static=COMMANDS`も受け付け、指定したカスタムコマンドを枠の外で実行できる。
 
 - 待機をやめる場合は実行を中断する（端末ではCtrl+C、MCPでは要求の取り消し）。

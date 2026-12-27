@@ -175,20 +175,11 @@ def _is_short_static_command(command: str, base_ctx: pyfltr.command.core_.Execut
         if info.builtin:
             if not configured:
                 return False
-            explicitly_enabled = not info.short_static and configured
-            if not explicitly_enabled:
-                if pyfltr.config.model.command_setting(config.values, command, "extend-args", []):
-                    return False
-                if not pyfltr.config.model.command_setting(config.values, command, "pass-filenames", True):
-                    return False
-        else:
-            if not configured and command not in base_ctx.short_static:
+        elif not configured:
+            if command not in base_ctx.short_static:
                 return False
-            if not configured:
-                if pyfltr.config.model.command_setting(config.values, command, "extend-args", []):
-                    return False
-                if not pyfltr.config.model.command_setting(config.values, command, "pass-filenames", True):
-                    return False
+            if not pyfltr.config.model.command_setting(config.values, command, "pass-filenames", True):
+                return False
     return True
 
 
@@ -362,7 +353,11 @@ def run_stages(
     short_formatters: list[str] = []
     short_parallel: list[str] = []
     slot_fixers, slot_formatters, slot_parallel = fixers, formatters, parallel
-    if base_ctx.short_static_scope and all(_is_short_static_command(command, base_ctx) for command in [*fixers, *formatters]):
+    if (
+        base_ctx.short_static_scope
+        and pyfltr.command.execution_slot.slot_count() > 1
+        and all(_is_short_static_command(command, base_ctx) for command in [*fixers, *formatters])
+    ):
         short_fixers = fixers
         short_formatters = formatters
         short_parallel = [command for command in parallel if _is_short_static_command(command, base_ctx)]
