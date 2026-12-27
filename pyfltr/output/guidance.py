@@ -3,6 +3,7 @@ import pyfltr.launch_command
 
 def build_summary_guidance(
     *,
+    exit_code: int,
     failure_present: bool,
     applied_fixes_present: bool,
     resolution_failed_present: bool = False,
@@ -44,8 +45,12 @@ def build_summary_guidance(
                 else f"Use '{launcher} show-run {run_id}' for full per-command output stored in the run archive."
             )
     if applied_fixes_present:
-        items.append(
-            "formatter/fix-stage rewrote files;"
-            " re-running is not required because formatter rewrites are classified as no_issues by project policy."
-        )
+        notice = "formatter/fix-stage rewrote files"
+        if exit_code == 0:
+            notice += "; re-running is not required for these changes."
+        elif exit_code == 1 and not failure_present and subcommand == "ci":
+            notice += "; ci failed because files changed. Please review the changes and re-run ci."
+        else:
+            notice += ". Please review the changes before retrying."
+        items.append(notice)
     return items

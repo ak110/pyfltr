@@ -224,9 +224,7 @@ def build_hints_dict(
         for index, hint_text in enumerate(user_hints):
             merged[f"user.{index}"] = hint_text
     if result.formatted:
-        merged["status.formatted"] = (
-            "formatter rewrote files; rerun is not required because the rewrite itself counts as success"
-        )
+        merged["status.formatted"] = "formatter rewrote files; see summary.exit for the overall result"
     if result.timeout_exceeded:
         merged["status.timeout"] = (
             "subprocess was killed because it exceeded the configured timeout;"
@@ -313,8 +311,7 @@ def build_summary_record(
     その下で「対応不要」「対応要」の2グループへネストする。
     `commands_summary.no_issues`配下に`succeeded`/`formatted`/`skipped`を、
     `commands_summary.needs_action`配下に`failed`/`warning`を並べる。
-    `formatted`は本リポジトリの運用上「再実行や追加対応は原則不要」と整理し
-    `no_issues`側に分類する。
+    `formatted`はツール単体では`no_issues`に分類する。実行全体の成否は`exit`で示す。
     `resolution_failed`は0件のときキー自体を省略する（通常プロジェクトでは常に0のため）。
     `failed`/`warning`は0件でも常時出力する（0件であることがエラー無し / 警告無し判定に直結するため）。
     `commands_summary`の兄弟である`applied_fixes`/`fully_excluded_files`/
@@ -387,9 +384,10 @@ def build_summary_record(
     if warning_count > 0:
         record["warnings"] = warning_count
     guidance = pyfltr.output.guidance.build_summary_guidance(
+        exit_code=exit_code,
         failure_present=counts["failed"] + counts["resolution_failed"] > 0,
         resolution_failed_present=counts["resolution_failed"] > 0,
-        applied_fixes_present=bool(fixed_files_union),
+        applied_fixes_present=bool(counts["formatted"] or fixed_files_union),
         run_id=run_id,
         launcher_prefix=launcher_prefix,
         subcommand=subcommand,

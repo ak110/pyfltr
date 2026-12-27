@@ -852,8 +852,9 @@ TUI実行中にCtrl+Cを1秒以内に2回続けて押すと協調中断モード
 `--output-file`を指定した場合は、構造化データはファイルへ、stdoutには常に`text`整形出力が並行して出る。
 `jsonl`はファイル出力時もストリーミング（ツール完了順）で出力する。
 
-text出力サマリー行で`status=formatted`のコマンドは末尾に`; no rerun needed`を付与する。
-formatterによる書き換えはそれ自体が成功扱いで、再実行を要しないことを示す。
+`formatted`はformatterがファイルを書き換えたことを示す。
+既定の`ci`では書き換えだけでも終了コードが1になるため、変更を確認して再実行する。
+`run`や`ci --exit-zero-even-if-formatted`では書き換えだけなら成功する。
 
 ### jsonl形式の使い方 {#jsonl}
 

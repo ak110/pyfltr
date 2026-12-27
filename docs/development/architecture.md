@@ -709,14 +709,15 @@ JSONLはLLMエージェントが入力として読むケースが多いため、
   URLを生成できたruleのみ含み、空の場合はフィールドごと省略する
 - `summary.applied_fixes`: fixステージ・formatterステージで実際にファイル内容が変化した対象のパス一覧（ソート済み）。
   変化がなかった場合は省略される
-- `summary.guidance`: `failed + resolution_failed > 0`のとき、または`applied_fixes`が非空のときに付与する英語の配列。
+- `summary.guidance`: ツールの失敗、`formatted`、または空でない`applied_fixes`があるときに付与する英語の配列。
   パイプライン全体の次アクションをbullet配列で示す。
   失敗時は`command.retry_command`の参照、`--only-failed`再実行、`diagnostic.fix`の解釈、
   `pyfltr show-run <run_id>`の案内を並べる。
   アーカイブを参照する`--only-failed`再実行と`show-run`の2項目は`run_id`がある場合だけ並べる。
   `resolution_failed`が1件以上ある場合は、再実行だけでは解消しないため、`tool-resolve`警告に従って
   ツールを導入するか設定を変える旨を先頭に加える。
-  `applied_fixes`非空時はformatter/fix-stageの書き換えだけでは再実行が不要である旨の注記を末尾に追加する。
+  書き換えはツール単体では失敗に数えず、実行全体の終了コードに応じて案内する。
+  既定の`ci`は書き換えだけでも失敗し、`run`や`ci --exit-zero-even-if-formatted`は書き換えだけなら成功する。
   `warning`のみで`failed`/`resolution_failed`が0件のケースでは付与しない（警告はパイプライン失敗を伴わないため）。
   MCPの`run`ツールも同じ生成関数（`pyfltr.output.guidance.build_summary_guidance`）からMCPの引数・ツール名で`RunResult.guidance`を返す
 - `warning`レコードの`hint`: 個別の警告の対処。

@@ -835,6 +835,7 @@ def test_build_summary_record_guidance_combines_failure_and_formatter_notice() -
     assert len(guidance) == 5
     assert "retry_command" in guidance[0]
     assert "formatter/fix-stage rewrote files" in guidance[-1]
+    assert "not required" not in guidance[-1]
 
 
 def test_build_summary_record_includes_fully_excluded_files() -> None:

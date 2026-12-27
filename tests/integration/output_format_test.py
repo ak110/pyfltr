@@ -7,6 +7,7 @@ import sys
 import pytest
 
 import pyfltr.cli.main
+import pyfltr.cli.mcp_run_tools
 import pyfltr.cli.output_format
 import pyfltr.cli.parser
 import pyfltr.cli.pipeline
@@ -567,14 +568,35 @@ def test_run_cli_header_format_source_env_pyfltr(mocker, capsys, monkeypatch):
     assert header["format_source"] == pyfltr.cli.output_format.FORMAT_SOURCE_ENV_PYFLTR
 
 
-def test_command_record_formatted_status_hint(default_config):
-    result = _make_result("ruff-format", returncode=1, command_type="formatter", formatter_failed=False)
-    lines = pyfltr.output.jsonl.build_command_lines(result, default_config)
-    parsed = [json.loads(line) for line in lines]
-    command_record = parsed[-1]
-    assert command_record["status"] == "formatted"
-    assert "status.formatted" in command_record["hints"]
-    assert "rerun is not required" in command_record["hints"]["status.formatted"]
+@pytest.mark.parametrize(("mode", "allow", "expected"), [("ci", False, 1), ("ci", True, 0), ("run", False, 0)])
+@pytest.mark.asyncio
+async def test_formatter_guidance_matches_exit(mode, allow, expected, tmp_path, capsys):
+    (tmp_path / "pyproject.toml").write_text('[tool.pyfltr]\npreset = "latest"\npython = true\n', encoding="utf-8")
+    for name in ("cli.py", "mcp.py"):
+        (tmp_path / name).write_text("import os\nx=1\n", encoding="utf-8")
+    args = [mode, "--work-dir", str(tmp_path), "--commands=ruff-format", "--output-format=jsonl", "--no-quiet"]
+    if allow:
+        args.append("--exit-zero-even-if-formatted")
+    assert pyfltr.cli.main.run([*args, str(tmp_path / "cli.py")]) == expected
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    command = next(record for record in records if record["kind"] == "command")
+    assert command["status"] == "formatted"
+    assert "summary.exit" in command["hints"]["status.formatted"]
+    summary = records[-1]
+    assert summary["exit"] == expected
+    assert summary["commands_summary"]["no_issues"]["formatted"] == 1
+    result = await pyfltr.cli.mcp_run_tools.tool_run(
+        paths=["mcp.py"], commands=["ruff-format"], mode=mode, work_dir=str(tmp_path), exit_zero_even_if_formatted=allow
+    )
+    assert result.exit_code == expected
+    assert result.commands[0].status == "formatted"
+    assert result.guidance == summary["guidance"]
+    notice = " ".join(result.guidance)
+    assert "rewrote" in notice
+    assert ("failed" in notice) == bool(expected)
+    assert ("not required" in notice) == (expected == 0)
+    for name in ("cli.py", "mcp.py"):
+        assert (tmp_path / name).read_text(encoding="utf-8") == "x = 1\n"
 
 
 def test_command_record_non_formatted_no_status_hint(default_config):
@@ -586,11 +608,11 @@ def test_command_record_non_formatted_no_status_hint(default_config):
     assert "hints" not in command_record
 
 
-def test_get_status_text_formatted_includes_no_rerun_needed():
+def test_get_status_text_formatted_reports_only_tool_status():
     result = _make_result("ruff-format", returncode=1, command_type="formatter", formatter_failed=False)
     text = result.get_status_text()
     assert text.startswith("formatted (")
-    assert text.endswith("; no rerun needed")
+    assert "no rerun needed" not in text
 
 
 def test_get_status_text_succeeded_no_extra_message():

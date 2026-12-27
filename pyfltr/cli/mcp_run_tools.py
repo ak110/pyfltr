@@ -269,6 +269,7 @@ async def tool_run(
         warning_entries = pyfltr.warnings_.collected_warnings()
         pyfltr.warnings_.mark_delivered(warning_entries)
         guidance = pyfltr.output.guidance.build_summary_guidance(
+            exit_code=exit_code,
             failure_present=bool(failed_commands),
             resolution_failed_present=any(result.resolution_failed for result in outcome.results),
             applied_fixes_present=any(result.formatted or result.fixed_files for result in outcome.results),
