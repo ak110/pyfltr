@@ -50,6 +50,37 @@ def _run(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, list[dict
     return returncode, [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
+@pytest.mark.parametrize("absolute", [False, True])
+def test_custom_mise_runs_directly_and_reports_version(
+    project: pathlib.Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, absolute: bool
+) -> None:
+    shims = project / "mise" / "shims"
+    shims.mkdir(parents=True)
+    monkeypatch.setenv("PATH", str(shims))
+    if os.name == "nt":
+        executable = shims / "mise.cmd"
+        executable.write_text("@echo %*>>received.txt\n@echo 1.2.3\n", encoding="utf-8")
+    else:
+        executable = shims / "mise"
+        executable.write_text('#!/bin/sh\necho "$@" >>received.txt\necho 1.2.3\n', encoding="utf-8")
+        executable.chmod(0o755)
+    path = str(executable) if absolute else "mise"
+    (project / "pyproject.toml").write_text(
+        "[tool.pyfltr]\nrespect-gitignore = false\n[tool.pyfltr.custom-commands.checker]\n"
+        f'type = "linter"\npath = {json.dumps(path)}\nargs = ["run", "lint"]\npass-filenames = false\n',
+        encoding="utf-8",
+    )
+
+    assert _run(capsys, "run", "checker.py", "--no-cache", "--no-fix")[0] == 0
+    assert pyfltr.cli.main.run(["command-info", "checker", "--check", "--output-format=json"]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["check_passed"]
+    assert info["check_effective_runner"] == "direct"
+    assert info["check_commandline"] == [path, "run", "lint"]
+    assert info["check_installed_version"] == "1.2.3"
+    assert (project / "received.txt").read_text(encoding="utf-8").splitlines() == ["run lint", "--version"]
+
+
 def test_failure_is_reported_and_only_failed_file_is_checked_again(
     project: pathlib.Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

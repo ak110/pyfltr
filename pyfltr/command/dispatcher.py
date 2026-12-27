@@ -392,8 +392,6 @@ def _prepare_execution_params(
             commandline[-len(targets) :] = ["."]
             cache_commandline = list(commandline)
 
-    via_mise = resolved.effective_runner == "mise" or resolved.executable == "mise"
-
     return ExecutionParams(
         command_info=command_info,
         targets=targets,
@@ -403,7 +401,7 @@ def _prepare_execution_params(
         additional_args=additional_args,
         fix_mode=fix_mode,
         fix_args=fix_args,
-        via_mise=via_mise,
+        via_mise=resolved.effective_runner == "mise",
         effective_runner=resolved.effective_runner,
         runner_source=resolved.runner_source,
         runner_fallback=resolved.runner_fallback,
