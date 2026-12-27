@@ -16,6 +16,7 @@ import pyfltr.grep_.operations
 import pyfltr.grep_.replacer
 import pyfltr.grep_.scanner
 import pyfltr.grep_.text_render
+import pyfltr.output.auxiliary
 import pyfltr.output.logging_
 import pyfltr.paths
 import pyfltr.warnings_
@@ -147,7 +148,8 @@ def execute_replace(parser: argparse.ArgumentParser, args: argparse.Namespace) -
     output_format = resolution.format
     warning_scope = pyfltr.warnings_.defer_stderr() if output_format == "jsonl" else contextlib.nullcontext()
     with warning_scope:
-        return _execute_replace(parser, args, resolution=resolution)
+        status = _execute_replace(parser, args, resolution=resolution)
+        return status if pyfltr.cli.grep_replace_common.finish_jsonl() else 1
 
 
 def _execute_replace(
@@ -184,6 +186,7 @@ def _execute_replace(
                 dry_run=args.dry_run,
                 format_source=resolution.source,
             )
+            pyfltr.output.logging_.check_output_file()
 
     request = pyfltr.grep_.operations.ReplaceRequest(
         pattern=args.pattern,
@@ -196,6 +199,9 @@ def _execute_replace(
     )
     try:
         operation = pyfltr.grep_.operations.execute_replace(request, on_start=emit_header)
+    except pyfltr.output.auxiliary.OutputFileError as exc:
+        sys.stderr.write(f"エラー: {exc}\nファイルは変更していません。出力先を直してから再実行してください。\n")
+        return 1
     except pyfltr.grep_.operations.TargetConfigError as exc:
         sys.stderr.write(f"{pyfltr.config.config.format_config_error(exc, retry='`pyfltr replace`')}\n")
         return 1
@@ -265,6 +271,7 @@ def _execute_replace(
 
     fully_excluded = pyfltr.warnings_.filtered_direct_files(reason="excluded")
     missing_targets = pyfltr.warnings_.filtered_direct_files(reason="missing")
+    next_step = _describe_unsaved_replace(replace_id, files_changed) if replace_id and files_changed else None
 
     if output_format == "jsonl":
         warning_entries = pyfltr.warnings_.collected_warnings()
@@ -281,6 +288,8 @@ def _execute_replace(
             missing_targets=missing_targets,
             warning_count=len(warning_entries),
         )
+        if not pyfltr.cli.grep_replace_common.finish_jsonl(next_step=next_step):
+            return 1
         pyfltr.warnings_.mark_delivered(warning_entries)
     elif output_format == "json":
         replace_summary: dict[str, typing.Any] = {
@@ -303,7 +312,7 @@ def _execute_replace(
         saved = pyfltr.cli.grep_replace_common.print_json(
             payload,
             args.output_file,
-            **({"next_step": _describe_unsaved_replace(replace_id, files_changed)} if replace_id and files_changed else {}),
+            next_step=next_step,
         )
         if not saved:
             return 1
@@ -432,6 +441,12 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
         notice = pyfltr.grep_.history.describe_undo_skipped(result, force="--force")
         pyfltr.warnings_.emit_warning(source="replace-undo", message=notice["message"], hint=notice["hint"])
 
+    next_step = (
+        "取り消しは中断し、ファイルは変更していません。警告に対処し、出力先も直してから再実行してください。"
+        if skipped
+        else f"取り消しは実行済みです（{len(restored)}件のファイルを復元）。"
+        "同じ取り消しは再実行せず、`git diff`で内容を確認してください。"
+    )
     if output_format == "jsonl":
         warning_entries = pyfltr.warnings_.collected_warnings()
         for warning_entry in warning_entries:
@@ -442,6 +457,8 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
             skipped=skipped,
             exit_code=exit_code,
         )
+        if not pyfltr.cli.grep_replace_common.finish_jsonl(next_step=next_step):
+            return 1
         pyfltr.warnings_.mark_delivered(warning_entries)
     elif output_format == "json":
         saved = pyfltr.cli.grep_replace_common.print_json(
@@ -452,12 +469,7 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
                 "exit": exit_code,
             },
             args.output_file,
-            next_step=(
-                "取り消しは中断し、ファイルは変更していません。上の警告に対処し、出力先も直してから再実行してください。"
-                if skipped
-                else f"取り消しは実行済みです（{len(restored)}件のファイルを復元）。"
-                "同じ取り消しは再実行せず、`git diff`で内容を確認してください。"
-            ),
+            next_step=next_step,
         )
         if not saved:
             return 1

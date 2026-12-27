@@ -102,15 +102,23 @@ def open_jsonl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Non
         parser.exit(1, f"エラー: {error}\n{unchanged}{_RETRY_STEP}\n")
 
 
+def finish_jsonl(*, next_step: str | None = None) -> bool:
+    error = pyfltr.output.logging_.finish_output_file()
+    if error is not None:
+        sys.stderr.write(f"エラー: {error}\n{next_step or _RETRY_STEP}\n")
+        return False
+    return True
+
+
 def print_json(
     payload: dict[str, typing.Any],
     output_file: pathlib.Path | None,
     *,
-    next_step: str = _RETRY_STEP,
+    next_step: str | None = None,
 ) -> bool:
     try:
         pyfltr.output.auxiliary.print_json(payload, output_file, indent=2)
     except pyfltr.output.auxiliary.OutputFileError as exc:
-        sys.stderr.write(f"エラー: {exc}\n{next_step}\n")
+        sys.stderr.write(f"エラー: {exc}\n{next_step or _RETRY_STEP}\n")
         return False
     return True

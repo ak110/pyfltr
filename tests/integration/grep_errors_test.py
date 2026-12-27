@@ -1,5 +1,6 @@
 import io
 import json
+import logging
 import os
 import pathlib
 import subprocess
@@ -104,19 +105,32 @@ def test_replace_unwritable_output(tmp_path: pathlib.Path) -> None:
     assert target.read_bytes() == b"abc\n"
 
 
-@pytest.mark.parametrize("destination", [".", "sample.txt/nested/result.json"])
+class _FullOutput(io.StringIO):
+    def write(self, s: str, /) -> int:
+        if json.loads(s)["kind"] in ("summary", "replace_history"):
+            raise OSError("disk full")
+        return super().write(s)
+
+
+@pytest.mark.parametrize("destination", [".", "sample.txt/nested/result.json", "result.jsonl"])
 def test_unsaved_json_guides_next_step(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], destination: str
 ) -> None:
     monkeypatch.chdir(tmp_path)
     target = tmp_path / "sample.txt"
     target.write_bytes(b"abc\n")
+    output_format = "jsonl" if destination.endswith(".jsonl") else "json"
+    if output_format == "jsonl":
+        monkeypatch.setattr(logging.FileHandler, "_open", lambda self: _FullOutput())
 
     def run_unsaved(*args: str) -> str:
-        assert pyfltr.cli.main.run([*args, "--output-format=json", f"--output-file={destination}"]) == 1
+        assert pyfltr.cli.main.run([*args, f"--output-format={output_format}", f"--output-file={destination}"]) == 1
         captured = capsys.readouterr()
         assert not captured.out
         assert "結果を保存できません" in captured.err and "--output-file" in captured.err
+        if output_format == "jsonl":
+            assert destination in captured.err and "disk full" in captured.err
+            assert "Logging error" not in captured.err and "Traceback" not in captured.err
         assert ("sample.txtはディレクトリではありません" in captured.err) == destination.startswith("sample.txt/")
         return captured.err
 
@@ -131,6 +145,7 @@ def test_unsaved_json_guides_next_step(
     assert pyfltr.cli.main.run(["replace", "--list-history", "--output-format=json", "--output-file=history.json"]) == 0
     replace_id = json.loads((tmp_path / "history.json").read_text(encoding="utf-8"))["history"][0]["replace_id"]
     assert f"--undo {replace_id}" in message
+    assert f"--show-history {replace_id}" in message
     run_unsaved("replace", "--list-history")
     run_unsaved("replace", "--show-history", replace_id)
 
@@ -164,3 +179,37 @@ def test_grep_reuses_jsonl_destination(tmp_path: pathlib.Path, monkeypatch: pyte
         records = [json.loads(line) for line in output.read_bytes().splitlines()]
         assert [record["kind"] for record in records] == ["header", *(["match"] * count), "summary"]
         assert records[-1]["total_matches"] == count
+
+
+@pytest.mark.parametrize("output_format", ["jsonl", "sarif", "code-quality"])
+def test_run_flush_failure(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, output_format: str
+) -> None:
+    class FlushFailure(io.StringIO):
+        def flush(self) -> None:
+            if output_format != "jsonl" or json.loads(self.getvalue().splitlines()[-1])["kind"] == "summary":
+                raise OSError("disk full")
+
+    monkeypatch.setattr(logging.FileHandler, "_open", lambda self: FlushFailure())
+    (tmp_path / "sample.py").touch()
+    args = ["run", "--commands=comment-check", "--no-archive", f"--work-dir={tmp_path}", f"--output-format={output_format}"]
+    assert pyfltr.cli.main.run([*args, f"--output-file={tmp_path / 'report'}"]) == 1
+    assert "disk full" in caplog.text and "report" in caplog.text
+    assert "検査は実行していません" not in caplog.text
+
+
+def test_replace_header_failure(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Full(io.StringIO):
+        def write(self, s: str, /) -> int:
+            raise OSError("disk full")
+
+    monkeypatch.setattr(logging.FileHandler, "_open", lambda self: Full())
+    target = tmp_path / "sample.txt"
+    target.write_bytes(b"abc")
+    args = ["replace", "abc", "x", str(target), "--output-format=jsonl", f"--output-file={tmp_path / 'report'}"]
+    assert pyfltr.cli.main.run(args) == 1
+    assert target.read_bytes() == b"abc"
+    message = capsys.readouterr().err
+    assert "disk full" in message and "ファイルは変更していません" in message

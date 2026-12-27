@@ -256,6 +256,8 @@ def _run_pipeline(
         early_ctx = dataclasses.replace(early_ctx, completion=completion)
         formatter.on_start(early_ctx)
         formatter.on_finish(early_ctx, [], returncode, pyfltr.warnings_.collected_warnings())
+        if error := pyfltr.output.logging_.finish_output_file():
+            raise error
         return PipelineOutcome(returncode, None, completion)
 
     launcher_prefix = pyfltr.state.retry.detect_launcher_prefix()
@@ -304,6 +306,13 @@ def _run_pipeline(
             retry_args_template,
             structured_stdout,
         )
+        try:
+            pyfltr.output.logging_.check_output_file()
+        except pyfltr.output.auxiliary.OutputFileError:
+            pyfltr.cli.run_storage.finalize_archive(
+                archive_store, run_id, 1, ctx.commands, ctx.all_files, archive_required=archive_required
+            )
+            raise
         results, returncode, ctx, interruption = _execute_pipeline_commands(
             args,
             prepared.commands,
@@ -573,6 +582,9 @@ def _finish_pipeline(
     )
     ctx = dataclasses.replace(ctx, completion=completion)
     formatter.on_finish(ctx, results, returncode, pyfltr.warnings_.collected_warnings())
+    if error := pyfltr.output.logging_.finish_output_file():
+        logger.error("%s再実行する前に、検査でファイルが変更されたか確認してください。", error)
+        returncode = 1
 
     if interruption is None:
         pyfltr.cli.run_storage.finalize_archive(

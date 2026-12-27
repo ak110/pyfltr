@@ -163,7 +163,7 @@ class JSONLFormatter:
             missing_targets=pyfltr.warnings_.filtered_direct_files(reason="missing"),
             completion=ctx.completion,
         )
-        if ctx.jsonl_warnings_reach_consumer:
+        if ctx.jsonl_warnings_reach_consumer and not pyfltr.output.logging_.output_file_failed():
             pyfltr.warnings_.mark_delivered(warnings)
         pyfltr.output.render.render_results(
             results,

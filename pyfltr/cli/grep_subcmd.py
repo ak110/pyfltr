@@ -147,7 +147,8 @@ def execute_grep(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
     output_format = resolution.format
     warning_scope = pyfltr.warnings_.defer_stderr() if output_format == "jsonl" else contextlib.nullcontext()
     with warning_scope:
-        return _execute_grep(parser, args, resolution=resolution)
+        status = _execute_grep(parser, args, resolution=resolution)
+        return status if pyfltr.cli.grep_replace_common.finish_jsonl() else 1
 
 
 def _execute_grep(
@@ -238,7 +239,8 @@ def _execute_grep(
         warning_entries = pyfltr.warnings_.collected_warnings()
         for warning_entry in warning_entries:
             pyfltr.grep_.jsonl_records.emit_warning(warning_entry)
-            pyfltr.warnings_.mark_delivered([warning_entry])
+            if not pyfltr.output.logging_.output_file_failed():
+                pyfltr.warnings_.mark_delivered([warning_entry])
         adaptive_summary: dict[str, typing.Any] = (
             {}
             if summary_only_mode
