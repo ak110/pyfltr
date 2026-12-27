@@ -42,9 +42,6 @@ def flatten_commands_arg(values: list[str] | None, config: pyfltr.config.model.C
 CLI_LIST_COMMANDS = "`pyfltr config list --all`"
 """CLI利用者へ示す、登録済みコマンド名の確認手段。"""
 
-MCP_LIST_COMMANDS = '`config`ツールの`action="list", include_defaults=True`'
-"""MCP利用者へ示す、登録済みコマンド名の確認手段。"""
-
 
 def format_unknown_command_message(
     command: str, config: pyfltr.config.model.Config, *, list_commands: str = CLI_LIST_COMMANDS

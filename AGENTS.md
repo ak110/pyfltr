@@ -1,12 +1,12 @@
 # AGENTS.md: pyfltr
 
-変更を担当するエージェントは、利用者がCLIとMCPから同じ品質チェックを再現できるよう、実装と案内をそろえて検証する。
+変更を担当するエージェントは、利用者がCLIから同じ品質チェックを再現できるよう、実装と案内をそろえて検証する。
 
 ## プロジェクト概要
 
 多言語プロジェクトの品質チェックを一元管理し、コーディングエージェントから扱える形で提供する基盤。
 組み込みのformatter・linter・testerとプロジェクト固有のカスタムチェックを同じ手順で実行できる。
-JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`）を利用できる。
+JSON Lines出力（`--output-format=jsonl`）を利用できる。
 
 ## 共通品質基準
 
@@ -31,7 +31,7 @@ JSON Lines出力（`--output-format=jsonl`）とMCPサーバー（`pyfltr mcp`�
 
 - formatter・linter・testerの追加は`.claude/skills/add-pyfltr-tool/SKILL.md`で登録から検証まで進める
 - Python実装・テスト・pre-commit設定では`implementation-test-constraints`で実行時の不変条件、テスト配置と隔離を守る
-- ツール定義・依存・実行先の解決には`tool-resolution`、出力・ログ・CLIやMCPの案内には`output-format`を使う
+- ツール定義・依存・実行先の解決には`tool-resolution`、出力・ログ・CLIの案内には`output-format`を使う
 - 検索・置換には`grep-replace`、一括置換とundoの履歴保存・書込み・巻戻しの変更には`replace-undo-interleavings`も使う
 - 文書・規範・機能・設定の変更、依存やCIの更新には`ssot`で定義元と連動更新先を確認する
 

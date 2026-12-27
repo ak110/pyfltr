@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 import json
 import os
@@ -11,7 +10,7 @@ import sys
 
 import pytest
 
-import pyfltr.cli.mcp_runs_tools
+import pyfltr.state.archive
 
 
 @dataclasses.dataclass(frozen=True)
@@ -379,7 +378,7 @@ def test_yamllint_reports_violations_as_diagnostics(tmp_path: pathlib.Path, conf
 
 
 @pytest.mark.parametrize("filename", ["bad path.yaml", *(["bad:colon.yaml"] if os.name != "nt" else [])])
-def test_yamllint_special_path_reaches_jsonl_and_mcp(tmp_path: pathlib.Path, filename: str) -> None:
+def test_yamllint_special_path_reaches_jsonl_and_archive(tmp_path: pathlib.Path, filename: str) -> None:
     workspace = _prepare_yamllint_workspace(tmp_path, config_via_args=False)
     (workspace / "bad.yaml").rename(workspace / filename)
     records = _run_pyfltr(workspace, "yamllint", (filename,), no_fix=True, archive=True)
@@ -388,9 +387,9 @@ def test_yamllint_special_path_reaches_jsonl_and_mcp(tmp_path: pathlib.Path, fil
     assert diagnostics[0]["file"] == filename
     assert [(m["line"], m["col"], m["rule"], m["severity"]) for m in diagnostics[0]["messages"]] == _YAMLLINT_EXPECTED_MESSAGES
     run_id = next(item["run_id"] for item in records if item.get("kind") == "header")
-    stored = asyncio.run(pyfltr.cli.mcp_runs_tools.tool_show_run_diagnostics(run_id, ["yamllint"]))
+    stored = pyfltr.state.archive.ArchiveStore().read_tool_diagnostics(run_id, "yamllint")
     assert len(stored) == 1
-    assert stored[0].diagnostics[0].file == filename
+    assert stored[0]["file"] == filename
 
 
 def test_taplo_formats_unformatted_file(tmp_path: pathlib.Path) -> None:

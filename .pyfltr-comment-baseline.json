@@ -14,10 +14,9 @@
   },
   ".claude/skills/verify/probe.py": {
     "CLIの出力と終了コードを保存する。": 1,
-    "stdioの初期化と1件のツール呼出しを記録する。": 1,
     "入力を作り、操作結果をファイルの状態と照合する。": 1,
     "新規の証拠ディレクトリを確保し、一時プロジェクトを後始末する。": 1,
-    "隔離したプロジェクトでCLI・MCPを実プロセスとして操作する。": 1
+    "隔離したプロジェクトでCLIを実プロセスとして操作する。": 1
   },
   "pyfltr/cli/command_info.py": {
     "fix-argsが定義されているコマンドでは、fix段でもargvが異なるため併記する。": 1,
@@ -41,50 +40,6 @@
     "位置引数列の途中に出現すると後続の`paths`値がunrecognizedとして除外される。": 1,
     "位置引数解析が早期終了する挙動があり（Python 3.12〜3.15でも再現する）、`--output-format=jsonl`等が": 1
   },
-  "pyfltr/cli/mcp_grep_tools.py": {
-    "`grep`の`file_results[].matches`へ返すキー。外側の`file`と重複する`file`を除いた`GrepMatchModel`の項目に限る。 縮約出力の一致は辞書のまま渡るため、生成側（`pyfltr.grep_.jsonl_records.match_payload`）へ加えたキーを 用途の対照（`tests/cli/mcp_models_test.py`の`GrepMatchModel`の項目）を経ずに配送しないよう限定する。": 1,
-    "`replace_history`の`command`へ返す保存項目。 `replace_id`は応答の同じ要素の最上位と重複し、`dry_run`は保存される履歴では常に偽のため返さない。": 1
-  },
-  "pyfltr/cli/mcp_models.py": {
-    "`(command, file)`単位で集約されたdiagnosticエントリ。 `show_run_diagnostics`ツールの戻り値内要素。`messages`に個別指摘を保持する。": 1,
-    "`command_info`ツールの戻り値。": 1,
-    "`config`ツールの戻り値。actionごとに使うフィールドが異なる。": 1,
-    "`grep`の集計モード`count`の1ファイル分。": 1,
-    "`grep`ツールの1マッチ分。": 1,
-    "`grep`ツールの戻り値。": 1,
-    "`replace_history`ツールの戻り値。": 1,
-    "`replace_undo`ツールの戻り値。": 1,
-    "`replace`ツールの1ファイル変更分。": 1,
-    "`replace`ツールの1置換箇所。`show_changes=True`時に`ReplaceResultModel.changes`へ含まれる。": 1,
-    "`replace`ツールの戻り値。": 1,
-    "`run`ツールの戻り値。 完了判定の6項目は`pyfltr.command.completion.RunCompletion`の値をそのまま転記する。 CLI JSONLの`summary`も同じ値を返す。": 1,
-    "`show_run_output`へ範囲を指定した場合の、コマンド1件分の出力ログ。": 1,
-    "replace履歴の1件分。`before_content`と`records`は応答に含めない。": 1,
-    "replace履歴の対象ファイル1件分。": 1,
-    "runの概要（meta + 経過時間の要約 + コマンド別サマリ）。`show_run`ツールの戻り値。 ツール本体の秒数は`commands[].elapsed`、本体区間は`commands[].started_at`・`finished_at`が持つ。 並行して動いたツールの秒数の合計はrun全体の経過と一致しない。": 1,
-    "runの経過時間と実行枠の待機区間の要約。値が確定していない項目はNoneとする。": 1,
-    "run一覧の1件分サマリ。`list_runs`ツールの戻り値要素。": 1,
-    "コマンドごとのサマリ。`run`と`show_run`ツールの戻り値内要素。": 1,
-    "コマンドのmeta情報。`CommandDiagnosticsModel.command_meta`の値。 実行アーカイブの`tool.json`から`commandline`を除いた項目を保持する。 `commandline`は対象ファイルを引数へ展開するツールで長さが対象ファイル数に比例し、 大規模な対象では応答の大半を占めて診断本体の読み取りを妨げるため含めない。 完全な引数列は`pyfltr show-run <run_id> --commands=<name>`と実行アーカイブの `tool.json`から取得する。`show_run_output`が返す`output.log`は引数列を含まない。 `hint_urls`・`hints`は`CommandDiagnosticsModel`の同名フィールドが返すため本モデルへ含めない。 `slow_tests`・`retry_command`は`tool.json`に保存されている場合だけ直列化する。": 1,
-    "コマンドの詳細情報（`tool.json`のmeta情報 + diagnostics.jsonl全件）。`show_run_diagnostics`ツールの戻り値。 `command_meta`は`tool.json`から`commandline`を除いた項目を`CommandMetaModel`として返す。 JSONL本体・`tool.json`の双方で`hint_urls`キー（アンダースコア区切り）を採用するため、 Pydantic側でも属性名・出力キー名ともに`hint_urls`で揃える。 同様に`hints`キーも`tool.json`と同名で揃える。": 1,
-    "実行中に発行された警告1件。`RunResult.warnings`の要素。": 1,
-    "検証の実行枠を取得するまでの待機区間。`RunTimingModel.slot_waits`の要素。": 1,
-    "遅いテスト1件分。`CommandSummaryModel.slow_tests`と`CommandMetaModel.slow_tests`の要素。": 1,
-    "適応出力における1ファイル分の件数と返却対象マッチ。": 1,
-    "集約diagnostic内の1指摘分。`DiagnosticModel.messages`の要素。": 1
-  },
-  "pyfltr/cli/mcp_runs_tools.py": {
-    "`show_run`の`meta`へ返す保存項目。 エージェントがrunの対象・起動引数・結果・時刻を判断に使う項目だけを返す。 `run_id`は応答の最上位、`slot_waits`は`timing.slot_waits`と重複し、`diagnostic_paths`は保存形式のバージョンの判別印、 `python`・`executable`・`platform`は同じホストで動くエージェントの判断・操作に使わないため返さない。 未知のキー（別のバージョンが保存した項目）も返さない。項目を加える場合は受信主体の判断・操作を確かめる。": 1
-  },
-  "pyfltr/cli/mcp_server.py": {
-    "`command_info`の`info`から除くキー。応答最上位の`command`・`resolved`と重複するため。 `info`はCLIの`command-info`と共通の解決結果の辞書で、起動方式の解決失敗を切り分けるための項目を持つ。 キーを加える場合は`tests/cli/mcp_models_test.py`の`_COMMAND_INFO_KEY_PURPOSES`へ用途を書く。": 1,
-    "ハイフンは非推奨で互換性のあるMCPServer経路もアンダースコア前提のため。": 1,
-    "ハイフン形式（`list-runs`）とは異なるが、`@mcp.tool()`のスキーマ名規則上": 1,
-    "公開名はアンダースコア区切り（`list_runs`等）を採用する。CLIサブコマンドの": 1
-  },
-  "pyfltr/cli/mcp_worker.py": {
-    "IPCは親がUTF-8のバイト列で送る。Windowsの標準入出力の既定文字コードへ委ねない。": 1
-  },
   "pyfltr/cli/output_format.py": {
     "JSONL `header.format_source`の値・利用者向けドキュメントの説明・テストのassertで参照する。": 1,
     "エージェント実行を示す環境変数名のタプル。 `AI_AGENT`は慣習的な総称、`CODEX_CI`はCodex CI、`CLAUDECODE`はClaude Code、`CURSOR_AGENT`はCursor。 走査順・採用判定は`detect_agent_indicator`参照。": 1,
@@ -104,8 +59,7 @@
     "TUI専用のtextualを読み込む`pyfltr.output.ui`は、TUIを使う実行だけで読み込む。": 1,
     "text_logger / structured_logger / text_output_lock は output/logging_.py から参照する。": 1,
     "キャッシュ復元を含む通常ステージの最終結果。": 1,
-    "出力形式に応じた警告配送スコープを設定してパイプラインを実行する。": 1,
-    "完了判定。全経路で確定し、MCP応答とJSONL `summary`の両方へ同じ値を渡す。": 1,
+    "完了判定。全経路で確定し、JSONL `summary`へ渡す。": 1,
     "実行アーカイブの`run_id`。アーカイブ無効・採番失敗・early exit時は`None`。": 1,
     "終了コード。0 = 成功、1 = 失敗。": 1
   },
@@ -140,7 +94,7 @@
     "このコマンドが `mise exec` 経由で起動されるか。 `ensure_mise_available` 通過後の `ResolvedCommandline` から判定する （mise不在時にdirectへフォールバックされたケースを除外するため、 `build_commandline` 直後の値ではなく事後の値で判断する）。 `build_subprocess_env` でのmise toolパス除外適用判断に使う。": 1,
     "この実行に対象が無いため起動しなかったか。 対象ファイルが0件だった場合と、サブプロジェクト設定で無効化されていた場合に`True`を設定する。 `status`は`skipped`のまま変えない。`--fail-fast`・中断によるスキップや、 対象があるのにツールを起動できなかったスキップでは`False`のまま残し、完了判定 （`pyfltr.command.completion`）が両者を区別する。": 1,
     "キャッシュキー計算に使うコマンドライン。 一時ファイルを実行用commandlineへ渡す場合も、キャッシュキーは元パス基準で安定させる。": 1,
-    "キャッシュヒット時の復元元run_id （ULID）。 `cached=True` のときに限り設定される。JSONL toolレコードで参照誘導用に出力する （`show-run` / MCPの詳細参照経路で対象のrunの全文を確認できる）。": 1,
+    "キャッシュヒット時の復元元run_id （ULID）。 `cached=True` のときに限り設定される。JSONL toolレコードで参照誘導用に出力する （`show-run`で対象のrunの全文を確認できる）。": 1,
     "キャッシュ書き込み時の参照元run_id。`None` の場合はキャッシュ書き込みをスキップ。": 1,
     "コマンドラインへ自動注入した設定ファイルの絶対パス。": 1,
     "サブプロジェクト cwd（絶対パス）からそのサブプロジェクトに属するファイル一覧（`start_cwd` 相対）への辞書。 `pyfltr.command.subprojects.classify_files_by_subproject` で算出する。 起点cwdの実体パスのキーは起点cwdの区分であり、起点cwdがサブプロジェクトでない場合も どのサブプロジェクトにも属さない起点cwd内のファイルを保持する。 サブプロジェクト未検出時は空辞書。": 1,
@@ -153,8 +107,7 @@
     "ツール本体の実行を始めた時刻（時差付きローカル時刻、ISO 8601）。 `pyfltr.command.stage_runner.run_stages`が実行の直前に設定する。 スキップ結果、キャッシュから復元した結果、`run_stages`の外で生成した結果では`None`のまま残す。 実行アーカイブの`tool.json`へ保存し、実行枠の待機区間と同じ時間軸で本体区間を対応付けるために使う。": 1,
     "ツール本体の実行を終えた時刻（時差付きローカル時刻、ISO 8601）。設定する経路は`started_at`と同じ。": 1,
     "ツール起動コマンドの解決に失敗したか。 bin-runner / js-runnerからの解決失敗時に `True` を設定する。 `status` プロパティは通常の実行失敗（`failed`）より優先して `resolution_failed` を返し、CIログ等で「対象0件で失敗したのか／ 対象はあったが解決に失敗したのか」を区別可能にする。": 1,
-    "テスターが報告した遅いテスト一覧（秒数降順、最大`SLOW_TEST_LIMIT`件）。 抽出時点とサブプロジェクトのマージ時点で件数を制限するため、下流の各経路は追加の件数制限をしない。 露出先は実行アーカイブの`tool.json`、JSONL commandレコード、MCPの`commands[]`、 text成功時表示、TUI表示である。 設定する経路はpytest（`dispatcher`）とvitest（`command/vitest.py`）で、 他のツールでは常に空。": 1,
-    "テスターのプロセスを起動する前に記録した開始境界（時差付きローカル時刻、ISO 8601）。 `pyfltr.command.stage_runner.run_stages`が、同じ呼び出しで起動したfix段・formatter段の最終終了時刻を含む 1秒の区間が終わるまで待ってから記録する（整形でツールを起動していなければ待たない）。 更新時刻が秒単位のファイルでも、更新時刻の上限（秒+0.999999999）がこの値より前なら、 そのファイルはテスターの起動前に最後の更新を終えている。 種別がtesterで、ツールのプロセスの起動を試みた結果（`stage_runner.ran_tool`が真）だけに設定し、 成否は`status`で判定する。実行ファイルが見つからず起動できなかった場合も、既存の契約どおり 終了コード127の`failed`として起動を試みた結果に含まれるため設定する（成功の証拠にはならない）。 中断では、fail-fastの打ち切りのように起動後に終了させた結果が`failed`として残る経路では設定され、 TUIのCtrl+Cのように結果を`make_skipped_result`のスキップへ差し替える経路では設定されない。 どちらも成功の証拠にはならない。スキップ・起動コマンドの解決失敗・キャッシュ復元・テスター以外と、 本項目を記録しないバージョンが保存したrunでは`None`（`tool.json`では項目なし）となる。 区間幅の1秒は更新時刻を秒単位で保持するファイルシステムを前提とし、2秒単位のFATなどは対象外とする。": 1,
+    "テスターが報告した遅いテスト一覧（秒数降順、最大`SLOW_TEST_LIMIT`件）。 抽出時点とサブプロジェクトのマージ時点で件数を制限するため、下流の各経路は追加の件数制限をしない。 露出先は実行アーカイブの`tool.json`、JSONL commandレコード、 text成功時表示、TUI表示である。 設定する経路はpytest（`dispatcher`）とvitest（`command/vitest.py`）で、 他のツールでは常に空。": 1,
     "パイプライン全体で不変のコンテキスト。": 1,
     "ファイルhashキャッシュから復元された結果か否か。 `True` のとき、対象のツールは実際には実行されておらず、過去の実行結果を復元して 返されている。`--no-cache` またはキャッシュ未ヒットの場合は `False`。": 1,
     "ファイルhashキャッシュストア。`None` の場合はキャッシュ無効。": 1,
@@ -306,7 +259,7 @@
     "履歴全体の合計バイト数の上限。": 1
   },
   "pyfltr/grep_/preview.py": {
-    "本文フィールド1件あたりのプレビュー上限（文字数）。 対象リポジトリの追跡ファイル66148行の実測では、200文字を超える行は1.722%であり、 通常のソース行（p50=33、p90=76、p95=91）と文書行は全文のまま返る。 80文字では8.126%が切り詰められて日常的な検索の可読性を損ない、 320文字（超過0.656%）は200文字との間に該当する行がほとんど無く応答量だけが増える。 240文字は超過率が1.720%で200文字とほぼ同じため、小さい側を採用する。 CLIとMCPで同じ値を用いる（`.claude/skills/grep-replace/SKILL.md`の「本文プレビューの上限」を参照）。": 1
+    "本文フィールド1件あたりのプレビュー上限（文字数）。 対象リポジトリの追跡ファイル66148行の実測では、200文字を超える行は1.722%であり、 通常のソース行（p50=33、p90=76、p95=91）と文書行は全文のまま返る。 80文字では8.126%が切り詰められて日常的な検索の可読性を損ない、 320文字（超過0.656%）は200文字との間に該当する行がほとんど無く応答量だけが増える。 240文字は超過率が1.720%で200文字とほぼ同じため、小さい側を採用する。 （`.claude/skills/grep-replace/SKILL.md`の「本文プレビューの上限」を参照）。": 1
   },
   "pyfltr/markdown_structure/check.py": {
     "閉じ記号を伴う区切りだけをJinja2構文とみなし、記法例の開始記号だけを含む通常の文書は対象に残す。": 1
@@ -329,7 +282,7 @@
     "複数行を1つの排他境界で書き込み、heartbeatの最終出力時刻と同期させる。": 1
   },
   "pyfltr/output/jsonl_records.py": {
-    "ordered_resultsから集計してsummaryレコードdictを生成する。 `subcommand`は`summary.guidance`の再実行例に埋め込む実行系サブコマンド名。 集計カウンタはコマンド単位の集計であることを示す`commands_summary`配下にまとめ、 その下で「対応不要」「対応要」の2グループへネストする。 `commands_summary.no_issues`配下に`succeeded`/`formatted`/`skipped`を、 `commands_summary.needs_action`配下に`failed`/`warning`を並べる。 `formatted`はツール単体では`no_issues`に分類する。実行全体の成否は`exit`で示す。 `resolution_failed`は0件のときキー自体を省略する（通常プロジェクトでは常に0のため）。 `failed`/`warning`は0件でも常時出力する（0件であることがエラー無し / 警告無し判定に直結するため）。 `commands_summary`の兄弟である`applied_fixes`/`fully_excluded_files`/ `missing_targets`/`guidance`はカウント集計ではないため移動しない。 `fully_excluded_files`が非空のとき、直接指定されたがexcludeパターン・.gitignore によって全除外されたファイル一覧を`fully_excluded_files`キーに埋め込む。 `missing_targets`が非空のとき、直接指定されたが存在しないファイル一覧を `missing_targets`キーに埋め込む（exclude/.gitignore全除外と原因を区別するため 別フィールドで併存させる）。 `warning_count`が1以上のとき、対象の実行で出力した`kind:\"warning\"`レコードの件数を `warnings`キーに埋め込む。同キーは実行時警告の件数であり、 `commands_summary.needs_action.warning`（`{command}-severity`によるコマンド結果の 格下げ件数）とは集計対象が異なる。呼び出し側はwarningレコードの生成元と同一の引数から 件数を導出して渡し、レコード件数とsummaryの値を構造的に一致させる。 `completion`が渡された場合は`completion`・`files_reached`・`completed_commands`・ `incomplete_commands`を空一覧も含めて常に埋め込む。値は`pyfltr.command.completion`が導出し、 MCP `run`の応答と同じ値になる。`run_pipeline`は全経路で渡すため、 省略されるのはパイプライン外からの直接呼び出しだけとなる。 フィールド順序ルール: - 必須キー順は`kind` → `exit` → `commands_summary` → `diagnostics`。 結論を上位に置きLLMが読み下しやすい流れに揃える。 - 完了判定の4キーは`exit`の直後に`completion` → `files_reached` → `completed_commands` → `incomplete_commands`の順で置く。終了コードと並ぶ結論として最初に読めるようにするため。 - 条件付きキー順は`warnings` → `guidance` → `applied_fixes` → `fully_excluded_files` → `missing_targets`。 警告件数 → 解釈支援（次に取るべき行動）→ 自動適用結果 → 除外検知 → 不在検知の流れに揃える。 - コマンド総数`total`は`commands_summary`配下の末尾（`no_issues` / `needs_action`の後）に置く。 カテゴリ集計を読んでから総数を確認できる順序とするため。 - 指摘総件数`diagnostics`はコマンド単位の集計ではないため`commands_summary`には含めない。 集計の意味分類が混ざらないようにするため。 - `applied_fixes`はfixステージ・formatterステージで実際に内容変化したファイルパスを 全コマンドにわたってユニオンしソートした一覧。変化なしの場合は省略する。 JSONLスキーマの変更は破壊的変更扱いしない（LLMが読みやすいよう継続的に改善する）。 新規キーの追加・既存キー名の調整時は本docstringと利用者向けドキュメント （`docs/guide/usage.md`）を併せて更新する。": 1,
+    "ordered_resultsから集計してsummaryレコードdictを生成する。 `subcommand`は`summary.guidance`の再実行例に埋め込む実行系サブコマンド名。 集計カウンタはコマンド単位の集計であることを示す`commands_summary`配下にまとめ、 その下で「対応不要」「対応要」の2グループへネストする。 `commands_summary.no_issues`配下に`succeeded`/`formatted`/`skipped`を、 `commands_summary.needs_action`配下に`failed`/`warning`を並べる。 `formatted`はツール単体では`no_issues`に分類する。実行全体の成否は`exit`で示す。 `resolution_failed`は0件のときキー自体を省略する（通常プロジェクトでは常に0のため）。 `failed`/`warning`は0件でも常時出力する（0件であることがエラー無し / 警告無し判定に直結するため）。 `commands_summary`の兄弟である`applied_fixes`/`fully_excluded_files`/ `missing_targets`/`guidance`はカウント集計ではないため移動しない。 `fully_excluded_files`が非空のとき、直接指定されたがexcludeパターン・.gitignore によって全除外されたファイル一覧を`fully_excluded_files`キーに埋め込む。 `missing_targets`が非空のとき、直接指定されたが存在しないファイル一覧を `missing_targets`キーに埋め込む（exclude/.gitignore全除外と原因を区別するため 別フィールドで併存させる）。 `warning_count`が1以上のとき、対象の実行で出力した`kind:\"warning\"`レコードの件数を `warnings`キーに埋め込む。同キーは実行時警告の件数であり、 `commands_summary.needs_action.warning`（`{command}-severity`によるコマンド結果の 格下げ件数）とは集計対象が異なる。呼び出し側はwarningレコードの生成元と同一の引数から 件数を導出して渡し、レコード件数とsummaryの値を構造的に一致させる。 `completion`が渡された場合は`completion`・`files_reached`・`completed_commands`・ `incomplete_commands`を空一覧も含めて常に埋め込む。値は`pyfltr.command.completion`が導出し、 `run_pipeline`は全経路で渡すため、 省略されるのはパイプライン外からの直接呼び出しだけとなる。 フィールド順序ルール: - 必須キー順は`kind` → `exit` → `commands_summary` → `diagnostics`。 結論を上位に置きLLMが読み下しやすい流れに揃える。 - 完了判定の4キーは`exit`の直後に`completion` → `files_reached` → `completed_commands` → `incomplete_commands`の順で置く。終了コードと並ぶ結論として最初に読めるようにするため。 - 条件付きキー順は`warnings` → `guidance` → `applied_fixes` → `fully_excluded_files` → `missing_targets`。 警告件数 → 解釈支援（次に取るべき行動）→ 自動適用結果 → 除外検知 → 不在検知の流れに揃える。 - コマンド総数`total`は`commands_summary`配下の末尾（`no_issues` / `needs_action`の後）に置く。 カテゴリ集計を読んでから総数を確認できる順序とするため。 - 指摘総件数`diagnostics`はコマンド単位の集計ではないため`commands_summary`には含めない。 集計の意味分類が混ざらないようにするため。 - `applied_fixes`はfixステージ・formatterステージで実際に内容変化したファイルパスを 全コマンドにわたってユニオンしソートした一覧。変化なしの場合は省略する。 JSONLスキーマの変更は破壊的変更扱いしない（LLMが読みやすいよう継続的に改善する）。 新規キーの追加・既存キー名の調整時は本docstringと利用者向けドキュメント （`docs/guide/usage.md`）を併せて更新する。": 1,
     "ハイブリッド切り詰めで先頭ブロックと末尾ブロックの間に挿入する区切りマーカー。 旧仕様では先頭の`... (truncated) `のみだったが、エラーが冒頭に出力されるツール （editorconfig-checkerなど）で重要情報が末尾の省略範囲に移動する問題を避けるため、 中央にマーカーを置く形式へ変更している。": 1,
     "ハイブリッド切り詰め時に先頭側へ確保する割合。 合計上限を`head : tail = 1 : 4`で配分する根拠は次の通り。 冒頭にエラー要約を出力するツール（editorconfig-checker等）を捕捉するのに1KBあれば実例上十分で、 末尾優先の従来挙動で捕捉できていた多行スタックトレース系（mypy・pytest等）を温存するために 末尾には残り4KBを割り当てる。": 1
   },
@@ -359,7 +312,7 @@
     "保存期間の上限 (日数)。": 1,
     "保存済みのツールメタ情報から読み取り時に除去するフィールド。": 1,
     "実行枠の待機区間の一覧を保存する`meta.json`のキー。キーの有無で計測したバージョンの記録かを判別する。": 1,
-    "実行起点（`--work-dir`・MCPの`work_dir`適用後）。`meta.json`に文字列で記録されていない場合は`None`。": 1,
+    "実行起点（`--work-dir`適用後）。`meta.json`に文字列で記録されていない場合は`None`。": 1,
     "診断の`file`を起点相対で保存したバージョンが`meta.json`へ書くキー。値は`DIAGNOSTIC_PATHS_START_RELATIVE`。 このキーを持たないrunは、サブプロジェクト相対の診断を保存していたバージョンの記録として補正の対象にする。": 1
   },
   "pyfltr/state/cache.py": {
@@ -486,10 +439,6 @@
     "出力ディレクトリ名と比較入力の識別子に使う一意な名前。": 1,
     "同じ環境変数は採取のpyfltr起動（`uv run --no-sync`）にも渡るが、既存の仮想環境を警告付きでそのまま使う。": 1,
     "（semgrep 1.185.0の対応版は3.14まで）。semgrepは利用者の既定と同じ最新版のまま、実行するPythonだけを対応版にする。": 1
-  },
-  "tests/cli/mcp_grep_tools_test.py": {
-    "Windowsでも`C:/...`形式になるため、`as_posix()`での文字列比較で一致を検証する。": 1,
-    "履歴の`file`は保存時に区切りを`/`へ統一した表現である。": 1
   },
   "tests/command/env_test.py": {
     "Windowsではnpmがnpm.cmdとして提供されるため、shutil.whichで完全パスを取得する": 1

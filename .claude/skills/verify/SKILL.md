@@ -1,7 +1,7 @@
 ---
 name: verify
 user-invocable: false
-description: 変更の検証を計画・実行するとき、診断を調べるとき、CLIやMCPの実プロセスを試すときに使う。
+description: 変更の検証を計画・実行するとき、診断を調べるとき、CLIの実プロセスを試すときに使う。
 ---
 
 # pyfltrの実行時検証
@@ -39,7 +39,7 @@ description: 変更の検証を計画・実行するとき、診断を調べる�
     pyfltr経由の実行と揃わず、結果をCIの成否を見込む根拠にできない
   - 修正後の再実行時は`--commands=mypy,ruff-check`等で限定して実行する（最終検証はCIに委ねる前提）
   - 診断内容の調査や診断出力のサンプル収集を目的として対応ツールを実行する場合は、
-    自動修正を抑止する`--no-fix`（MCPでは`no_fix`）を併せて渡す。
+    自動修正を抑止する`--no-fix`を併せて渡す。
     修正を目的としない実行で対象ファイルが書き換わると、調査対象の診断が消え、
     利用者の未コミット変更との切り分けも要する
     - `--no-fix`が抑止するのはfixステージ（`{command}-fix-args`を持つlinter）だけであり、
@@ -74,11 +74,8 @@ description: 変更の検証を計画・実行するとき、診断を調べる�
         （`docs/guide/configuration-tools.md`の「バージョン指定」を参照）
   - エージェント検出用の環境変数が設定された環境では`run`の出力形式が`jsonl`、
     静音モードが既定値として有効になるため、`run-for-agent`を明示指定する必要はない
-  - MCPツールで同じ検証ができる場合は、構造化された結果を直接受け取れる。
-    端末上の表示を確かめる場合や、出力先の制御、`--no-archive`、`--{tool}-args`群が必要な場合はCLIを使う。
-    MCPサーバー（`pyfltr mcp`）を登録していない環境でもCLIで実行できる
 
-## CLI・MCPの実プロセスの起動と状態確認
+## CLIの実プロセスの起動と状態確認
 
 実データへの上書きを防ぐため、実際の操作と副作用は一時プロジェクトで確かめる。
 
@@ -88,40 +85,31 @@ description: 変更の検証を計画・実行するとき、診断を調べる�
 
 ```bash
 uv run --frozen python .claude/skills/verify/probe.py run "<証拠ディレクトリ>"
-uv run --frozen python .claude/skills/verify/probe.py mcp-replace "<証拠ディレクトリ>"
 ```
 
 `uv run`を起動できない場合は、構築済みの開発環境のPythonで、同じ引数をスクリプトに渡す。
 Linuxでは`.venv/bin/python`、Windowsでは`.venv\Scripts\python.exe`を使う。
 CLIはインストールされた`pyfltr`と同じように動く`python -m pyfltr`で起動する。
-MCPは`pyfltr mcp`と同じ引数で起動し、stdioへ接続する。
 補助スクリプトは渡された証拠先の隣に空のプロジェクトを作り、`PYFLTR_CACHE_DIR`、`PYFLTR_GLOBAL_CONFIG`、`MYPY_CACHE_DIR`をその内側へ固定する。
 実ユーザーのデータや設定を読み込まない。
 標準の操作はサンプルとローカルのPythonを使うので、追加の対応ツールやポートは要らない。
 
 `state.json` のモジュールパスと `PYTHONPATH` が検証対象のworktreeであり、キャッシュと設定が一時プロジェクトの下にあることを確認する。
 全操作で `--version.json` のバージョンと終了コードも確認する。
-MCPは `tests/cli/mcp_transport_test.py` と同じく改行区切りJSON-RPCで `initialize` に応答した後に `notifications/initialized` を送る。
-未対応の要求を送らないよう、ツール能力を確認できた場合に操作を続け、なければ初期化応答を調べる。
 
 ## 操作と観測
 
 応答と副作用の両方を確かめるため、実プロセスの試験では`.claude/skills/verify/references/probe.md`の対応表で操作と期待値を選び、起動例の`run`を置き換える。
-置換の既定動作はCLIが実書き込み、MCPがプレビューなので、MCPの検証にはMCPを使う。
 
 ### mypyの隔離
 
 実環境のキャッシュやロックを変えないよう、親の指定にかかわらず検証用プロジェクト内で実mypyを動かす。
-通常の`run`と`mcp-run`ではmypyを起動しないため、`mypy`と`mcp-mypy`を使う。
+通常の`run`ではmypyを起動しないため、`mypy`を使う。
 親の保存先を模擬する場合や手動で試す場合は同資料「mypyの隔離例」で代用ディレクトリと観測方法を確認する。
 
 CLIでは`run.json`の標準出力にあるJSONLで、mypyの`command`レコードが`succeeded`であることを確認する。
-MCPでは`rpc.jsonl`の`tools/call`の応答を開き、`structuredContent.exit_code`が0であり、`commands`のmypyが`succeeded`であることを確認する。
-サーバーの終了コードはツールの成否とは別に扱う。
 `mypy-cache.json`は書き込まれたキャッシュの一覧、`mypy-lock.json`は回収前のロックの場所と存在の記録である。
 どちらも試行用の領域に収まることを確かめる。
-
-MCPの応答まで記録するには`mcp-mypy`を使う。
 
 引数の`--cache-dir`やmypy設定の`cache_dir`で保存先を指定する場合も、一時プロジェクトの外を指さないようにする。
 手動試行では標準出力・標準エラーと終了コード、キャッシュとロックの一覧を`work`の外に保存してから、自分で作った`work`を削除する。
@@ -132,12 +120,9 @@ MCPの応答まで記録するには`mcp-mypy`を使う。
 検証結果を再確認できるように証拠を残し、自分の試験環境を片付ける。
 
 CLIの引数、終了コード、標準出力と標準エラーは、呼び出したサブコマンド名のJSONに残る。
-MCPの送受信とサーバーの終了コードは `rpc.jsonl`、標準エラーは `server-stderr.log` に残る。
 読み戻したファイルの内容は `observed.txt` に残る。
 失敗時は既に書かれた証拠を読み、次回は別の証拠先で実行する。
 ログへの漏洩を防ぐため、実データや秘匿値を使わず試験専用の値を入力する。
 
-MCPの標準入力を閉じて自分が起動したサーバーの終了を待つ。
-時間内に終了しなければそのプロセスを停止する。
 一時プロジェクトは成功・失敗にかかわらず削除する。
 成功時は `cleanup.txt` のパスが存在せず、証拠のファイルが引き続き読めることを確認する。

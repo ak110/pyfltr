@@ -162,9 +162,7 @@ def collect_info(command: str, config: pyfltr.config.model.Config, *, do_check: 
             mise_info["active_keys"] = sorted(active_result.tools.keys())
         mise_hints = {
             "mise-not-found": "miseを導入してPATHへ追加し、再実行してください。",
-            "untrusted-no-side-effects": (
-                "`mise trust`を実行するか、command-infoの --check（MCPではcheck=True）で再確認してください。"
-            ),
+            "untrusted-no-side-effects": ("`mise trust`を実行するか、command-infoの --check で再確認してください。"),
             "trust-failed": "実行起点で `mise trust` を実行し、mise.tomlの読み取り権限を確認して再実行してください。",
             "exec-error": "実行起点で `mise ls --current --json` を実行し、表示された設定・ツールのエラーを修正してください。",
             "json-parse-error": "`mise ls --current --json`の出力とmiseの版を確認し、JSONを返すmiseを導入してください。",
@@ -176,7 +174,7 @@ def collect_info(command: str, config: pyfltr.config.model.Config, *, do_check: 
             mise_info["hint"] = mise_hints[active_result.status]
         base["mise_active_tools"] = mise_info
         if not do_check and active_result.status == "untrusted-no-side-effects":
-            base["mise_check_hint"] = "`--check`（MCPでは`check=True`）を付けるとtrust試行を行う"
+            base["mise_check_hint"] = "`--check`を付けるとtrust試行を行う"
 
     if do_check:
         try:

@@ -18,7 +18,6 @@ classifiers = [
 ]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-  "anyio>=4.0",
   # JSON出力（`--format=json`の`findings`構造）と`--project-root`・`--min-lines`に依存するため、
   # 対象のインターフェースを検証済みのバージョンを下限とする。
   "arid>=2.2.2",
@@ -26,21 +25,11 @@ dependencies = [
   # 内蔵linter`markdown-structure`（`pyfltr/markdown_structure`）がCommonMarkの構造の判定に用いる。
   # 開発用のカスタムコマンドdoc-codeblock-check（`scripts/check_doc_codeblocks.py`）もフェンスの抽出に用いる。
   "markdown-it-py>=3.0.0",
-  # 2.0で高レベルAPIのクラスが`mcp.server.mcpserver.MCPServer`へ改称され、1.x系のimportパスは削除された。
-  # `pyfltr/cli/mcp_server.py`は2.0系のAPIのみを用いるため下限を2.0.0とする。
-  # 上限は設けない。1.x系では対象のAPIが存在せず下限指定だけで要件を表現できるため。
-  # かつて下限を1.28.1としていたGHSA-vj7q-gjh5-988w・GHSA-jpw9-pfvf-9f58・GHSA-hvrp-rf83-w775は
-  # いずれも2.0.0が包含するため、対象の下限指定は不要になった。
-  "mcp>=2.0.0",
   "mypy>=1.0",
   "platformdirs>=4.0",
   "pre-commit>=4.0",
   "prek>=0.4.11",
   "psutil>=6.0",
-  # MCP公開スキーマのモデル定義（`pyfltr/cli/mcp_models.py`）が用いる。
-  # `mcp`の推移依存でもあるが、`mcp`が解決できない環境でも対象のモジュールのimportを
-  # 成立させてCLI全体の起動を保つため、明示的に宣言する。
-  "pydantic>=2.0",
   "pylint-pydantic>=0.4",
   # `--output-format=json2`レポーターの対応起点が3.2.0のため下限を3.2に固定する。
   "pylint>=3.2",

@@ -46,7 +46,7 @@ def emit_read_failure_warning(source: str, file: pathlib.Path, exc: Exception, *
         pyfltr.warnings_.emit_warning(
             source=source,
             message=f"文字コード {encoding} で読めないためスキップしました: {path}",
-            hint="ファイルの文字コードを `--encoding`（MCPでは`encoding`）で指定してください。",
+            hint="ファイルの文字コードを `--encoding` で指定してください。",
         )
         return
     pyfltr.warnings_.emit_warning(

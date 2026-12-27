@@ -25,7 +25,6 @@ _EXTERNAL_OPTIONS_BY_PATH: dict[str, frozenset[str]] = {
     "docs/guide/recommended.md": frozenset({"--frozen"}),
     "docs/guide/usage.md": frozenset({"--config", "--frozen"}),
     "pyfltr/cli/command_info.py": frozenset({"--format", "--current", "--json"}),
-    "pyfltr/cli/mcp_server.py": frozenset({"--reinstall"}),
     "pyfltr/cli/pipeline.py": frozenset({"--fix"}),
     "pyfltr/state/cache.py": frozenset({"--config", "--ignore-path"}),
     "pyfltr/state/retry.py": frozenset({"--foo", "--from"}),
@@ -326,9 +325,9 @@ def test_option_values_after_equals_are_not_option_names() -> None:
 
 def test_registration_name_before_separator_is_not_pyfltr_command() -> None:
     path = _REPO_ROOT / "docs/example.md"
-    text = "`claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp`"
+    text = "`wrapper add pyfltr -- uvx --from pyfltr2 pyfltr run`"
     assert not _find_unknown_options(text, path, document=True)
-    text = "`claude mcp add pyfltr -- uvx --from pyfltr2 pyfltr mcp --definitely-invalid`"
+    text = "`wrapper add pyfltr -- uvx --from pyfltr2 pyfltr run --definitely-invalid`"
     assert _find_unknown_options(text, path, document=True) == ["docs/example.md:1: --definitely-invalid"]
 
 

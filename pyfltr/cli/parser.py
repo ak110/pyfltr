@@ -1,7 +1,3 @@
-# MCPサーバーの実装と依存（mcp SDK）は`mcp`サブコマンドの実行時だけ読み込む。
-# Python 3.15以上で遅延importとなり、それ未満のバージョンでは通常のimportとして扱われる（PEP 810）。
-__lazy_modules__ = ["pyfltr.cli.mcp_server"]
-
 import argparse
 import collections.abc
 import dataclasses
@@ -14,7 +10,6 @@ import pyfltr.cli.command_info
 import pyfltr.cli.command_selection
 import pyfltr.cli.config_subcmd
 import pyfltr.cli.grep_subcmd
-import pyfltr.cli.mcp_server
 import pyfltr.cli.output_format
 import pyfltr.cli.replace_subcmd
 import pyfltr.cli.runs
@@ -336,7 +331,7 @@ def build_parser(custom_commands: collections.abc.Iterable[str] = ()) -> "_HelpO
             "組み込みツールとプロジェクト固有チェックを統合し、"
             "多言語プロジェクトの品質チェックを一元管理する。"
             "linter・tester は並列実行する。"
-            "JSON Lines 出力と MCP サーバーをコーディングエージェントから利用できる。"
+            "JSON Lines 出力をコーディングエージェントから利用できる。"
         ),
         epilog="ドキュメント: https://ak110.github.io/pyfltr/\nllms.txt: https://ak110.github.io/pyfltr/llms.txt",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -449,13 +444,6 @@ def execute_shell_completion(_parser: argparse.ArgumentParser, args: argparse.Na
     return 0
 
 
-def _register_mcp_subparser(subparsers: typing.Any) -> None:
-    subparsers.add_parser(
-        "mcp",
-        help="MCP サーバーを stdio で起動する。",
-    )
-
-
 def _register_verification_sync(subparsers: typing.Any) -> None:
     parser = subparsers.add_parser("verification-sync", help="--update <skill> 実行済みの形式検証の記録を更新する。")
     parser.add_argument("--update", type=pathlib.Path, required=True, metavar="SKILL")
@@ -512,12 +500,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
             "pyfltr.cli.command_info", "execute_command_info"
         ),
         registration_key="command-info",
-    ),
-    Subcommand(
-        "mcp",
-        register=_register_mcp_subparser,
-        execute=lambda _parser, args: pyfltr.cli.mcp_server.execute_mcp(args),
-        registration_key="mcp",
     ),
     Subcommand(
         "grep",

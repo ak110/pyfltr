@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import json
 import pathlib
@@ -6,7 +5,6 @@ import pathlib
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.mcp_grep_tools
 import pyfltr.cli.replace_subcmd
 import pyfltr.grep_.history
 import pyfltr.grep_.operations
@@ -460,20 +458,15 @@ def test_undo_identifies_edits_among_skipped_files(
     assert records[-1]["skipped"] == paths
     assert not records[-1]["restored"]
     warning = next(record for record in records if record["kind"] == "warning")
-    result = asyncio.run(pyfltr.cli.mcp_grep_tools.tool_replace_undo(replace_id))
-    assert result.exit_code == 1
-    assert result.skipped == paths
-    assert not result.restored
-    assert len(result.warnings) == 1
-    for message in (warning["msg"], result.warnings[0]):
-        assert f"{changed_count} 件" in message
-        assert "全 4 件" in message
-        assert json.dumps(changed, ensure_ascii=False) in message
-        assert paths[1] not in message
-        assert (paths[0] in message) is missing
+    message = warning["msg"]
+    assert f"{changed_count} 件" in message
+    assert "全 4 件" in message
+    assert json.dumps(changed, ensure_ascii=False) in message
+    assert paths[1] not in message
+    assert (paths[0] in message) is missing
     if missing:
         assert "削除した場合" in warning["hint"]
-        assert "force" not in warning["hint"] + result.warnings[0]
+        assert "force" not in warning["hint"]
         assert not pathlib.Path(paths[0]).exists()
     for name in paths[1:] if missing else paths:
         assert pathlib.Path(name).read_bytes() == (b"manual" if name in changed else b"after")
@@ -1071,10 +1064,6 @@ def test_replace_undo_reports_missing_file_without_force(
     assert ("b.txt" in warnings[0]) is not edited
     assert "手動編集" not in warnings[0]
     assert "force" not in warnings[0]
-
-    result = asyncio.run(pyfltr.cli.mcp_grep_tools.tool_replace_undo(replace_id))
-    assert result.exit_code == 1
-    assert result.warnings == warnings
     assert (source / "a.txt").read_bytes() == b"bar\n"
 
 

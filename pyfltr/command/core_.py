@@ -246,7 +246,7 @@ class CommandResult:
     """キャッシュヒット時の復元元run_id （ULID）。
 
     `cached=True` のときに限り設定される。JSONL toolレコードで参照誘導用に出力する
-    （`show-run` / MCPの詳細参照経路で対象のrunの全文を確認できる）。
+    （`show-run`で対象のrunの全文を確認できる）。
     """
     fixed_files: list[str] = dataclasses.field(default_factory=list)
     """fixステージ・formatterステージで実際にファイル内容が変化した対象のパス一覧。
@@ -316,7 +316,7 @@ class CommandResult:
     """テスターが報告した遅いテスト一覧（秒数降順、最大`SLOW_TEST_LIMIT`件）。
 
     抽出時点とサブプロジェクトのマージ時点で件数を制限するため、下流の各経路は追加の件数制限をしない。
-    露出先は実行アーカイブの`tool.json`、JSONL commandレコード、MCPの`commands[]`、
+    露出先は実行アーカイブの`tool.json`、JSONL commandレコード、
     text成功時表示、TUI表示である。
     設定する経路はpytest（`dispatcher`）とvitest（`command/vitest.py`）で、
     他のツールでは常に空。

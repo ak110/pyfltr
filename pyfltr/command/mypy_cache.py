@@ -478,7 +478,7 @@ def _notify_wait(target: pathlib.Path, owner_path: pathlib.Path) -> None:
             "その終了を待ってからmypyを実行します。待機時間はmypyのタイムアウトに含めません。"
         ),
         hint=(
-            "対応不要です。待機をやめる場合は実行を中断してください（端末ではCtrl+C、MCPでは要求の取り消し）。"
+            "対応不要です。待機をやめる場合は実行を中断してください（Ctrl+C）。"
             "待たずに実行するには、mypyの設定の`cache_dir`か環境変数`MYPY_CACHE_DIR`で別の保存先を指定してください。"
         ),
     )

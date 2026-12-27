@@ -120,7 +120,7 @@ def expand_all_files(
                         message=(
                             f'指定されたファイルが除外設定により無視されました: {normalized_target} ({key}="{pattern}" による)'
                         ),
-                        hint="除外設定を無視して検査する場合は `--no-exclude`（MCPでは`no_exclude=True`）を指定してください。",
+                        hint="除外設定を無視して検査する場合は `--no-exclude` を指定してください。",
                     )
                     pyfltr.warnings_.add_filtered_direct_file(normalized_target, reason="excluded")
                 return
@@ -196,9 +196,7 @@ def expand_all_files(
                 pyfltr.warnings_.emit_warning(
                     source="file-resolver",
                     message=f"指定されたファイルが .gitignore により無視されました: {normalized_target}",
-                    hint=(
-                        ".gitignoreを無視して検査する場合は `--no-gitignore`（MCPでは`no_gitignore=True`）を指定してください。"
-                    ),
+                    hint=(".gitignoreを無視して検査する場合は `--no-gitignore` を指定してください。"),
                 )
                 pyfltr.warnings_.add_filtered_direct_file(normalized_target, reason="excluded")
 
@@ -496,7 +494,7 @@ def _get_changed_files(ref: str, *, cwd: pathlib.Path | None = None) -> list[str
         pyfltr.warnings_.emit_warning(
             source="changed-since",
             message=f"git が見つからないため --changed-since={ref!r} をスキップして全体実行します",
-            hint="gitを導入するか、--changed-since（MCPではchanged_since）の指定を外して実行してください。",
+            hint="gitを導入するか、--changed-since の指定を外して実行してください。",
         )
         return None
     except subprocess.TimeoutExpired:
@@ -512,7 +510,7 @@ def _get_changed_files(ref: str, *, cwd: pathlib.Path | None = None) -> list[str
         pyfltr.warnings_.emit_warning(
             source="changed-since",
             message=f"--changed-since={ref!r} の ref が解決できないためスキップして全体実行します{detail}",
-            hint="`git rev-parse <ref>`で参照を確認し、--changed-since（MCPではchanged_since）を指定し直してください。",
+            hint="`git rev-parse <ref>`で参照を確認し、--changed-since を指定し直してください。",
         )
         return None
     return [p for p in result.stdout.split("\0") if p]
@@ -523,8 +521,8 @@ def emit_external_path_warning(command: str, normalized_target: str) -> None:
         source="external-path",
         message=f"{command}: 起点cwd外のパスは対象から除外しました: {normalized_target}",
         hint=(
-            "起点cwd外のパスを検査する場合は `--allow-external-paths`（MCPでは`allow_external_paths=True`）を指定し、"
-            "`--work-dir`（MCPでは`work_dir`）へ検査設定を持つプロジェクトのルートを渡してください。"
+            "起点cwd外のパスを検査する場合は `--allow-external-paths` を指定し、"
+            "`--work-dir` へ検査設定を持つプロジェクトのルートを渡してください。"
         ),
     )
     pyfltr.warnings_.add_filtered_direct_file(normalized_target, reason="external")

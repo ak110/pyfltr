@@ -48,7 +48,7 @@ plugins:
           - `pytest-impact-selection`を有効にすると、差分指定時に履歴から影響先のpytestテストを選ぶ（[設定](guide/configuration.md#pytest-impact-selection)）
         - `pyfltr fast`: 軽量チェック（pre-commit向け。重いツールを除外）
           - `pytest-fast-targets`へglobを指定すると、一致するテストだけを変更ファイルに依らずfastで実行する（[設定](guide/configuration.md#pytest-fast-targets)）
-          - `pytest-always-targets`へglobを指定すると、変更ファイルだけを渡した`run`・MCPの`run`などでも一致するテストをpytestの対象へ加える（[設定](guide/configuration.md#pytest-always-targets)）
+          - `pytest-always-targets`へglobを指定すると、変更ファイルだけを渡した`run`などでも一致するテストをpytestの対象へ加える（[設定](guide/configuration.md#pytest-always-targets)）
         - `pyfltr run-for-agent`: `run`の互換用別名（通常は`run`を使う。出力形式既定値を`jsonl`に変更し`--quiet`を既定で有効化）
         - `pyfltr config <action>`: 設定ファイル操作（`get` / `set` / `delete` / `list`）
           - 環境変数の条件で設定を上書きする場合は`[[tool.pyfltr.overrides]]`の`when`式と`env-file`を使う（[設定](guide/configuration.md#overrides)）
@@ -59,8 +59,8 @@ plugins:
         - `pyfltr command-info <tool>`: ツール起動方式確認（`--check`オプションあり）
         - `pyfltr grep <pattern> [paths...]`: ファイル横断の正規表現検索（pyfltr exclude/.gitignore尊重）
         - `pyfltr replace <pattern> <replacement> [paths...]`: 横断置換（既定で書き込み・`--undo`で取消）
-        - `pyfltr mcp`: MCPサーバー起動
-          - コーディングエージェントはMCPの`run`を主経路とし、応答の`completion`で指定したチェックが対象へ到達して完了したかを最初に判定する（CLI JSONLでは`summary`の同名キー）
+
+        コーディングエージェントは`pyfltr run`のJSONL出力を使い、`summary`の`completion`で指定したチェックが対象へ到達して完了したかを最初に判定する。
 
         `--commands=<tool>`で個別ツールのみ実行できる（例: `pyfltr run --commands=textlint docs/`）。
 
@@ -121,8 +121,8 @@ plugins:
           - guide/index.md: 対応ツール一覧・コンセプト
           - guide/custom-commands.md: プロジェクト固有チェックの追加
           - guide/usage.md: CLIの使い方・オプション・UI説明・コーディングエージェント連携
-          - guide/grep-replace.md: grep/replaceの使い方・オプション・誤爆除外フロー・undo運用・MCP公開ツール
-          - guide/troubleshooting.md: MCP stdout占有・PRE_COMMIT検出・対象ファイル空・アーカイブ容量確認
+          - guide/grep-replace.md: grep/replaceの使い方・オプション・誤爆除外フロー・undo運用
+          - guide/troubleshooting.md: PRE_COMMIT検出・対象ファイル空・アーカイブ容量確認
         設定:
           - guide/configuration.md: プリセット・言語カテゴリによる有効化の限定・設定項目一覧・グローバル設定・並列実行
           - guide/configuration-tools.md: ツール別設定（python-runner / js-runner / bin-runnerのカテゴリ委譲と直接指定値の対称12値設定・2段階実行・カスタムコマンド）
@@ -130,7 +130,7 @@ plugins:
           - guide/recommended-nonpython.md: TypeScript/JS・Rust・.NETプロジェクトの推奨設定例
         開発者向け:
           - development/development.md: 開発環境構築・ドキュメント・リリース手順
-          - development/architecture.md: 実行パイプライン・モジュール構成・実行アーカイブ・出力フォーマット・MCPサーバー
+          - development/architecture.md: 実行パイプライン・モジュール構成・実行アーカイブ・出力フォーマット
 
 markdown_extensions:
   - pymdownx.highlight:

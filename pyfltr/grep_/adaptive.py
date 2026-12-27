@@ -5,7 +5,7 @@ import json
 import typing
 
 OutputMode = typing.Literal["full", "mixed", "grouped", "counts", "sampled"]
-OutputFormat = typing.Literal["text", "json", "jsonl", "mcp"]
+OutputFormat = typing.Literal["text", "json", "jsonl"]
 
 DEFAULT_RESULT_BUDGET = 10_000
 
@@ -98,9 +98,7 @@ def serialized_length(
     if output_format == "text":
         return sum(len(line) + 1 for line in _text_lines(mode, matches, file_results))
     payload = {"matches": matches, "file_results": file_results}
-    if output_format == "json":
-        return len(json.dumps(payload, ensure_ascii=False, indent=2)) + 1
-    return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    return len(json.dumps(payload, ensure_ascii=False, indent=2)) + 1
 
 
 def jsonl_result_records(selection: Selection) -> list[dict[str, typing.Any]]:

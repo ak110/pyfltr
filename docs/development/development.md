@@ -163,7 +163,7 @@ masterブランチへのプッシュ時にdocs/配下やmkdocs.ymlの変更が�
 ## リリース手順 {#release}
 
 CIの`distribution`ジョブではwheelとsource distributionを、それぞれ開発環境から独立した環境へ導入する。
-CLI起動、内蔵辞書による診断、MCP接続と最小のチェック実行を確認する。
+CLI起動、内蔵辞書による診断、最小のチェック実行を確認する。
 同じ確認手順はカスタムtesterの`distribution-check`としてローカルでも実行できる。
 
 ```bash
@@ -182,7 +182,7 @@ PyPIの配布名は`pyfltr2`で、import名・コマンド名・設定キーは`
 `release.yaml`は次のジョブで構成する。
 
 - `build`: 起動時のコミットを検収して配布物をビルド・動作確認し、
-  候補wheelでDockerイメージを事前ビルドしてCLI・MCPの起動を確かめる。
+  候補wheelでDockerイメージを事前ビルドしてCLIの起動を確かめる。
   その後タグを作成して配布物をアーティファクトとして渡す。
   事前ビルドはPyPIへ未公開の候補を使うため、初回公開の前でも成立する
 - `publish`: 渡された配布物に署名付き来歴証明とPEP 740証明を付け、Trusted PublishingでPyPIへ公開する。

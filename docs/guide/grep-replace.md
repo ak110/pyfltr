@@ -1,8 +1,6 @@
 # 検索と置換
 
 pyfltrの`grep`/`replace`サブコマンドの使い方を扱う。
-コーディングエージェント向けには`pyfltr mcp`の
-`grep`/`replace`/`replace_undo`/`replace_history`ツールも公開する。
 
 ## 概要
 
@@ -67,7 +65,7 @@ pyfltr grep -F "exact_string" docs/
 
 ### 結果量に応じた自動省略
 
-コーディングエージェント環境では`--auto-summary`が既定値として有効となり、MCPの`grep`でも同様に有効となる。
+コーディングエージェント環境では`--auto-summary`が既定値として有効となる。
 CLIを通常の端末から実行する場合は従来どおり全マッチを表示する。
 
 自動省略は検索結果全体を取得してから、結果部分の直列化後の長さが10,000文字以内に収まる形式を選ぶ。
@@ -96,7 +94,7 @@ grepが返す本文（マッチ行`line_text`・マッチ文字列`match_text`�
 1件あたり既定200文字までのプレビューとして返る。
 minifiedファイルやsource mapのような巨大な単一行に一致した場合でも、
 1件のマッチが応答全体を占有しない。
-この上限はCLIのtext・json・jsonlとMCPの`grep`ツールへ同じ値で適用する。
+この上限はtext・json・jsonlの各形式へ同じ値で適用する。
 
 検索・件数上限（`-m`/`--max-total`）・集計（`-l`/`-c`/`--files-without-match`）は
 切り詰め前の全文を対象とするため、上限を変えてもマッチ件数と集計結果は変わらない。
@@ -104,13 +102,12 @@ minifiedファイルやsource mapのような巨大な単一行に一致した�
 `--max-preview-chars=0`を指定すると切り詰めを行わず、この上限を導入する前と同じ本文が返る。
 返るのは`splitlines()`が返す行本文であり、行末の改行文字は従来どおり含まない。
 
-切り詰めが1件でも発生した実行では、実行方法を問わず警告を返す。
+切り詰めが1件でも発生した実行では、出力形式を問わず警告を返す。
 text形式はwarningsセクション、jsonl形式は`kind:"warning"`レコードとsummaryの`warnings`件数、
-json形式はpayloadの`warnings`配列とsummaryの`warnings`件数、MCPは戻り値の`warnings`で受け取る。
+json形式はpayloadの`warnings`配列とsummaryの`warnings`件数で受け取る。
 
 json形式の`warnings`要素は`source`・`msg`・`hint`を持ち、`hint`は次に行う操作（対処が不要な場合はその旨）を示す。
 jsonl形式の`kind:"warning"`レコードから`kind`を除いたキー集合と同じで、summaryの`warnings`はその要素数を示す。
-MCPの`warnings`は文字列の配列で、各警告は本文に続けて`対処:`以降に次に行う操作を含む。
 
 json形式とjsonl形式のマッチには、切り詰めが発生した場合だけ次のキーが付く。
 
@@ -238,7 +235,6 @@ CP932で読み直したファイルは、置換後もCP932で書き込む。
 旧形式の履歴も一覧・詳細・取り消しで利用できる。
 旧履歴は変更前の文字列だけを保持しており、
 元の改行情報を復元できないため、取り消し時に完全なバイト復元を保証できない旨を警告する。
-CLIでは既存の警告出力、MCPの`replace_undo`では`warnings`に通知する。
 
 履歴の自動クリーンアップは世代数・合計サイズ・保存期間の3軸で行う。
 今回の置換履歴だけで合計サイズの上限を超えても、その履歴を残す。
@@ -269,34 +265,3 @@ CLIでは既存の警告出力、MCPの`replace_undo`では`warnings`に通知�
 置換対象一覧として保存するgrepでは`--no-auto-summary`を指定する。
 
 マッチ単位除外（`path:line`単位）は当面スコープ外で、ファイル単位で十分な精度を狙う設計。
-
-## MCP公開ツール
-
-検索・置換には`grep`・`replace`・`replace_undo`・`replace_history`を使う。
-サーバーが提供する全ツールと共通の応答の読み方は[CLIコマンドのMCP参照](usage.md#mcp)を参照。
-
-- `grep(paths, pattern=None, patterns=None, pattern_file=None, context=None, summary_mode=None, ...)`:
-  ファイル横断検索。
-  `patterns`は複数パターン、`pattern_file`は1行1パターンのファイルを受け取り、
-  `pattern`とOR条件で検索する。
-  `context`は前後文脈の一括指定に使う。
-  `summary_mode`は`files_with_matches`・`count`・`files_without_match`のいずれかを受け取り、
-  マッチ明細を空にして対応する集計結果を返す。
-  `files_without_match`では全ファイルの確認が必要なため、正の`max_total`を併用できない
-  `max_total`を省略した場合も全マッチを走査し、`auto_summary=True`による適応的な出力縮約で応答量を抑える。
-  `max_preview_chars`は返却する本文1件あたりの文字数上限（既定200、0で無制限）で、
-  切り詰めが発生した場合は`matches[].truncated`・`matches[].line_text_offset`と戻り値の`warnings`で通知する
-- `replace(pattern, replacement, paths, dry_run=True, within=None, from_grep=None, context=None, ...)`:
-  横断置換。
-  `from_grep`はgrepのJSONL出力から対象ファイルを限定する。
-  `context`は`within`で指定したアンカーの前後幅を一括指定する。
-  **`dry_run`の既定値は`True`**（CLI既定の`False`と異なり、LLM暴発防止）。
-  `within`にアンカー正規表現を渡すと、`before_context`/`after_context`で定まる領域内のみ置換する（CLIの`--within`相当）。
-  読み込めずにスキップしたファイルがあれば`exit_code`は1になり、原因と対処を`warnings`で通知する
-- `replace_undo(replace_id, force=False)`: 取り消し。
-  旧履歴の復元限界と、手動編集によるスキップ（`force=True`での強制復元の案内）は応答の`warnings`で通知する
-- `replace_history(action, replace_id=None, limit=None)`: `action=list`で履歴一覧、`action=show`で指定履歴の詳細を返す
-
-LLMエージェントは`replace`を呼ぶ際、明示的に`dry_run=False`を指定しない限り実書き込みされない。
-`within`なしで`before_context`/`after_context`/`context`を渡した場合と、
-`within`と`multiline`を併用した場合は、いずれもエラーを返す。

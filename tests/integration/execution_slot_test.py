@@ -17,7 +17,6 @@ import pyfltr.cli.main
 import pyfltr.command.execution_slot
 import pyfltr.command.stage_runner
 import pyfltr.state.archive
-from tests.conftest import write_slot_wait_worker
 from tests.integration import concurrent_runs_helper as helper
 
 _API_HOLDER_SCRIPT = """import os
@@ -48,33 +47,6 @@ from pyfltr.command.execution_slot import hold
 
 with hold(priority=True):
     subprocess.run([sys.executable, *sys.argv[1:]], check=True)
-"""
-
-_PRIORITY_MCP_CLIENT = """import asyncio
-import json
-import os
-import sys
-
-import mcp
-import mcp.client.stdio
-
-
-async def main():
-    params = mcp.client.stdio.StdioServerParameters(
-        command=sys.executable, args=["-m", "pyfltr", "mcp"], env=dict(os.environ)
-    )
-    async with mcp.client.stdio.stdio_client(params) as (reader, writer):
-        async with mcp.ClientSession(reader, writer) as client:
-            await client.initialize()
-            result = await client.call_tool(
-                "run",
-                {"paths": ["sample.txt"], "commands": ["slot-probe"], "no_cache": True, "slot_priority": True},
-            )
-            assert not result.is_error, result
-            print(json.dumps(result.structured_content))
-
-
-asyncio.run(main())
 """
 
 
@@ -139,45 +111,7 @@ def test_cli_runs_overlap_with_two_slots(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 
 @pytest.mark.timeout(240)
-def test_mcp_run_waits_for_cli(tmp_path: pathlib.Path) -> None:
-    log = tmp_path / "intervals.log"
-    release = tmp_path / "release-a"
-    project_a = helper.make_project(tmp_path, "a", log=log, release=release)
-    project_b = helper.make_project(tmp_path, "b", log=log, release=None)
-    run_id = pyfltr.state.archive.generate_run_id()
-    arguments = {"paths": ["sample.txt"], "commands": [helper.PROBE_COMMAND], "work_dir": str(project_b), "no_cache": True}
-    request = tmp_path / "mcp-request.json"
-    request.write_text(json.dumps({"arguments": arguments, "run_id": run_id}), encoding="utf-8")
-    waiting = tmp_path / "slot-waiting"
-    worker_script = write_slot_wait_worker(tmp_path / "worker.py", waiting)
-
-    with helper.start(helper.pyfltr_argv("run"), project_a) as run_a:
-        helper.wait_for(
-            lambda: helper.started(log, "a"), expected="Aがツールの区間を開始する", observed=lambda: helper.describe(log, run_a)
-        )
-        with helper.start([sys.executable, "-I", str(worker_script), "tool_run"], project_b, stdin_path=request) as worker:
-            # MCPは警告を応答へまとめて返すため、ワーカーが実行枠の待機を始めた通知を同期点にする。
-            helper.wait_for(
-                waiting.exists,
-                expected="MCPワーカーが実行枠の待機を始める",
-                observed=lambda: helper.describe(log, run_a, worker),
-            )
-            assert not helper.started(log, "b")
-            release.touch()
-            assert run_a.wait() == 0, run_a.stderr
-            assert worker.wait() == 0, worker.stderr
-    messages = [json.loads(line) for line in worker.stdout.splitlines() if line.strip()]
-    responses = [message for message in messages if message.get("type") == "response"]
-    assert len(responses) == 1, worker.stdout
-    response = responses[0]["result"]
-    assert response["run_id"] == run_id
-    assert response["exit_code"] == 0
-    assert [warning["source"] for warning in response["warnings"]] == ["execution-slot"]
-    _assert_after(log, "a", "b")
-
-
-@pytest.mark.timeout(240)
-@pytest.mark.parametrize("entry", ["normal", "run", "fast", "mcp", "python"])
+@pytest.mark.parametrize("entry", ["normal", "run", "fast", "python"])
 def test_slot_priority_starts_first_through_public_entry(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, entry: str
 ) -> None:
@@ -199,8 +133,6 @@ def test_slot_priority_starts_first_through_public_entry(
             str(releases["late1"]),
             "0",
         ]
-    elif entry == "mcp":
-        priority_argv = [sys.executable, "-c", _PRIORITY_MCP_CLIENT]
     elif entry == "normal":
         priority_argv = helper.pyfltr_argv("run", script=True)
     else:
@@ -256,10 +188,6 @@ def test_slot_priority_starts_first_through_public_entry(
     spans = helper.intervals(log)
     assert all(spans[name][1] is not None for name in labels), spans
     assert spans["stays"][1] == max(end for _, end in spans.values() if end is not None), spans
-    if entry == "mcp":
-        response = json.loads(runs["late1"].stdout)
-        assert response["exit_code"] == 0
-        assert response["completion"] == "completed"
 
 
 @pytest.mark.timeout(120)

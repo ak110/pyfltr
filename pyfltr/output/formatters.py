@@ -34,7 +34,6 @@ class RunOutputContext:
     format_source: str | None = None
     quiet: bool = False
     subcommand: str | None = None
-    jsonl_warnings_reach_consumer: bool = True
     completion: pyfltr.command.completion.RunCompletion | None = None
 
 

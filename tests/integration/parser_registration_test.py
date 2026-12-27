@@ -1,4 +1,3 @@
-import asyncio
 import json
 import pathlib
 import subprocess
@@ -6,7 +5,6 @@ import sys
 
 import pytest
 
-import pyfltr.cli.mcp_runs_tools
 import pyfltr.command.slow_tests
 import pyfltr.parsing.entry
 import pyfltr.parsing.pytest
@@ -57,7 +55,7 @@ def test_builtin_linters_and_testers_have_parser_and_failure_sample(command: str
 
 
 @pytest.mark.parametrize("command", EXPECTED)
-def test_native_output_reaches_jsonl_and_mcp(command: str, tmp_path: pathlib.Path) -> None:
+def test_native_output_reaches_jsonl_and_archive(command: str, tmp_path: pathlib.Path) -> None:
     filename, expected_line = EXPECTED[command]
     target = tmp_path / filename
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -97,9 +95,9 @@ def test_native_output_reaches_jsonl_and_mcp(command: str, tmp_path: pathlib.Pat
     assert diagnostic["file"] == filename
     assert diagnostic["messages"][0]["line"] == expected_line
     run_id = next(item["run_id"] for item in records if item.get("kind") == "header")
-    result = asyncio.run(pyfltr.cli.mcp_runs_tools.tool_show_run_diagnostics(run_id, [command]))
-    assert result[0].diagnostics[0].file == filename
-    assert result[0].diagnostics[0].messages[0].line == expected_line
+    stored = pyfltr.state.archive.ArchiveStore().read_tool_diagnostics(run_id, command)
+    assert stored[0]["file"] == filename
+    assert stored[0]["messages"][0]["line"] == expected_line
     if command == "gitleaks":
         assert '"Secret": "REDACTED"' in output
 

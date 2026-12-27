@@ -38,12 +38,12 @@ from tests.conftest import make_execution_context as _make_ctx
 
 
 @pytest.mark.skipif(sys.version_info < (3, 15), reason="`__lazy_modules__`による遅延importはPython 3.15以上で働く")
-def test_startup_does_not_load_mcp_and_textual() -> None:
+def test_startup_does_not_load_textual_and_yaml() -> None:
     code = (
         "import sys\n"
         "import pyfltr.cli.main\n"
         "pyfltr.cli.parser.build_parser()\n"
-        "loaded = sorted({name.split('.')[0] for name in sys.modules} & {'mcp', 'textual', 'yaml'})\n"
+        "loaded = sorted({name.split('.')[0] for name in sys.modules} & {'textual', 'yaml'})\n"
         "print(','.join(loaded))\n"
     )
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, encoding="utf-8", check=True)
@@ -1359,42 +1359,6 @@ def test_version_is_written_to_stdout(args: list[str]) -> None:
     assert result.returncode == 0
     assert result.stdout == f"pyfltr {importlib.metadata.version('pyfltr2')}\n"
     assert result.stderr == ""
-
-
-def _run_pyfltr_without_mcp(tmp_path: pathlib.Path, args: list[str]) -> subprocess.CompletedProcess[str]:
-    stub_root = tmp_path / "mcpstub"
-    (stub_root / "mcp" / "server").mkdir(parents=True)
-    (stub_root / "mcp" / "__init__.py").write_text("")
-    (stub_root / "mcp" / "server" / "__init__.py").write_text("")
-    env = os.environ.copy()
-    env["PYTHONPATH"] = os.pathsep.join([str(stub_root), env.get("PYTHONPATH", "")])
-    return subprocess.run(
-        [sys.executable, "-m", "pyfltr", *args],
-        cwd=pathlib.Path(__file__).parents[2],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def test_help_succeeds_without_mcp_server_module(tmp_path: pathlib.Path) -> None:
-    result = _run_pyfltr_without_mcp(tmp_path, ["--help"])
-    assert result.returncode == 0
-    assert "mcp" in result.stdout
-    assert "MCP サーバー" in result.stdout
-
-
-def test_other_subcommand_succeeds_without_mcp_server_module(tmp_path: pathlib.Path) -> None:
-    result = _run_pyfltr_without_mcp(tmp_path, ["list-runs", "--help"])
-    assert result.returncode == 0
-    assert "list-runs" in result.stdout
-
-
-def test_mcp_subcommand_reports_missing_dependency(tmp_path: pathlib.Path) -> None:
-    result = _run_pyfltr_without_mcp(tmp_path, ["mcp"])
-    assert result.returncode == 1
-    assert "必要な依存が解決されていません" in result.stderr
 
 
 def test_precommit_guidance_skipped_for_jsonl_and_sarif_stdout_only(mocker, capsys):

@@ -153,7 +153,7 @@ def _slot_waiting_message(elapsed: float, done: int, total: int) -> str:
         f"（経過{elapsed:.0f}秒。保持者: {holder}。待機中の要求: 自分を含め{waiters}件。完了したツール: {done}/{total}件）。"
         f"{describe_slot_owner_records(owners)}"
         "残り時間の見込みは、保持者と先に並んだ検証の残り処理時間を観測できないため示せません。"
-        "停止ではないため待てば続行します。待機をやめる場合は実行を中断してください（端末ではCtrl+C、MCPでは要求の取り消し）。"
+        "停止ではないため待てば続行します。待機をやめる場合は実行を中断してください（Ctrl+C）。"
     )
 
 
@@ -442,7 +442,7 @@ def _notify_slot_wait(owner: pyfltr.command.execution_slot.SlotOwner | None) -> 
             "その解放を待ってからツールを実行します。待機時間はツールのタイムアウトに含めません。"
             f"{describe_slot_owner_records(owners)}"
         ),
-        hint=("対応不要です。待機をやめる場合は実行を中断してください（端末ではCtrl+C、MCPでは要求の取り消し）。"),
+        hint=("対応不要です。待機をやめる場合は実行を中断してください（Ctrl+C）。"),
     )
 
 
