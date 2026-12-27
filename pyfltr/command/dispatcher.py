@@ -18,6 +18,7 @@ import pyfltr.command.glab
 import pyfltr.command.invocation
 import pyfltr.command.linter_fix
 import pyfltr.command.lychee
+import pyfltr.command.markdownlint_cache
 import pyfltr.command.mypy_cache
 import pyfltr.command.only_failed
 import pyfltr.command.precommit
@@ -369,6 +370,8 @@ def _prepare_execution_params(
             uv_workspace_root=uv_workspace_root,
         )
         resolved = pyfltr.command.runner.ensure_mise_available(resolved, config, command=command, cwd=cwd)
+        if command == "markdownlint":
+            pyfltr.command.markdownlint_cache.prune_legacy_environments()
         pyfltr.command.tool_version.ensure_package_manager_version(resolved, config, command, cwd=cwd)
     except (ValueError, FileNotFoundError) as e:
         hint = e.hint if isinstance(e, pyfltr.command.runner.RunnerMismatchError) else None
