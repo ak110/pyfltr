@@ -263,7 +263,7 @@ def _execute_replace(
         message = exc.describe(literal_option="`-F`", source="`--within`" if exc.anchor else "検索パターン")
         parser.exit(2, f"{parser.prog}: error: {message}\n")
     except ValueError as exc:
-        parser.error(str(exc))
+        parser.exit(2, f"{parser.prog}: error: {exc}\n")
     dry_run = args.dry_run
     replace_id = operation.replace_id
     prepared = operation.prepared

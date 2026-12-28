@@ -381,7 +381,6 @@ def read_from_grep(jsonl_path: pathlib.Path) -> set[pathlib.Path]:
             "パスと読み取り権限を確認し、UTF-8のJSONLを指定してください。"
         ) from exc
     files: set[pathlib.Path] = set()
-    output_modes: set[str] = set()
     # `splitlines()`は、JSONの文字列にそのまま入るU+2028などでも分ける。 pyfltr: allow-comment
     for line in text.split("\n"):
         line = line.strip()
@@ -391,16 +390,18 @@ def read_from_grep(jsonl_path: pathlib.Path) -> set[pathlib.Path]:
             record = json.loads(line)
         except json.JSONDecodeError:
             continue
-        output_mode = record.get("output_mode")
-        if isinstance(output_mode, str):
-            output_modes.add(output_mode)
-        if record.get("kind") != "match":
+        kind = record.get("kind")
+        mode = record.get("output_mode", "full")
+        summary_only = mode == "summary_only" or kind in ("file_with_matches", "file_without_match", "file_count")
+        if summary_only or mode != "full":
+            hint = "ファイル一覧や件数の指定を外し、" if summary_only else ""
+            raise ValueError(
+                f"--from-grep には全一致を含むfull出力が必要です。{hint}"
+                "pyfltr grep --no-auto-summary --output-format=jsonl で検索結果を保存し直してください。"
+            )
+        if kind != "match":
             continue
         file = record.get("file")
         if isinstance(file, str):
             files.add(pathlib.Path(file).resolve())
-    unsupported_modes = output_modes - {"full"}
-    if unsupported_modes:
-        modes = ", ".join(sorted(unsupported_modes))
-        raise ValueError(f"--from-grep には省略を含まないfull出力を指定してください（検出したoutput_mode: {modes}）。")
     return files

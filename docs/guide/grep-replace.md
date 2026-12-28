@@ -74,12 +74,12 @@ CLIを通常の端末から実行する場合は従来どおり全マッチを�
 低密度ファイルのマッチ本文は予算内で維持する。
 それでも収まらない場合は、全ファイルの件数表示、各ファイルの代表マッチを均等に返す表示の順に縮約する。
 
-`output_mode`は選択された形式を示し、`full`・`mixed`・`grouped`・`counts`・`sampled`のいずれかとなる。
+自動省略時の`output_mode`は選択された形式を示し、`full`・`mixed`・`grouped`・`counts`・`sampled`のいずれかとなる。
 summaryには`returned_matches`・`omitted_matches`・`omitted_files`が含まれる。
 省略が無い場合は`output_mode: "full"`となる。
 
 `-m`・`--max-total`・`--max-preview-chars`・集計オプションを明示した場合は、その指定を優先して自動省略しない。
-`--no-auto-summary`でも全マッチ表示へ復元できる。
+自動省略を止めるには`--no-auto-summary`を指定する。
 JSONLは検索結果をバッファリングし、出力形式を確定してからheader以降を出力する。
 
 ### 読み込みエンコーディング
@@ -139,7 +139,7 @@ src/app.min.js:1:20010:[+19909] ...(200文字のプレビュー)...
 
 全一致を出力したgrep結果のsummary（jsonl形式時）には、replaceへの切り替え案内が含まれる。
 集約・省略されたJSONLは`replace --from-grep`へ入力できない。
-`--no-auto-summary`を指定して対象を絞り込み、全一致のJSONLを保存してから置換内容を確認する。
+集計オプションを外し、後述の「誤爆除外フロー」の手順で全一致のJSONLを保存する。
 
 ## replace
 
@@ -260,8 +260,9 @@ CP932で読み直したファイルは、置換後もCP932で書き込む。
 複数プロジェクト横断や別ディレクトリからの呼び出しが必要な場合は、`--exclude-file`で個別の
 絶対パスを指定する運用へ切り替える。
 
-`--from-grep`は`output_mode`が`full`のJSONLと、`output_mode`導入前のJSONLだけを受理する。
-自動省略されたJSONLは対象ファイルを網羅しない可能性があるため拒否する。
-置換対象一覧として保存するgrepでは`--no-auto-summary`を指定する。
+`--from-grep`には全一致のJSONL（`output_mode`が`full`）を使う。
+`output_mode`導入前の`match`レコードも使える。
+ファイル一覧や件数だけのJSONL（`output_mode`が`summary_only`）や自動省略されたJSONLは使えない。
+集計オプションを外し、`--no-auto-summary`を指定して検索し直す。
 
 マッチ単位除外（`path:line`単位）は当面スコープ外で、ファイル単位で十分な精度を狙う設計。

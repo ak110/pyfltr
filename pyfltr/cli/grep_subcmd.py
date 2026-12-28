@@ -204,6 +204,7 @@ def _execute_grep(
     per_file_counts = result.per_file_counts
     total_matches = result.total_matches
     selection = result.selection
+    output_mode = "summary_only" if summary_only_mode else selection.output_mode
     files_scanned = len(expanded)
     files_with_matches = len(per_file_counts)
     pattern_repr = "|".join(patterns) if len(patterns) > 1 else patterns[0]
@@ -213,7 +214,7 @@ def _execute_grep(
             pattern=pattern_repr,
             files=files_scanned,
             format_source=resolution.source,
-            output_mode=None if summary_only_mode else selection.output_mode,
+            output_mode=output_mode,
         )
 
     if summary_only_mode:
@@ -230,7 +231,7 @@ def _execute_grep(
             for line in pyfltr.grep_.adaptive.text_result_lines(selection):
                 pyfltr.output.logging_.text_logger.info(line)
 
-    guidance = _build_grep_guidance(total_matches, output_mode=selection.output_mode)
+    guidance = _build_grep_guidance(total_matches, output_mode=output_mode)
 
     fully_excluded = pyfltr.warnings_.filtered_direct_files(reason="excluded")
     missing_targets = pyfltr.warnings_.filtered_direct_files(reason="missing")
@@ -249,7 +250,6 @@ def _execute_grep(
                 "returned_matches": selection.returned_matches,
                 "omitted_matches": selection.omitted_matches,
                 "omitted_files": selection.omitted_files,
-                "output_mode": selection.output_mode,
             }
         )
         pyfltr.grep_.jsonl_records.emit_grep_summary(
@@ -260,6 +260,7 @@ def _execute_grep(
             fully_excluded_files=fully_excluded,
             missing_targets=missing_targets,
             warning_count=len(warning_entries),
+            output_mode=output_mode,
             **adaptive_summary,
         )
         if args.output_file is not None:
@@ -339,8 +340,8 @@ def _collect_patterns(parser: argparse.ArgumentParser, args: argparse.Namespace)
     return patterns
 
 
-def _build_grep_guidance(total_matches: int, *, output_mode: str = "full") -> list[str]:
-    if total_matches <= 0:
+def _build_grep_guidance(total_matches: int, *, output_mode: str) -> list[str]:
+    if total_matches <= 0 or output_mode == "summary_only":
         return []
     if output_mode != "full":
         return [

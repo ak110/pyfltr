@@ -582,7 +582,9 @@ def test_replace_show_changes_emits_before_after(
     assert record["changes"][0]["after_line"] == "baz bar"
 
 
+@pytest.mark.parametrize("legacy", [False, True])
 def test_replace_from_grep_filters_files(
+    legacy: bool,
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -594,9 +596,15 @@ def test_replace_from_grep_filters_files(
     monkeypatch.chdir(tmp_path)
 
     grep_jsonl = tmp_path / "grep.jsonl"
-    rc = pyfltr.cli.main.run(["grep", "foo", "--output-format=jsonl", "--output-file", str(grep_jsonl), str(target_a)])
+    rc = pyfltr.cli.main.run(
+        ["grep", "foo", "--output-format=jsonl", "--output-file", str(grep_jsonl), str(target_a), str(target_b)]
+    )
     assert rc == 0
     capsys.readouterr()
+    records = [json.loads(line) for line in grep_jsonl.read_text(encoding="utf-8").splitlines()]
+    assert {r["file"] for r in records if r["kind"] == "match"} == {"a.txt", "b.txt"}
+    kept = [r for r in records if r.get("file") != "b.txt" and (not legacy or r["kind"] == "match")]
+    grep_jsonl.write_text("".join(json.dumps(r) + "\n" for r in kept), encoding="utf-8")
 
     rc = pyfltr.cli.main.run(
         [
@@ -630,7 +638,20 @@ def test_replace_from_grep_keeps_file_matched_across_line_separator(
     assert target.read_text(encoding="utf-8") == "baz\u2028bar\n"
 
 
-def test_replace_from_grep_rejects_adaptively_compressed_output(
+@pytest.mark.parametrize(
+    "option,legacy",
+    [
+        ("--auto-summary", False),
+        ("-l", False),
+        ("-c", False),
+        ("--count-matches", False),
+        ("--files-without-match", False),
+        ("-l", True),
+    ],
+)
+def test_replace_from_grep_rejects_summary_output(
+    option: str,
+    legacy: bool,
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -643,9 +664,12 @@ def test_replace_from_grep_rejects_adaptively_compressed_output(
     sparse.write_text("foo\n", encoding="utf-8")
     grep_jsonl = tmp_path / "grep.jsonl"
 
-    assert pyfltr.cli.main.run(["grep", "foo", "--auto-summary", "--output-format=jsonl", str(target), str(sparse)]) == 0
+    assert pyfltr.cli.main.run(["grep", "foo", option, "--output-format=jsonl", str(target), str(sparse)]) == 0
     output = capsys.readouterr().out
+    assert "--from-grep" not in output
     assert json.loads(output.splitlines()[-1])["output_mode"] != "full"
+    if legacy:
+        output = "\n".join(output.splitlines()[1:-1])
     grep_jsonl.write_text(output, encoding="utf-8")
 
     with pytest.raises(SystemExit) as exc:
