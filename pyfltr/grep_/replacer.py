@@ -1,3 +1,4 @@
+import bisect
 import codecs
 import collections.abc
 import dataclasses
@@ -59,12 +60,12 @@ def apply_block_replace_to_file(
         before_context=before_context,
         after_context=after_context,
     )
-    char_ranges = _line_ranges_to_char_ranges(before_content, line_ranges)
+    line_starts = pyfltr.grep_.scanner.line_start_offsets(before_content)
 
     matches = [
         found
         for found in _find_matches(before_content, search_pattern, whole_text=whole_text)
-        if _offset_in_ranges(found.start, found.end, char_ranges)
+        if _in_line_ranges(found, line_starts, line_ranges)
     ]
     return _finalize_replace(file, decoded, before_content, matches, replacement)
 
@@ -78,31 +79,56 @@ def _finalize_replace(
 ) -> ReplacementResult:
     if not matches:
         return ReplacementResult(before_content, before_content, decoded.original, decoded.original, 0, [])
-    byte_offsets = _build_byte_offsets(decoded.body, decoded.encoding)
-    raw_offsets = _build_raw_offsets(decoded.text) if "\r" in decoded.text else None
-    after_content, after_bytes, count = _replace_matches(
-        before_content, decoded, byte_offsets, raw_offsets, matches, replacement
-    )
+    expected, after_bytes = _replace_matches(decoded, matches, replacement)
+    try:
+        actual = pyfltr.grep_.scanner.decode_bytes(after_bytes, decoded.file_encoding)
+    except UnicodeDecodeError as exc:
+        raise UnicodeEncodeError(decoded.encoding, replacement, 0, len(replacement), exc.reason) from exc
+    if actual.bom != decoded.bom or actual.text != expected:
+        index = next(
+            (i for i, (a, b) in enumerate(zip(actual.text, expected, strict=False)) if a != b),
+            min(len(actual.text), len(expected)),
+        )
+        raise UnicodeEncodeError(decoded.encoding, expected, index, index + 1, "lossy conversion")
+    after_content = pyfltr.grep_.scanner.normalize_newlines(expected)
     records = _build_replace_records(
         file=file,
         matches=matches,
         replacement=replacement,
         before_content=before_content,
     )
-    return ReplacementResult(before_content, after_content, decoded.original, decoded.bom + after_bytes, count, records)
+    return ReplacementResult(before_content, after_content, decoded.original, after_bytes, len(matches), records)
 
 
-def _build_byte_offsets(body: bytes, codec: str) -> list[int]:
+def _build_byte_offsets(body: bytes, codec: str) -> tuple[list[int], list[bytes]]:
     decoder = codecs.getincrementaldecoder(codec)(errors="strict")
     byte_offsets = [0]
+    shifts = [b""] if codec.startswith("iso2022_") or codec == "hz" else []
+    state = decoder.getstate()[1]
+    sequences = {state: b""}
+    control_start = 0
     for index, byte in enumerate(body, start=1):
         decoded = decoder.decode(bytes((byte,)))
         if decoded:
-            byte_offsets.extend([index] * len(decoded))
+            if codec == "utf-7" and len(decoded) > 1 and byte != ord("-"):
+                byte_offsets.extend([index - 1] * (len(decoded) - 1))
+                byte_offsets.append(index)
+            else:
+                byte_offsets.extend([index] * len(decoded))
+            if shifts:
+                shifts.extend([sequences[state]] * len(decoded))
+                control_start = index
+        elif shifts:
+            pending, next_state = decoder.getstate()
+            if not pending:
+                if next_state not in sequences:
+                    sequences[next_state] = sequences[state] + body[control_start:index]
+                state = next_state
+                control_start = index
     final = decoder.decode(b"", final=True)
     if final:
         byte_offsets.extend([len(body)] * len(final))
-    return byte_offsets
+    return byte_offsets, shifts
 
 
 def _build_raw_offsets(content: str) -> list[int]:
@@ -126,34 +152,59 @@ def _find_matches(content: str, pattern: re.Pattern[str], *, whole_text: bool) -
 
 
 def _replace_matches(
-    content: str,
     decoded: pyfltr.grep_.scanner.DecodedFile,
-    byte_offsets: list[int],
-    raw_offsets: list[int] | None,
     matches: list[_Found],
     replacement: str,
-) -> tuple[str, bytes, int]:
+) -> tuple[str, bytes]:
+    byte_offsets, shifts = _build_byte_offsets(decoded.body, decoded.encoding)
+    raw_offsets = _build_raw_offsets(decoded.text) if "\r" in decoded.text else range(len(decoded.text) + 1)
     content_parts: list[str] = []
     byte_parts: list[bytes] = []
     cursor = 0
-    count = 0
     for found in matches:
+        start, end = raw_offsets[found.start], raw_offsets[found.end]
         expanded = found.match.expand(replacement)
-        content_parts.extend((content[cursor : found.start], expanded))
-        start_raw = cursor if raw_offsets is None else raw_offsets[cursor]
-        end_raw = found.start if raw_offsets is None else raw_offsets[found.start]
-        byte_parts.extend(
-            (
-                decoded.body[byte_offsets[start_raw] : byte_offsets[end_raw]],
-                expanded.encode(decoded.encoding),
-            )
-        )
-        cursor = found.end
-        count += 1
-    content_parts.append(content[cursor:])
-    tail_raw = cursor if raw_offsets is None else raw_offsets[cursor]
-    byte_parts.append(decoded.body[byte_offsets[tail_raw] :])
-    return "".join(content_parts), b"".join(byte_parts), count
+        content_parts.extend((decoded.text[cursor:start], expanded))
+        byte_parts.append(_unchanged_bytes(decoded, byte_offsets, cursor, start))
+        if shifts and shifts[start]:
+            byte_parts.append({"hz": b"~}", "iso2022_kr": b"\x0f"}.get(decoded.encoding, b"\x1b(B"))
+        byte_parts.append(expanded.encode(decoded.encoding))
+        if shifts:
+            byte_parts.append(shifts[end])
+        cursor = end
+    content_parts.append(decoded.text[cursor:])
+    byte_parts.append(_unchanged_bytes(decoded, byte_offsets, cursor, len(decoded.text)))
+    byte_parts.append(decoded.body[byte_offsets[-1] :])
+    if decoded.encoding == "utf-7":
+        _terminate_utf7_shifts(byte_parts)
+    return "".join(content_parts), decoded.bom + b"".join(byte_parts)
+
+
+def _unchanged_bytes(decoded: pyfltr.grep_.scanner.DecodedFile, offsets: list[int], start: int, end: int) -> bytes:
+    inner_start, inner_end = start, end
+    if start < len(decoded.text) and offsets[start] == offsets[start + 1]:
+        inner_start = bisect.bisect_right(offsets, offsets[start]) - 1
+    if end < len(decoded.text) and offsets[end] == offsets[end + 1]:
+        inner_end = bisect.bisect_left(offsets, offsets[end]) - 1
+    if (inner_start, inner_end) == (start, end):
+        return decoded.body[offsets[start] : offsets[end]]
+    if inner_start > inner_end:
+        return decoded.text[start:end].encode(decoded.encoding)
+    return (
+        decoded.text[start:inner_start].encode(decoded.encoding)
+        + decoded.body[offsets[inner_start] : offsets[inner_end]]
+        + decoded.text[inner_end:end].encode(decoded.encoding)
+    )
+
+
+def _terminate_utf7_shifts(parts: list[bytes]) -> None:
+    pending = False
+    for i, part in enumerate(parts):
+        if not part:
+            continue
+        if pending and re.match(rb"[A-Za-z0-9+/-]", part):
+            parts[i] = b"-" + part
+        pending = re.search(rb"\+[A-Za-z0-9+/]+\Z", part) is not None
 
 
 def compute_hash(content: str) -> str:
@@ -201,15 +252,7 @@ def _build_replace_records(
     return records
 
 
-def _line_ranges_to_char_ranges(text: str, line_ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    line_starts = pyfltr.grep_.scanner.line_start_offsets(text)
-    result: list[tuple[int, int]] = []
-    for start_line, end_line in line_ranges:
-        char_start = line_starts[start_line] if start_line < len(line_starts) else len(text)
-        char_end = line_starts[end_line] if end_line < len(line_starts) else len(text)
-        result.append((char_start, char_end))
-    return result
-
-
-def _offset_in_ranges(start: int, end: int, char_ranges: list[tuple[int, int]]) -> bool:
-    return any(range_start <= start and end <= range_end for range_start, range_end in char_ranges)
+def _in_line_ranges(found: _Found, line_starts: list[int], line_ranges: list[tuple[int, int]]) -> bool:
+    first = pyfltr.grep_.scanner.find_line_index(line_starts, found.start)
+    last = pyfltr.grep_.scanner.find_line_index(line_starts, max(found.start, found.end - 1))
+    return any(start <= first and last < end for start, end in line_ranges)

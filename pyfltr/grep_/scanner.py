@@ -4,6 +4,7 @@ import collections.abc
 import dataclasses
 import pathlib
 import re
+import sys
 
 import pyfltr.paths
 import pyfltr.warnings_
@@ -25,6 +26,7 @@ class DecodedFile:
     text: str
     encoding: str
     bom: bytes
+    file_encoding: str
 
 
 _TYPE_PATTERNS: dict[str, tuple[str, ...]] = {
@@ -123,18 +125,16 @@ def scan_files(
 
 
 def decode_bytes(content: bytes, encoding: str) -> DecodedFile:
-    codec = codecs.lookup(encoding).name
-    if codec == "utf-16":
-        if content.startswith(codecs.BOM_UTF16_LE):
-            bom = codecs.BOM_UTF16_LE
-            codec = "utf-16-le"
-        elif content.startswith(codecs.BOM_UTF16_BE):
-            bom = codecs.BOM_UTF16_BE
-            codec = "utf-16-be"
+    file_encoding = codecs.lookup(encoding).name
+    codec = file_encoding
+    if codec in ("utf-16", "utf-32"):
+        little, big = f"{codec}-le", f"{codec}-be"
+        if content.startswith(_BOMS[little]):
+            codec = little
+        elif content.startswith(_BOMS[big]):
+            codec = big
         else:
-            return DecodedFile(content, content, content.decode(encoding), codec, b"")
-        body = content[len(bom) :]
-        return DecodedFile(content, body, body.decode(codec), codec, bom)
+            codec = little if sys.byteorder == "little" else big
 
     canonical = "utf-8" if codec == "utf-8-sig" else codec
     candidate = _BOMS.get(canonical, b"")
@@ -145,8 +145,8 @@ def decode_bytes(content: bytes, encoding: str) -> DecodedFile:
     except UnicodeDecodeError:
         if codec != "utf-8":
             raise
-        return DecodedFile(content, content, content.decode("cp932"), "cp932", b"")
-    return DecodedFile(content, body, text, canonical, bom)
+        return DecodedFile(content, content, content.decode("cp932"), "cp932", b"", "cp932")
+    return DecodedFile(content, body, text, canonical, bom, file_encoding)
 
 
 def read_decoded_file(file: pathlib.Path, encoding: str) -> DecodedFile:

@@ -116,6 +116,87 @@ def test_replace_preserves_bytes_round_trip(
     assert not any(record["kind"] == "warning" for record in undo_records)
 
 
+@pytest.mark.parametrize("within", [[], ["--within", "."]])
+@pytest.mark.parametrize(
+    ("encoding", "original", "expected", "pattern", "replacement"),
+    [
+        ("utf-32", b"\xff\xfe\0\0" + "abc".encode("utf-32-le"), b"\xff\xfe\0\0" + "aXc".encode("utf-32-le"), "b", "X"),
+        ("utf-32", b"\0\0\xfe\xff" + "abc".encode("utf-32-be"), b"\0\0\xfe\xff" + "aXc".encode("utf-32-be"), "b", "X"),
+        ("iso2022_jp", "あbあ".encode("iso2022_jp"), "あXあ".encode("iso2022_jp"), "b", "X"),
+        ("iso2022_jp", "あいう".encode("iso2022_jp"), "あXう".encode("iso2022_jp"), "い", "X"),
+        ("iso2022_jp", b'\x1b$@$"\x1b(Bb\r\n', b'\x1b$@$"\x1b(BX\r\n', "b", "X"),
+        ("utf-7", b"+MEI!", b"+MEI?", "!", "?"),
+        ("utf-7", b"+MEI!", b"+MEI-A", "!", "A"),
+        ("utf-7", "あいう".encode("utf-7"), "あXう".encode("utf-7"), "い", "X"),
+        ("utf-8-sig", "a\ufeffbc".encode("utf-8-sig"), "\ufeffbc".encode("utf-8-sig"), "a", ""),
+        (None, "あﾂｩ".encode("cp932"), b"\xc2\xa9", "あ", ""),
+        ("cp932", "あﾂｩ".encode("cp932"), b"\xc2\xa9", "あ", ""),
+    ],
+)
+def test_replace_saved_text_matches_preview(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    encoding: str | None,
+    original: bytes,
+    expected: bytes,
+    pattern: str,
+    replacement: str,
+    within: list[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "sample.txt"
+    target.write_bytes(original)
+    args = [
+        "replace",
+        pattern,
+        replacement,
+        str(target),
+        *(["--encoding", encoding] if encoding else []),
+        "--show-changes",
+        "--output-format=json",
+        *within,
+    ]
+    assert pyfltr.cli.main.run([*args, "--dry-run"]) == 0
+    preview = json.loads(capsys.readouterr().out)["changes"][0]["changes"][0]["after_line"]
+    assert target.read_bytes() == original
+    assert pyfltr.cli.main.run(args) == 0
+    assert target.read_bytes() == expected
+    assert target.read_bytes().decode(encoding or "cp932").splitlines() == [preview]
+    replace_id = json.loads(capsys.readouterr().out)["summary"]["replace_id"]
+    assert pyfltr.cli.main.run(["replace", "--undo", replace_id]) == 0
+    assert target.read_bytes() == original
+
+
+@pytest.mark.parametrize("within", [[], ["--within", "."]])
+@pytest.mark.parametrize(
+    ("encoding", "codec", "content", "pattern", "replacement"),
+    [
+        ("utf-16", "utf-16-le", "a\ufffebc", "a", ""),
+        ("utf-8-sig", "utf-8", "a\ufeffbc", "a", ""),
+        ("utf-8", "utf-8", "abc", "^", "\ufeff"),
+    ],
+)
+def test_replace_aborts_all_if_bom_would_change(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    within: list[str],
+    encoding: str,
+    codec: str,
+    content: str,
+    pattern: str,
+    replacement: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    files = {tmp_path / "a.txt": "abc".encode(codec), tmp_path / "b.txt": content.encode(codec)}
+    for path, original in files.items():
+        path.write_bytes(original)
+    args = ["replace", pattern, replacement, *map(str, files), "--encoding", encoding, *within]
+    for options in (["--dry-run"], []):
+        assert pyfltr.cli.main.run([*args, *options]) == 1
+        assert all(path.read_bytes() == original for path, original in files.items())
+
+
 def test_replace_within_preserves_bytes_round_trip(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -819,6 +900,36 @@ def test_replace_within_dry_run_counts_without_write(
     assert summary["total_replacements"] == 1
 
 
+@pytest.mark.parametrize(
+    ("pattern", "region", "lines", "expected"),
+    [
+        ("^", ["a"], [1], b"Xa\nb\nc"),
+        ("^", ["a", "-A", "1"], [1, 2], b"Xa\nXb\nc"),
+        ("$", ["c"], [3], b"a\nb\ncX"),
+    ],
+)
+def test_replace_within_zero_width(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    pattern: str,
+    region: list[str],
+    lines: list[int],
+    expected: bytes,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "sample.txt"
+    original = b"a\nb\nc"
+    target.write_bytes(original)
+    args = ["replace", pattern, "X", str(target), "--within", *region, "--show-changes", "--output-format=json"]
+    for options, content in [(["--dry-run"], original), ([], expected)]:
+        assert pyfltr.cli.main.run([*args, *options]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["summary"]["total_replacements"] == len(lines)
+        assert [change["line"] for change in payload["changes"][0]["changes"]] == lines
+        assert target.read_bytes() == content
+
+
 def test_replace_within_context_expands_region(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     target = tmp_path / "a.txt"
     target.write_text("foo\nfoo\nKEY\nfoo\nfoo\n", encoding="utf-8")
@@ -940,7 +1051,12 @@ def test_replace_rejects_invalid_replacement(
 
 
 @pytest.mark.parametrize(
-    ("encoding", "replacement"), [pytest.param("ascii", "日本語", id="unencodable"), pytest.param("nosuch", "x", id="unknown")]
+    ("encoding", "replacement"),
+    [
+        pytest.param("ascii", "日本語", id="unencodable"),
+        pytest.param("nosuch", "x", id="unknown"),
+        pytest.param("cp932", "\u301c", id="lossy"),
+    ],
 )
 def test_replace_reports_encoding_error(
     tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], encoding: str, replacement: str
