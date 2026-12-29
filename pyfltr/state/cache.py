@@ -61,6 +61,7 @@ class CacheStore:
         commandline: list[str],
         fix_stage: bool,
         rule_versions: tuple[tuple[str, str], ...] = (),
+        exclude_fence_under: tuple[str, ...] | None = None,
         structured_output: bool,
         target_files: list[pathlib.Path],
         config_files: list[pathlib.Path],
@@ -81,6 +82,10 @@ class CacheStore:
         if rule_versions:
             hasher.update(b"rule-versions:\n")
             hasher.update(json.dumps(rule_versions, ensure_ascii=True).encode("ascii"))
+            hasher.update(b"\n")
+        if exclude_fence_under is not None:
+            hasher.update(b"exclude-fence-under:\n")
+            hasher.update(json.dumps(exclude_fence_under, ensure_ascii=True).encode("ascii"))
             hasher.update(b"\n")
         hasher.update(b"commandline:\n")
         for token in commandline:

@@ -218,3 +218,50 @@ def test_subproject_cache_follows_injected_root_config(
     (tmp_path / ".textlintrc.json").write_text('{"rules":{"example":{"max":1}}}', encoding="utf-8")
     assert pyfltr.cli.main.run(args) == 0
     assert _textlint_launches(member) == 2
+
+
+@pytest.mark.parametrize("source", ["cli", "config"])
+def test_textlint_cache_follows_excluded_fence_headings(
+    tmp_path: pathlib.Path,
+    cacheable_textlint: collections.abc.Callable[[pathlib.Path], str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    script = tmp_path / "lint.py"
+    script.write_text(
+        """import json, pathlib, sys
+path = pathlib.Path(sys.argv[-1]).resolve()
+lines = path.read_text(encoding="utf-8").splitlines()
+messages = [{"line": i, "column": 1, "message": "bad value", "ruleId": "example"}
+            for i, line in enumerate(lines, 1) if line == "bad"]
+print(json.dumps([{"filePath": str(path), "messages": messages}]))
+sys.exit(bool(messages))
+""",
+        encoding="utf-8",
+    )
+    config = "[tool.pyfltr]\nrespect-gitignore = false\n" + cacheable_textlint(script)
+    (tmp_path / "a.md").write_text("## A\n```\nbad\n```\n## B\n```\nok\n```\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    def check(headings: list[str], *extra: str) -> list[dict[str, typing.Any]]:
+        args = ["run", "a.md", "--commands=textlint", "--no-fix", "--output-format=jsonl", *extra]
+        settings = config
+        if source == "cli":
+            args.extend(f"--exclude-fence-under={heading}" for heading in headings)
+        else:
+            settings += f"exclude-fence-under = {json.dumps(headings)}\n"
+        (tmp_path / "pyproject.toml").write_text(settings, encoding="utf-8")
+        assert pyfltr.cli.main.run(args) == (0 if "## A" in headings else 1)
+        return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+    check(["## A"])
+    assert any(record.get("cached") for record in check(["## A"]))
+    for headings in (["## B"], []):
+        for records in (check(headings), check(headings, "--no-cache")):
+            assert [
+                (record["file"], message["line"], message["msg"])
+                for record in records
+                if record["kind"] == "diagnostic"
+                for message in record["messages"]
+            ] == [("a.md", 3, "bad value")]

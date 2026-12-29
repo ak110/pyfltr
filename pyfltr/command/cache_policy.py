@@ -21,6 +21,7 @@ class CacheStore(typing.Protocol):
         commandline: list[str],
         fix_stage: bool,
         rule_versions: tuple[tuple[str, str], ...] = (),
+        exclude_fence_under: tuple[str, ...] | None = None,
         structured_output: bool,
         target_files: list[pathlib.Path],
         config_files: list[pathlib.Path],

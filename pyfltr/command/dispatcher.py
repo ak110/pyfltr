@@ -440,6 +440,7 @@ def _prepare_cache_context(
         commandline=commandline,
         fix_stage=False,
         rule_versions=rule_versions or (),
+        exclude_fence_under=tuple(sorted(set(config.values.get("exclude-fence-under", [])))) if command == "textlint" else None,
         structured_output=structured_spec is not None,
         target_files=targets,
         config_files=pyfltr.command.cache_policy.resolve_config_files(
