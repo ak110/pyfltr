@@ -226,7 +226,7 @@ def build_hints_dict(
         for index, hint_text in enumerate(user_hints):
             merged[f"user.{index}"] = hint_text
     if result.formatted:
-        merged["status.formatted"] = "formatter rewrote files; see summary.exit for the overall result"
+        merged["status.formatted"] = "formatter/fix-stage rewrote files; see summary.exit for the overall result"
     if result.timeout_exceeded:
         merged["status.timeout"] = (
             "subprocess was killed because it exceeded the configured timeout;"

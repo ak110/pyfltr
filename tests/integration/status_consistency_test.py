@@ -8,8 +8,10 @@ import pytest
 
 import pyfltr.cli.main
 import pyfltr.cli.pipeline
+import pyfltr.command.completion
 import pyfltr.command.core_
 import pyfltr.config.config
+import pyfltr.output.jsonl_records
 import pyfltr.output.sarif
 import pyfltr.state.archive
 import pyfltr.state.retry
@@ -214,6 +216,32 @@ def test_plain_linter_failure_sarif_execution_unsuccessful(
 
     assert exit_code == 1
     assert sarif["runs"][0]["invocations"][0]["executionSuccessful"] is False
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_merge_prioritizes_resolution_failure(timeout: bool, reverse: bool) -> None:
+    failure = _make_result("mypy", returncode=-9 if timeout else 2)
+    failure.timeout_exceeded = timeout
+    unresolved = _make_result("mypy", returncode=1, resolution_failed=True)
+    merged = pyfltr.command.core_.CommandResult.merge([failure, unresolved] if reverse else [unresolved, failure])
+    assert merged.resolution_failed and merged.status == "resolution_failed"
+    assert merged.returncode == 1
+    assert merged.timeout_exceeded is timeout
+    results = [merged, _make_result("pytest", returncode=0)]
+    completion = pyfltr.command.completion.evaluate_completion(
+        results,
+        pyfltr.config.config.create_default_config(),
+        files_reached=1,
+        requested_commands=[],
+        unmet_commands=[],
+        missing_targets=[],
+        fully_excluded_files=[],
+    )
+    summary = pyfltr.output.jsonl_records.build_summary_record(results, exit_code=1, completion=completion)
+    assert summary["completion"] == "incomplete"
+    assert summary["incomplete_commands"] == ["mypy"]
+    assert any("resolution_failed" in item for item in summary["guidance"])
 
 
 def test_formatted_result_keeps_no_rerun() -> None:

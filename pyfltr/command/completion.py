@@ -47,7 +47,7 @@ def evaluate_completion(
         if _is_completed(result):
             completed.add(result.command)
             evaluated_without_launch |= result.evaluated_without_launch
-        elif not result.not_applicable or result.command in requested_commands:
+        elif not result.not_applicable or (result.files == 0 and result.command in requested_commands):
             incomplete.add(result.command)
     completed_commands = _ordered(completed, config)
     incomplete_commands = _ordered(incomplete, config)

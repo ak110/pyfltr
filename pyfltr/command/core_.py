@@ -286,9 +286,9 @@ class CommandResult:
     `effective_runner` / `runner_source` / `runner_fallback` の3点をまとめて出力する判定キー。
     """
     not_applicable: bool = False
-    """この実行に対象が無いため起動しなかったか。
+    """この実行でチェックが適用外か。
 
-    対象ファイルが0件だった場合と、サブプロジェクト設定で無効化されていた場合に`True`を設定する。
+    対象ファイルが0件、サブプロジェクト設定で無効、フックの二重実行を避けた場合に`True`を設定する。
     `status`は`skipped`のまま変えない。`--fail-fast`・中断によるスキップや、
     対象があるのにツールを起動できなかったスキップでは`False`のまま残し、完了判定
     （`pyfltr.command.completion`）が両者を区別する。
@@ -418,8 +418,8 @@ class CommandResult:
         新規status値を追加する際は本判定分岐に組み込み、個別箇所でのstatus文字列
         直接組み立ては避ける。値ごとの意味は次の通り。
 
-        - `succeeded`: 通常成功（`returncode == 0`）
-        - `formatted`: formatterがファイルを書き換えた。実行全体の成否は終了条件による
+        - `succeeded`: 書き換えのない通常成功
+        - `formatted`: formatterまたはlinterのfixステージがファイルを書き換えた。実行全体の成否は終了条件による
         - `skipped`: 対象ファイル0件等で未起動、またはpytestが起動後にマーカーで全テストを除外した。 pyfltr: allow-comment
         - `failed`: 通常の失敗。`severity` が既定値 `"error"` のとき採用する
         - `warning`: per-tool `{command}-severity = "warning"` 設定またはツール固有の一時障害分類による失敗格下げ。
@@ -436,17 +436,17 @@ class CommandResult:
         ツール起動自体の異常で警告扱いに馴染まないため、`severity` の影響を受けない。
 
         `status` は `resolution_failed`・`returncode`・`formatter_failed`・`command_type`・
-        `timeout_exceeded`・`severity` から導出する計算プロパティとして実装する。
+        `fixed_files`・`timeout_exceeded`・`severity` から導出する計算プロパティとして実装する。
         """
         if self.resolution_failed:
             return "resolution_failed"
         if self.returncode is None:
             status = "skipped"
-        elif self.returncode == 0:
-            status = "succeeded"
         elif self.timeout_exceeded:
             status = "failed"
-        elif self.command_type == "formatter" and not self.formatter_failed:
+        elif self.returncode == 0 and not self.fixed_files:
+            status = "succeeded"
+        elif self.returncode == 0 or (self.command_type == "formatter" and not self.formatter_failed):
             status = "formatted"
         elif self.severity == "warning":
             status = "warning"
@@ -483,11 +483,10 @@ class CommandResult:
             "succeeded": 1,
             "formatted": 2,
             "warning": 3,
-            "resolution_failed": 4,
-            "failed": 5,
+            "failed": 4,
+            "resolution_failed": 5,
         }
-        worst_idx = max(range(len(results)), key=lambda i: status_weight.get(results[i].status, 0))
-        worst = results[worst_idx]
+        worst = max(results, key=lambda result: status_weight[result.status])
 
         outputs: list[str] = [r.output for r in results if r.output]
         merged_output = "\n".join(outputs)
@@ -519,14 +518,6 @@ class CommandResult:
                     seen_fixed.add(fp)
                     merged_fixed_files.append(fp)
 
-        representative = next((r for r in results if r.returncode is not None), head)
-        first_nonzero: int | None = None
-        for r in results:
-            if r.returncode is not None and r.returncode != 0:
-                first_nonzero = r.returncode
-                break
-        merged_returncode = first_nonzero if first_nonzero is not None else representative.returncode
-
         total_elapsed = sum(r.elapsed for r in results)
         total_files = sum(r.files for r in results)
         total_retry_count = sum(r.retry_count for r in results)
@@ -535,15 +526,14 @@ class CommandResult:
             merged_slow_tests.extend(result.slow_tests)
         any_formatter_failed = any(r.formatter_failed for r in results)
         any_timeout = any(r.timeout_exceeded for r in results)
-        any_resolution_failed = any(r.resolution_failed for r in results)
         any_archived = any(r.archived for r in results)
         unsuccessful = [r for r in results if r.needs_rerun]
 
         return cls(
             command=head.command,
             command_type=worst.command_type,
-            commandline=representative.commandline,
-            returncode=merged_returncode,
+            commandline=worst.commandline,
+            returncode=worst.returncode,
             formatter_failed=any_formatter_failed,
             files=total_files,
             output=merged_output,
@@ -555,10 +545,10 @@ class CommandResult:
             cached=all(r.cached for r in results),
             cached_from=head.cached_from,
             fixed_files=merged_fixed_files,
-            resolution_failed=any_resolution_failed,
-            effective_runner=representative.effective_runner,
-            runner_source=representative.runner_source,
-            runner_fallback=representative.runner_fallback,
+            resolution_failed=worst.resolution_failed,
+            effective_runner=worst.effective_runner,
+            runner_source=worst.runner_source,
+            runner_fallback=worst.runner_fallback,
             not_applicable=all(r.not_applicable for r in results),
             evaluated_without_launch=any(r.evaluated_without_launch for r in results)
             and all(r.evaluated_without_launch or r.not_applicable for r in results),

@@ -150,6 +150,10 @@ def test_autofix_with_violation_resolved_by_formatter_is_reported_as_formatted(t
     result = _run(tmp_path, "run")
     assert result.returncode == 0, result.output
     assert result.command["status"] == "formatted"
+    assert result.command["type"] == "linter"
+    assert result.command["rc"] == 0
+    meta = pyfltr.state.archive.ArchiveStore().read_tool_meta(result.records[0]["run_id"], "ruff-check")
+    assert (meta["type"], meta["returncode"], meta["status"]) == ("linter", 0, "formatted")
     assert not result.lines
 
 

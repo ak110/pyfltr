@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 def execute_pre_commit(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.core_.CommandResult:
     if pyfltr.command.precommit_guidance.is_running_under_precommit():
-        return CommandResult.from_run(
+        result = CommandResult.from_run(
             command=request.command,
             command_info=request.params.command_info,
             commandline=request.params.commandline,
@@ -29,6 +29,8 @@ def execute_pre_commit(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
             files=len(request.params.targets),
             elapsed=time.perf_counter() - request.start_time,
         )
+        result.not_applicable = True
+        return result
 
     config_dir = request.cwd if request.cwd is not None else pathlib.Path.cwd()
     config_path = config_dir / ".pre-commit-config.yaml"

@@ -1,10 +1,12 @@
 import argparse
+import json
 import pathlib
 import textwrap
 import typing
 
 import pytest
 
+import pyfltr.cli.main
 import pyfltr.command.dispatcher
 import pyfltr.command.precommit
 import pyfltr.command.precommit_guidance
@@ -85,6 +87,33 @@ def test_pre_commit_prek_conflict_warning(
     pyfltr.config.config.load_config(config_dir=tmp_path)
 
     assert bool(_testconf.count_config_warnings("二重実行")) is expects_conflict_warning
+
+
+@pytest.mark.parametrize("command", ["pre-commit", "prek"])
+def test_nested_hook_does_not_make_summary_incomplete(tmp_path, monkeypatch, capsys, command):
+    monkeypatch.setenv("PRE_COMMIT", "1")
+    (tmp_path / "pyproject.toml").write_text(
+        f"[tool.pyfltr]\n{command} = true\ncomment-check = true\nrespect-gitignore = false\n", encoding="utf-8"
+    )
+    (tmp_path / "sample.py").write_text("x = 1\n", encoding="utf-8")
+    assert (
+        pyfltr.cli.main.run(
+            [
+                "run",
+                "--work-dir",
+                str(tmp_path),
+                f"--commands={command},comment-check",
+                "--output-format=jsonl",
+                "--no-quiet",
+                str(tmp_path / "sample.py"),
+            ]
+        )
+        == 0
+    )
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert any(r.get("command") == command and r.get("status") == "skipped" for r in records)
+    assert records[-1]["completion"] == "completed"
+    assert not records[-1]["incomplete_commands"]
 
 
 def test_execute_pre_commit_without_config_guides_create_or_disable(

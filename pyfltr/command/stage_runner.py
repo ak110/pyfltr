@@ -456,20 +456,8 @@ def merge_fix_change(
     fix_result: pyfltr.command.core_.CommandResult,
     result: pyfltr.command.core_.CommandResult,
 ) -> pyfltr.command.core_.CommandResult:
-    merged_fixed_files: list[str] = []
-    seen: set[str] = set()
-    for path in (*fix_result.fixed_files, *result.fixed_files):
-        if path not in seen:
-            seen.add(path)
-            merged_fixed_files.append(path)
-    if result.status == "succeeded" and (fix_result.formatted or fix_result.fixed_files):
-        normal_timing = pyfltr.command.core_.StageTiming.from_result(result)
-        return dataclasses.replace(
-            result,
-            command_type="formatter",
-            returncode=1,
-            formatter_failed=False,
-            fixed_files=merged_fixed_files,
-            normal_stage_timing=normal_timing,
-        )
-    return dataclasses.replace(result, fixed_files=merged_fixed_files)
+    return dataclasses.replace(
+        result,
+        fixed_files=list(dict.fromkeys([*fix_result.fixed_files, *result.fixed_files])),
+        normal_stage_timing=pyfltr.command.core_.StageTiming.from_result(result),
+    )

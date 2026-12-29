@@ -591,8 +591,7 @@ def _evaluate_completion(
 
 
 _PRECOMMIT_MM_MESSAGE: str = (
-    "formatterによる自動修正が発生しました。"
-    "`git status`で変更を確認し、必要なら`git add`してから`git commit`を再実行してください。"
+    "ファイルを自動修正しました。`git status`で変更を確認し、必要なら`git add`してから`git commit`を再実行してください。"
 )
 
 

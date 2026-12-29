@@ -83,6 +83,9 @@ textlint-args = {json.dumps(["-c", _TEXTLINT_SCRIPT])}
 def test_fix_stage_combination_without_fail_fast(tmp_path: pathlib.Path, mode: dict, status: str, diagnostics: int) -> None:
     result, calls = _run(tmp_path, mode)
     assert result["status"] == status
+    assert result["type"] == "linter"
+    if status == "formatted":
+        assert result["rc"] == 0
     assert result["exit"] == (1 if status == "failed" else 0)
     assert result["diagnostics"] == diagnostics
     assert result["summary"].get("applied_fixes") == (["docs/a.md"] if mode["fix_changes"] else None)

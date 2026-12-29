@@ -247,7 +247,7 @@ def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
         ),
         *target_strs,
     ]
-    steps = [step_result.classify(step1_proc.returncode, timeout=step1_proc.timeout_exceeded, changed=step1_changed)]
+    steps = [step_result.classify(step1_proc.returncode, timeout=step1_proc.timeout_exceeded)]
     procs = [step1_proc]
     if request.ctx.base.fail_fast and step1_proc.returncode != 0 and not step1_proc.timeout_exceeded:
         if request.verbose and request.ctx.on_output is not None:
@@ -264,11 +264,10 @@ def execute_textlint_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfl
     timeout_exceeded = any(proc.timeout_exceeded for proc in procs)
     combined = step_result.combine(*steps)
     returncode = combined.returncode
-    result_command_type = "formatter" if combined.state is step_result.StepState.CHANGED else "linter"
 
     result = CommandResult.from_run(
         command=request.command,
-        command_type=result_command_type,
+        command_info=request.params.command_info,
         commandline=step2_commandline if len(procs) > 1 else step1_commandline,
         returncode=returncode,
         files=len(targets if len(procs) > 1 else fix_targets),

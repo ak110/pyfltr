@@ -25,6 +25,7 @@ import pyfltr.grep_.preview
 import pyfltr.grep_.scanner
 import pyfltr.grep_.types
 import pyfltr.output.jsonl_records
+import pyfltr.output.ui
 import pyfltr.parsing.common
 import pyfltr.tool_types
 import pyfltr.tools
@@ -418,6 +419,9 @@ def test_documented_jsonl_status_values_match_definitions() -> None:
     successful = _between(section, "`status`が", "のいずれか")
     assert _codes(successful) == expected - set(pyfltr.command.core_.RERUN_STATUSES)
     assert expected <= _codes(source)
+    for status in expected | {"running"}:
+        display = pyfltr.output.ui._STATUS_DISPLAY[status]  # pylint: disable=protected-access  # 表示対応表の網羅性を検証する。
+        assert not display[0].isalnum() and display[1] == " "
 
 
 def test_documented_fast_tools_match_defaults() -> None:

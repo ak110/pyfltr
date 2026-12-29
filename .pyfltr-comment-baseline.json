@@ -86,7 +86,7 @@
     "formatter型の非ゼロ終了が書き換えではなく失敗であることを示す。 linter・testerでは`status`が終了コードから失敗を導出するため設定しない。": 1,
     "pytestだけへ使う実行基盤。`None` の場合はpytestも本コンテキストで実行する。 fast選択時に`pytest-fast-targets`を持つ設定と、`pytest-always-targets`を持つ設定（起点または 各サブプロジェクト）について、位置引数・差分指定に依らずプロジェクト全域から選んだファイルを `all_files`・`subproject_files`へ反映したもの。 `run_pipeline`が構築し、`dispatcher.execute_command`がpytestの実行時に差し替える。": 1,
     "このコマンドが `mise exec` 経由で起動されるか。 `ensure_mise_available` 通過後の `ResolvedCommandline` から判定する （mise不在時にdirectへフォールバックされたケースを除外するため、 `build_commandline` 直後の値ではなく事後の値で判断する）。 `build_subprocess_env` でのmise toolパス除外適用判断に使う。": 1,
-    "この実行に対象が無いため起動しなかったか。 対象ファイルが0件だった場合と、サブプロジェクト設定で無効化されていた場合に`True`を設定する。 `status`は`skipped`のまま変えない。`--fail-fast`・中断によるスキップや、 対象があるのにツールを起動できなかったスキップでは`False`のまま残し、完了判定 （`pyfltr.command.completion`）が両者を区別する。": 1,
+    "この実行でチェックが適用外か。 対象ファイルが0件、サブプロジェクト設定で無効、フックの二重実行を避けた場合に`True`を設定する。 `status`は`skipped`のまま変えない。`--fail-fast`・中断によるスキップや、 対象があるのにツールを起動できなかったスキップでは`False`のまま残し、完了判定 （`pyfltr.command.completion`）が両者を区別する。": 1,
     "キャッシュキー計算に使うコマンドライン。 一時ファイルを実行用commandlineへ渡す場合も、キャッシュキーは元パス基準で安定させる。": 1,
     "キャッシュヒット時の復元元run_id （ULID）。 `cached=True` のときに限り設定される。JSONL toolレコードで参照誘導用に出力する （`show-run`で対象のrunの全文を確認できる）。": 1,
     "キャッシュ書き込み時の参照元run_id。`None` の場合はキャッシュ書き込みをスキップ。": 1,
