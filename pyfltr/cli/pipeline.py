@@ -590,9 +590,7 @@ def _evaluate_completion(
     )
 
 
-_PRECOMMIT_MM_MESSAGE: str = (
-    "ファイルを自動修正しました。`git status`で変更を確認し、必要なら`git add`してから`git commit`を再実行してください。"
-)
+_PRECOMMIT_MM_MESSAGE: str = "formatterまたはlinterがファイルを自動修正しました。`git status`で変更を確認し、必要なら`git add`してから`git commit`を再実行してください。"
 
 
 def _maybe_emit_precommit_guidance(

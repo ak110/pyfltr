@@ -4,6 +4,7 @@ import pyfltr.command.core_
 import pyfltr.command.process
 import pyfltr.config.config
 import pyfltr.config.model
+from pyfltr.command import step_result
 from pyfltr.command.core_ import CommandResult
 from pyfltr.command.snapshot import changed_files, snapshot_file_digests
 
@@ -26,7 +27,7 @@ def execute_linter_fix(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr
         command=request.command,
         command_info=request.params.command_info,
         commandline=request.params.commandline,
-        returncode=proc.returncode,
+        returncode=step_result.classify(proc.returncode, timeout=proc.timeout_exceeded).returncode,
         files=len(request.params.targets),
         output=output,
         elapsed=elapsed,
