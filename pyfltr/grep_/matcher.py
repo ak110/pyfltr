@@ -59,23 +59,25 @@ def compile_pattern(
         flags |= re.IGNORECASE
     if multiline:
         flags |= re.DOTALL
+    pattern_index: int | None = None
     try:
         with warnings.catch_warnings(record=True) as notices:
             if not fixed_strings:
                 for index, pattern in enumerate(patterns):
-                    try:
-                        re.compile(pattern, flags)
-                    except re.error as exc:
-                        location = f"（{exc.pos + 1}文字目）" if exc.pos is not None else ""
-                        raise PatternError(f"正規表現に誤りがあります{location}: {exc.msg}", index=index) from exc
+                    pattern_index = index
+                    re.compile(pattern, flags)
+                pattern_index = None
                 notices.clear()
             compiled = re.compile(combined, flags)
     except (OverflowError, RecursionError) as exc:
-        raise PatternError(f"正規表現が処理できる上限を超えています: {exc}") from exc
+        raise PatternError(f"正規表現が処理できる上限を超えています: {exc}", index=pattern_index) from exc
+    except ValueError as exc:
+        raise PatternError(f"正規表現に誤りがあります: {exc}", index=pattern_index) from exc
     except re.error as exc:
         location = ""
-        pattern_index = None
-        if exc.pos is not None and not fixed_strings:
+        if exc.pos is not None and pattern_index is not None:
+            location = f"（{exc.pos + 1}文字目）"
+        elif exc.pos is not None and not fixed_strings:
             start = len(prefix)
             for index, pattern in enumerate(patterns):
                 if start <= exc.pos < start + len(pattern):
