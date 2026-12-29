@@ -293,8 +293,8 @@ mise経由で発生する未信頼エラー・レジストリ解決失敗等の�
     - 起点cwd配下にマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を1件しか
       検出していない場合、モノレポモードは適用されない（単一プロジェクトとして従来通り動作）
     - `.gitignore` に記載されたディレクトリは除外される。
-      検出させたい場合は `.gitignore` の見直しか
-      `subproject-use-gitignore = false` の設定で除外を解除する
+      今回だけサブプロジェクトの検出とファイルの収集で除外を解除するには `--no-gitignore` を付ける。
+      検出時の除外だけを常に解除するには `subproject-use-gitignore = false` を設定する
     - `.venv`・`node_modules`・`target`・`build`・`dist`・`.git` は常に除外する。
       `exclude`・`extend-exclude`に一致するディレクトリ（既定値の`venv`・`.tox`など）も走査しない。
       除外対象を追加したい場合は `extend-exclude` または `subproject-exclude` で指定する

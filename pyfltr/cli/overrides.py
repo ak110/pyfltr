@@ -27,6 +27,7 @@ def apply_cli_overrides(
         config.values["extend-exclude"] = []
     if args.no_gitignore:
         config.values["respect-gitignore"] = False
+        config.values["subproject-use-gitignore"] = False
     if args.human_readable:
         for key in list(config.values):
             if key.endswith("-json") or key == "pytest-tb-line":

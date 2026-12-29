@@ -627,7 +627,7 @@ VSCodeのターミナルからクリックして該当箇所にジャンプで�
 - `--no-ui`: UIを無効化し、出力を直接ターミナルに表示（エラー一覧の後にサマリーを表示）
 - `--stream`: 非TUIモード時に各コマンドの完了時点で即時出力する（既定は全コマンド完了後にまとめて出力）
 - `--no-exclude`: exclude/extend-excludeパターンによるファイル除外を無効化する
-- `--no-gitignore`: `.gitignore`によるファイル除外を無効化する
+- `--no-gitignore`: サブプロジェクトの検出とファイルの収集で`.gitignore`による除外を無効化する
 - `--allow-external-paths`: 起点ディレクトリ外の絶対パスをチェック対象へ含める。
   既定の設定では`markdownlint`・`textlint`・`prek`・`pre-commit`・`pytest`・`vitest`・`cargo-test`・
   `dotnet-test`・`gitleaks`・`semgrep`・各種`*-audit`が起点外パスを除外して警告を発行する。

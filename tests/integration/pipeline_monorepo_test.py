@@ -139,6 +139,24 @@ def test_monorepo_respects_per_subproject_on_off(
     assert _pytest_cwds(mock_run) == {name_to_path[n] for n in expected}
 
 
+def test_no_gitignore_includes_ignored_subproject(tmp_path: pathlib.Path, mocker) -> None:
+    subprocess.run(["git", "init"], cwd=tmp_path, capture_output=True, check=True)
+    (tmp_path / ".gitignore").write_text("pkg_b/\n", encoding="utf-8")
+    _write_pyproject(tmp_path, "root", pytest_on=False, extra="respect-gitignore = false\n")
+    for name in ("pkg_a", "pkg_b"):
+        _write_pyproject(tmp_path / name, name, pytest_on=True)
+        (tmp_path / name / "a_test.py").touch()
+    proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
+    args = ["run", "--work-dir", str(tmp_path), "--commands=pytest", "--no-archive", "--no-cache"]
+
+    assert pyfltr.cli.main.run(args) == 0
+    assert _pytest_cwds(mock_run) == {tmp_path.resolve() / "pkg_a"}
+    mock_run.reset_mock()
+    assert pyfltr.cli.main.run([*args, "--no-gitignore"]) == 0
+    assert _pytest_cwds(mock_run) == {tmp_path.resolve() / name for name in ("pkg_a", "pkg_b")}
+
+
 def test_monorepo_all_children_disabled_does_not_run_at_start_cwd(tmp_path: pathlib.Path, mocker) -> None:
     _write_pyproject(tmp_path, "root", pytest_on=True)
     _write_pyproject(tmp_path / "pkg_a", "pkg_a", pytest_on=False)
