@@ -82,7 +82,7 @@ _STATUS_DISPLAY: dict[str, str] = {
     "succeeded": "✓ done",
     "failed": "⚠ failed",
     "warning": "! warning",
-    "resolution_failed": "⚠ resolution failed",
+    "resolution_failed": "⚠ unresolved",
     "formatted": "△ formatted",
     "skipped": "- skipped",
 }

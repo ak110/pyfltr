@@ -8,6 +8,7 @@ import pytest
 import pyfltr.cli.main
 import pyfltr.cli.output_format
 import pyfltr.command.only_failed
+import pyfltr.command.runner
 import pyfltr.output.logging_
 import pyfltr.run_options
 import pyfltr.state.archive
@@ -87,3 +88,41 @@ def test_retry_command_and_only_failed_keep_target_written_with_dot_dot(
     assert not [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "only-failed"]
     mypy_calls = [call for call in mock_run.call_args_list if "mypy" in " ".join(call.args[0])]
     assert len(mypy_calls) == 1
+
+
+@pytest.mark.parametrize("unresolved", ["a", "b"])
+def test_retry_includes_unresolved_subproject(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], unresolved: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for root in (tmp_path, tmp_path / "a", tmp_path / "b"):
+        root.mkdir(exist_ok=True)
+        (root / "pyproject.toml").write_text(
+            '[tool.pyfltr]\nrespect-gitignore=false\nruff-check=true\nruff-check-runner="direct"\n', encoding="utf-8"
+        )
+    paths = [tmp_path / name / "bad.py" for name in ("a", "b")]
+    for path in paths:
+        path.write_text("print(bad)\n", encoding="utf-8")
+    original = pyfltr.command.runner.build_commandline
+
+    def resolve(*args, **kwargs):
+        if kwargs["cwd"] == tmp_path / unresolved:
+            raise FileNotFoundError("ruff")
+        return original(*args, **kwargs)
+
+    args = ["run", "--commands=ruff-check", "--no-fix", "--no-cache", "--output-format=jsonl", "--no-quiet"]
+    with monkeypatch.context() as patch:
+        patch.setattr(pyfltr.command.runner, "build_commandline", resolve)
+        assert pyfltr.cli.main.run([*args, *map(str, paths)]) == 1
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert records[-1]["completion"] == "incomplete"
+    assert any("all original targets" in item for item in records[-1]["guidance"])
+    retry = next(r["retry_command"] for r in records if r["kind"] == "command")
+    for path in paths:
+        assert str(path) in retry
+        if path.parent.name != unresolved:
+            path.write_text("print(1)\n", encoding="utf-8")
+    assert pyfltr.cli.main.run([*args, "--only-failed"]) == 1
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert records[-1]["completion"] == "completed"
+    assert any(r["kind"] == "diagnostic" and r["file"].endswith(f"{unresolved}/bad.py") for r in records)

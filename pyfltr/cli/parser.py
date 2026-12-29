@@ -62,7 +62,7 @@ def preflight_tool_name_as_subcommand(sys_args: typing.Sequence[str]) -> None:
         f"実行例:\n"
         f"  pyfltr run --commands={candidate} {rest_args}\n"
         f"\n"
-        f"失敗ファイルのみを再実行する tool.retry_command も既に `--commands=<tool>` 書式で出力されます。\n"
+        f"ツール別に再実行する command.retry_command も既に `--commands=<tool>` 書式で出力されます。\n"
     )
     print(message, file=sys.stderr, end="")
     sys.exit(2)
@@ -251,7 +251,7 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
         action="store_true",
         help="同じ作業ディレクトリで行われた直前 run のアーカイブから失敗ツールと失敗ファイルを抽出し、"
         "ツール別に失敗ファイルのみを対象として再実行します"
-        "(診断にファイルを持たない失敗ツールは現在の対象全体で再実行します)。"
+        "(解決に失敗したツールや診断にファイルを持たない失敗ツールは現在の対象全体で再実行します)。"
         "直前 run が存在しない/失敗ツールが無い場合はメッセージを出力して成功終了します。"
         "想定どおり動かない場合の対処は docs/guide/troubleshooting.md を参照してください。",
     )

@@ -341,9 +341,11 @@ def _prepare_execution_params(
             if isinstance(e, FileNotFoundError)
             else str(e)
         )
-        return pyfltr.command.tool_resolution.failed_resolution_result(
+        failure = pyfltr.command.tool_resolution.failed_resolution_result(
             command, command_info, message, files=len(targets), hint=hint
         )
+        failure.target_files = list(targets)
+        return failure
     commandline_prefix = resolved.commandline
     additional_args = shlex.split(args.tool_arguments(command))
     invocation, injection, injected_config_path = _non_file_invocation(

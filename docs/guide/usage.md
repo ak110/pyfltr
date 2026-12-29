@@ -657,7 +657,7 @@ VSCodeのターミナルからクリックして該当箇所にジャンプで�
   別の作業ディレクトリで行われたrunは、より新しくても参照しない。
   直前runが無い・失敗ツールが無い・指定`targets`との交差が空の場合は
   メッセージを出力して`rc=0`で成功終了する。
-  診断ファイルが取得できないツール（pytest等の`pass-filenames=False`系）は
+  解決に失敗したツールや診断ファイルが取得できないツール（pytest等の`pass-filenames=False`系）は
   既定ファイル展開にフォールバックして全体再実行する。
   `--no-archive`とは独立に働く（参照するのは過去runのアーカイブ）
 - `--from-run <RUN_ID>`: `--only-failed`の参照対象runを明示指定する（前方一致・`latest`対応）。
@@ -791,7 +791,7 @@ pyfltrは`kind:"command"`かつ`status:"running"`のheartbeatレコードを出�
     ```
 
     末尾のsummary行（`"kind":"summary"`）の`completion`を最初に読む。
-    `completed`なら指定した全対象へ到達し、全コマンドが対象を評価し終えている（静音モードで成功したcommand行が省略されてもsummary行だけで判定できる）。
+    `completed`なら指定した全対象へ到達し、適用対象のコマンドが評価を終えている（静音モードで成功したcommand行が省略されてもsummary行だけで判定できる）。
     `incomplete`は一部のコマンドまたは対象が未完了、`not_reached`はどのコマンドも対象を評価しなかったことを示す。
     `completion`が`completed`以外の場合は、summary行の`incomplete_commands`・`missing_targets`・
     `fully_excluded_files`と`"kind":"warning"`行から未完了の理由を確認する。
@@ -812,8 +812,8 @@ pyfltrは`kind:"command"`かつ`status:"running"`のheartbeatレコードを出�
 
     `--commands`で特定ツールに限定することで出力量を抑えつつ、
     `diagnostic`行から修正対象のファイル・行番号・メッセージを取得する。
-    `command.retry_command`フィールドには、そのツールだけを失敗ファイルに限定した再実行コマンドが既に生成されているため、
-    そのまま貼り付けて実行できる。
+    `command.retry_command`フィールドには、そのツールの再実行コマンドが入る。
+    ツールの解決に失敗した場合は、導入や設定を確認して元の対象全体で再実行する。
     `--only-failed`は同じ作業ディレクトリで行われた直前runのアーカイブから失敗ツール・失敗ファイルを自動抽出して再実行する。
     直前runが無い・失敗ツールが無い・対象との交差が空の場合は終了コード0で成功終了する。
 

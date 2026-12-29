@@ -89,7 +89,10 @@ def apply_filter(
         return commands, None, True
 
     targets: dict[str, ToolTargets] = {}
-    for tool in failed_tools:
+    for tool, status in failed_tools.items():
+        if status == "resolution_failed":
+            targets[tool] = ToolTargets.fallback_default()
+            continue
         candidates = [*all_files, *(extra_candidates or {}).get(tool, [])]
         tool_targets = _extract_failed_files_for_tool(store, last_run.run_id, tool, candidates, start_cwd=start_cwd)
         if tool_targets is not None:
@@ -149,7 +152,7 @@ def _collect_failed_tools(
     commands: list[str],
     *,
     hint: str,
-) -> list[str]:
+) -> dict[str, str | None]:
     try:
         tool_names = store.list_tools(run_id)
     except OSError as e:
@@ -158,10 +161,10 @@ def _collect_failed_tools(
             message=f"直前 run のツール一覧を読み取れません: {e}",
             hint=hint,
         )
-        return []
+        return {}
 
     commands_set = set(commands)
-    failed: list[str] = []
+    failed: dict[str, str | None] = {}
     for tool in tool_names:
         if tool not in commands_set:
             continue
@@ -173,10 +176,10 @@ def _collect_failed_tools(
                 message=f"{tool}: 直前 run の記録を読み取れず成否が分からないため、再実行の対象に含めました: {e}",
                 hint="実行は継続するため対応不要です。",
             )
-            failed.append(tool)
+            failed[tool] = None
             continue
         if pyfltr.command.core_.is_failed_status(meta.get("status")):
-            failed.append(tool)
+            failed[tool] = meta.get("status")
     return failed
 
 

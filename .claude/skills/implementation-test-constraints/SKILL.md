@@ -86,7 +86,6 @@ description: >
   モノレポ構成での確認手順は`docs/development/architecture.md`の
   「モノレポ対応」節を参照する
 - 外部ツールの成否は`pyfltr/command/core_.py`の`CommandResult.status`が終了コードから導出する。
-  終了コード0は`errors`を参照せず`succeeded`となるため、
   `pyfltr/parsing/entry.py`が抽出した診断は正常終了したツールの成否を変えない。
   成否を判断する処理は`pyfltr/command/core_.py`が公開する成否述語だけを参照する。
   `CommandResult`を扱う処理は`CommandResult.failed`と`CommandResult.needs_rerun`を、

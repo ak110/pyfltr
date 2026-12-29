@@ -228,7 +228,7 @@ def test_merge_prioritizes_resolution_failure(timeout: bool, reverse: bool) -> N
     assert merged.resolution_failed and merged.status == "resolution_failed"
     assert merged.returncode == 1
     assert merged.timeout_exceeded is timeout
-    results = [merged, _make_result("pytest", returncode=0)]
+    results = [merged]
     completion = pyfltr.command.completion.evaluate_completion(
         results,
         pyfltr.config.config.create_default_config(),

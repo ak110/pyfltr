@@ -21,11 +21,12 @@ def build_summary_guidance(
             items.append(
                 "resolution_failed means the tool could not be started;"
                 " follow the tool-resolve warning to install the tool or change its runner setting,"
-                " then re-run."
+                " then re-run the original command with all original targets."
             )
-        items.append("Inspect command.retry_command in failed command records to re-run only failing files.")
-        if run_id is not None:
-            items.append(f"Use '{launcher} {subcommand_token} --only-failed' to retry the failure set in one step.")
+        else:
+            items.append("Inspect command.retry_command in failed command records to re-run only failing files.")
+            if run_id is not None:
+                items.append(f"Use '{launcher} {subcommand_token} --only-failed' to retry the failure set in one step.")
         items.append(
             "diagnostic.fix == 'safe'/'unsafe'/'suggested' means auto-fixable; 'none' or omitted means manual fix needed."
         )

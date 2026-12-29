@@ -255,6 +255,7 @@ class CommandResult:
     内容変化が検知されなかった場合は空。
     `summary.applied_fixes` の集計に使用する。
     """
+    partial_evaluation: bool = False
     resolution_failed: bool = False
     """ツール起動コマンドの解決に失敗したか。
 
@@ -455,6 +456,12 @@ class CommandResult:
         return status
 
     @property
+    def evaluation_completed(self) -> bool:
+        if self.timeout_exceeded or self.skipped or self.resolution_failed:
+            return False
+        return self.files >= 1 or self.evaluated_without_launch
+
+    @property
     def failed(self) -> bool:
         return is_failed_status(self.status)
 
@@ -545,6 +552,7 @@ class CommandResult:
             cached=all(r.cached for r in results),
             cached_from=head.cached_from,
             fixed_files=merged_fixed_files,
+            partial_evaluation=worst.resolution_failed and any(r.partial_evaluation or r.evaluation_completed for r in results),
             resolution_failed=worst.resolution_failed,
             effective_runner=worst.effective_runner,
             runner_source=worst.runner_source,

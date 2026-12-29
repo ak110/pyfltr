@@ -106,6 +106,8 @@ def populate_retry_command(
 
 
 def filter_failed_files(result: pyfltr.command.core_.CommandResult, *, start_cwd: pathlib.Path) -> list[pathlib.Path]:
+    if result.resolution_failed:
+        return result.target_files
     if not result.errors:
         return []
     failed_keys = {pyfltr.paths.to_match_key(error.file, start_cwd=start_cwd) for error in result.errors if error.file}

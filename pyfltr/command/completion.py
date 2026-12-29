@@ -44,7 +44,7 @@ def evaluate_completion(
     incomplete: set[str] = set(unmet_commands)
     evaluated_without_launch = False
     for result in results:
-        if _is_completed(result):
+        if result.evaluation_completed:
             completed.add(result.command)
             evaluated_without_launch |= result.evaluated_without_launch
         elif not result.not_applicable or (result.files == 0 and result.command in requested_commands):
@@ -53,7 +53,7 @@ def evaluate_completion(
     incomplete_commands = _ordered(incomplete, config)
 
     completion: CompletionStatus
-    if not completed_commands and not any(result.timeout_exceeded for result in results):
+    if not completed_commands and not any(result.timeout_exceeded or result.partial_evaluation for result in results):
         completion = "not_reached"
     elif (
         (files_reached >= 1 or evaluated_without_launch)
@@ -73,12 +73,6 @@ def evaluate_completion(
         missing_targets=tuple(missing_targets),
         fully_excluded_files=tuple(fully_excluded_files),
     )
-
-
-def _is_completed(result: pyfltr.command.core_.CommandResult) -> bool:
-    if result.timeout_exceeded or result.skipped or result.resolution_failed:
-        return False
-    return result.files >= 1 or result.evaluated_without_launch
 
 
 def _ordered(names: set[str], config: pyfltr.config.model.Config) -> tuple[str, ...]:
