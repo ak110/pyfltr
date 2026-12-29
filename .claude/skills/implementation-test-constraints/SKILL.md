@@ -184,7 +184,6 @@ description: >
   `run_subprocess_with_timeout`戻り値型の構築・副作用検証2段呼び出しヘルパー再利用などである
 - bin-runnerの可用性判定は、`ensure_mise_available`が`mise exec <tool spec> -- <bin> --version`を起動して行う。
   この判定は`tests/conftest.py`のautouseフィクスチャ`_default_mise_exec_check_success`が既定値として成功へ固定する。
-  同判定は`pyfltr.command.process.run_subprocess`を通らないため`run_subprocess`のモックでは抑止できず、
   既定モックが無い状態では実行環境のツール導入状態とネットワークへ依存して所要時間が変動する
   - miseの解決処理の実挙動を検証するテストは`@pytest.mark.real_mise_subprocess`を付けて既定モックを外す。
     同フィクスチャはマーカー判定で早期returnするため、外した側では実装本体がそのまま呼ばれる

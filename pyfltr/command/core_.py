@@ -109,6 +109,7 @@ class ExecutionBaseContext:
     """
     short_static_scope: bool = False
     short_static: frozenset[str] = frozenset()
+    terminations_at_start: int | None = None
 
 
 @dataclasses.dataclass

@@ -6,6 +6,7 @@ __lazy_modules__ = ["psutil"]
 
 import atexit
 import contextlib
+import contextvars
 import os
 import pathlib
 import shlex
@@ -198,11 +199,26 @@ def defer_interrupts() -> typing.Generator[None]:
         signal.raise_signal(number)
 
 
+_stage_start = contextvars.ContextVar[int | None]("stage_start", default=None)
+
+
+@contextlib.contextmanager
+def interruptible_stage(terminations: int | None) -> typing.Generator[None]:
+    token = _stage_start.set(termination_count() if terminations is None else terminations)
+    try:
+        yield
+    finally:
+        _stage_start.reset(token)
+
+
 @contextlib.contextmanager
 def tracked_process_tree(
     commandline: list[str], env: dict[str, str], **kwargs: typing.Any
 ) -> typing.Generator[subprocess.Popen[typing.Any]]:
     before_launch = termination_count()
+    stage_start = _stage_start.get()
+    if stage_start is not None and stage_start != before_launch:
+        raise InterruptedExecution
     arguments = pyfltr.executable.launch_arguments(commandline, env)
     with contextlib.ExitStack() as stack:
         with defer_interrupts():
@@ -258,6 +274,7 @@ def run_subprocess(
     on_subprocess_end: typing.Callable[[], None] | None = None,
     timeout: float | None = None,
     cwd: pathlib.Path | None = None,
+    separate_stderr: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     if is_interrupted is not None and is_interrupted():
         raise InterruptedExecution
@@ -277,7 +294,7 @@ def run_subprocess(
             commandline,
             env,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT,
             text=True,
             encoding="utf-8",
             errors="backslashreplace",
@@ -299,28 +316,34 @@ def run_subprocess(
                     timer.daemon = True
                     timer.start()
 
-                output_lines: list[str] = []
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    if is_interrupted is not None and is_interrupted():
-                        raise InterruptedExecution
-                    output_lines.append(line)
-                    if on_output is not None:
-                        on_output(line)
-                proc.wait()
+                stderr = None
+                if separate_stderr:
+                    stdout, stderr = proc.communicate()
+                else:
+                    output_lines: list[str] = []
+                    assert proc.stdout is not None
+                    for line in proc.stdout:
+                        if is_interrupted is not None and is_interrupted():
+                            raise InterruptedExecution
+                        output_lines.append(line)
+                        if on_output is not None:
+                            on_output(line)
+                    proc.wait()
+                    stdout = "".join(output_lines)
                 if timeout_fired.is_set():
                     assert timeout is not None
                     assert timer is not None
                     timer.join()
                     raise TimeoutExceededExecution(
-                        output="".join(output_lines),
+                        output=stdout,
                         elapsed=time.monotonic() - start_monotonic,
                         timeout=timeout,
                     )
                 return subprocess.CompletedProcess(
                     args=commandline,
                     returncode=proc.returncode,
-                    stdout="".join(output_lines),
+                    stdout=stdout,
+                    stderr=stderr,
                 )
             finally:
                 if timer is not None:
@@ -337,7 +360,8 @@ def run_subprocess(
         return subprocess.CompletedProcess(
             args=commandline,
             returncode=127,
-            stdout=message,
+            stdout="" if separate_stderr else message,
+            stderr=message if separate_stderr else None,
         )
 
 

@@ -27,6 +27,7 @@ import pyfltr.command.pytest_impact
 import pyfltr.command.runner
 import pyfltr.command.slow_tests
 import pyfltr.command.snapshot
+import pyfltr.command.stage_runner
 import pyfltr.command.step_result
 import pyfltr.command.structured_output
 import pyfltr.command.subproject_loop
@@ -321,6 +322,8 @@ def _prepare_execution_params(
         if command == "markdownlint":
             pyfltr.command.markdownlint_cache.prune_legacy_environments()
         pyfltr.command.tool_version.ensure_package_manager_version(resolved, config, command, cwd=cwd)
+    except pyfltr.command.process.InterruptedExecution:
+        return pyfltr.command.stage_runner.make_skipped_result(command, config, reason="実行を中断しました。", interrupted=True)
     except (ValueError, FileNotFoundError) as e:
         hint = e.hint if isinstance(e, pyfltr.command.runner.RunnerMismatchError) else None
         message = (
@@ -724,10 +727,11 @@ def _dispatch_command(
     args: pyfltr.run_options.RunOptions,
     ctx: ExecutionContext,
 ) -> CommandResult:
-    if not ctx.fix_stage and command in {"textlint", "markdownlint"} and ctx.config.values.get("exclude-fence-under"):
-        with tempfile.TemporaryDirectory(prefix="pyfltr-") as directory:
-            return _run_in_context(command, args, ctx, pathlib.Path(directory))
-    return _run_in_context(command, args, ctx, None)
+    with pyfltr.command.process.interruptible_stage(ctx.base.terminations_at_start):
+        if not ctx.fix_stage and command in {"textlint", "markdownlint"} and ctx.config.values.get("exclude-fence-under"):
+            with tempfile.TemporaryDirectory(prefix="pyfltr-") as directory:
+                return _run_in_context(command, args, ctx, pathlib.Path(directory))
+        return _run_in_context(command, args, ctx, None)
 
 
 def _run_in_context(

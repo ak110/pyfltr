@@ -1,7 +1,11 @@
+import concurrent.futures
 import os
 import pathlib
 import sys
+import threading
+import time
 
+import psutil
 import pytest
 
 import pyfltr.command.core_
@@ -260,6 +264,50 @@ def test_get_mise_active_tools_status_ok_with_tools(monkeypatch: pytest.MonkeyPa
     result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=False, cwd=tmp_path)
     assert result.status == "ok"
     assert result.tools == {"shellcheck": [{"version": "0.9.0"}]}
+
+
+@pytest.mark.real_mise_subprocess
+@pytest.mark.parametrize("stop", ["timeout", "interrupt"])
+def test_mise_stops_process_tree(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, stop: str) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values["command-timeout"] = 1 if stop == "timeout" else 0
+    script = """
+import os, pathlib, subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"])
+pathlib.Path(f"{os.getpid()}-{child.pid}.ready").touch()
+time.sleep(20)
+"""
+    ready = threading.Event()
+    run_timer = threading.Timer.run
+
+    def wait_for_child(timer: threading.Timer) -> None:
+        if ready.wait(timeout=10):
+            run_timer(timer)
+
+    monkeypatch.setattr(threading.Timer, "run", wait_for_child)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(
+            pyfltr.command.mise.run_mise_with_trust,
+            [sys.executable, "-c", script],
+            dict(os.environ),
+            config,
+            allow_side_effects=True,
+            cwd=tmp_path,
+        )
+        deadline = time.monotonic() + 10
+        while not (marker := next(tmp_path.glob("*.ready"), None)) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        ready.set()
+        assert marker is not None
+        processes = [psutil.Process(int(pid)) for pid in marker.stem.split("-")]
+        if stop == "interrupt":
+            pyfltr.command.process.terminate_active_processes(timeout=0.5)
+            with pytest.raises(pyfltr.command.process.InterruptedExecution):
+                future.result(timeout=10)
+        else:
+            with pytest.raises(pyfltr.command.mise.MiseTimeoutError):
+                future.result(timeout=10)
+    assert not pyfltr.command.process.wait_for_exit(processes, timeout=2)
 
 
 @pytest.mark.real_mise_subprocess

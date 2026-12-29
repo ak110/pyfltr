@@ -297,7 +297,7 @@ def test_resolve_bin_commandline_direct_not_found(mocker) -> None:
 def test_resolve_bin_commandline_mise_success(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(
             ["mise", "exec", "shellcheck@latest", "--", "shellcheck", "--version"],
             returncode=0,
@@ -314,14 +314,14 @@ def test_resolve_bin_commandline_mise_success(mocker) -> None:
     assert path == "mise"
     assert prefix == ["exec", "shellcheck@latest", "--", "shellcheck"]
     assert mock_run.call_count == 1
-    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "shellcheck@latest", "--", "shellcheck", "--version"]
+    assert mock_run.call_args.args[0] == ["mise", "exec", "shellcheck@latest", "--", "shellcheck", "--version"]
 
 
 @pytest.mark.real_mise_subprocess
 def test_resolve_bin_commandline_mise_custom_version(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(
             ["mise"],
             returncode=0,
@@ -339,7 +339,7 @@ def test_resolve_bin_commandline_mise_custom_version(mocker) -> None:
     assert path == "mise"
     assert prefix == ["exec", "shellcheck@0.9.0", "--", "shellcheck"]
     assert mock_run.call_count == 1
-    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "shellcheck@0.9.0", "--", "shellcheck", "--version"]
+    assert mock_run.call_args.args[0] == ["mise", "exec", "shellcheck@0.9.0", "--", "shellcheck", "--version"]
 
 
 def test_resolve_bin_commandline_mise_not_installed_fallback(mocker) -> None:
@@ -376,7 +376,7 @@ def test_resolve_bin_commandline_mise_not_installed_no_fallback(mocker) -> None:
 def test_resolve_bin_commandline_glab_ci_lint_mise(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(["mise"], returncode=0, stdout="", stderr=""),
     )
 
@@ -388,7 +388,7 @@ def test_resolve_bin_commandline_glab_ci_lint_mise(mocker) -> None:
     assert path == "mise"
     assert prefix == ["exec", "glab@latest", "--", "glab"]
     assert mock_run.call_count == 1
-    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "glab@latest", "--", "glab", "--version"]
+    assert mock_run.call_args.args[0] == ["mise", "exec", "glab@latest", "--", "glab", "--version"]
     assert config["glab-ci-lint-args"] == ["ci", "lint"]
 
 
@@ -408,7 +408,7 @@ def test_resolve_bin_commandline_glab_ci_lint_direct(mocker) -> None:
 def test_resolve_bin_commandline_mise_tool_not_installed(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(
             ["mise"],
             returncode=1,
@@ -428,7 +428,7 @@ def test_resolve_bin_commandline_mise_tool_not_installed(mocker) -> None:
 def test_resolve_bin_commandline_mise_untrusted_auto_trust_success(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         side_effect=[
             subprocess.CompletedProcess(
                 ["mise", "exec"],
@@ -466,7 +466,7 @@ def test_resolve_bin_commandline_mise_untrusted_auto_trust_success(mocker) -> No
 def test_resolve_bin_commandline_mise_untrusted_auto_trust_disabled(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(
             ["mise", "exec"],
             returncode=1,
@@ -489,7 +489,7 @@ def test_resolve_bin_commandline_mise_untrusted_auto_trust_disabled(mocker) -> N
 def test_resolve_bin_commandline_mise_other_error_no_retry(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(
             ["mise", "exec"],
             returncode=1,
@@ -512,7 +512,7 @@ def test_resolve_bin_commandline_mise_other_error_no_retry(mocker) -> None:
 def test_resolve_bin_commandline_mise_untrusted_auto_trust_retry_failure(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         side_effect=[
             subprocess.CompletedProcess(
                 ["mise", "exec"],
@@ -547,7 +547,7 @@ def test_resolve_bin_commandline_mise_untrusted_auto_trust_retry_failure(mocker)
 def test_resolve_bin_commandline_mise_untrusted_auto_trust_trust_failure(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         side_effect=[
             subprocess.CompletedProcess(
                 ["mise", "exec"],
@@ -595,7 +595,7 @@ def test_ensure_mise_available_passes_stripped_env_to_subprocess(mocker, monkeyp
     )
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(["mise"], returncode=0, stdout="", stderr=""),
     )
 
@@ -617,7 +617,7 @@ def test_ensure_mise_available_passes_stripped_env_to_subprocess(mocker, monkeyp
 def test_ensure_mise_available_resolution_failure_includes_direct_hint(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(
             ["mise", "exec"],
             returncode=1,
@@ -652,7 +652,7 @@ def test_ensure_mise_available_passes_stripped_env_to_trust(mocker, monkeypatch)
     )
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         side_effect=[
             subprocess.CompletedProcess(
                 ["mise", "exec"],
@@ -987,7 +987,7 @@ def test_build_commandline_allow_side_effects_propagates_to_active_tools(monkeyp
 def test_ensure_mise_available_check_args_with_tool_spec(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(["mise"], returncode=0, stdout="", stderr=""),
     )
     resolved = pyfltr.command.runner.ResolvedCommandline(
@@ -999,14 +999,14 @@ def test_ensure_mise_available_check_args_with_tool_spec(mocker) -> None:
     )
     config = pyfltr.config.config.create_default_config()
     pyfltr.command.runner.ensure_mise_available(resolved, config, command="cargo-fmt")
-    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "rust@latest", "--", "cargo", "--version"]
+    assert mock_run.call_args.args[0] == ["mise", "exec", "rust@latest", "--", "cargo", "--version"]
 
 
 @pytest.mark.real_mise_subprocess
 def test_ensure_mise_available_check_args_without_tool_spec(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mock_run = mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(["mise"], returncode=0, stdout="", stderr=""),
     )
     resolved = pyfltr.command.runner.ResolvedCommandline(
@@ -1018,14 +1018,14 @@ def test_ensure_mise_available_check_args_without_tool_spec(mocker) -> None:
     )
     config = pyfltr.config.config.create_default_config()
     pyfltr.command.runner.ensure_mise_available(resolved, config, command="cargo-fmt")
-    assert mock_run.call_args.args[0] == ["/usr/local/bin/mise", "exec", "--", "cargo", "--version"]
+    assert mock_run.call_args.args[0] == ["mise", "exec", "--", "cargo", "--version"]
 
 
 @pytest.mark.real_mise_subprocess
 def test_ensure_mise_available_error_message_without_tool_spec(mocker) -> None:
     mocker.patch("shutil.which", return_value="/usr/local/bin/mise")
     mocker.patch(
-        "subprocess.run",
+        "pyfltr.command.process.run_subprocess",
         return_value=subprocess.CompletedProcess(["mise"], returncode=1, stdout="", stderr="mise ERROR could not resolve tool"),
     )
     resolved = pyfltr.command.runner.ResolvedCommandline(

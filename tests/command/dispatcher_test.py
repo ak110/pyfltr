@@ -808,6 +808,35 @@ def test_subproject_uv_run_uses_subproject_cwd_without_virtual_env(
     assert all("VIRTUAL_ENV" not in call.env for call in captured_calls)
 
 
+@pytest.mark.real_mise_subprocess
+@pytest.mark.parametrize("stop", ["timeout", "interrupt"])
+def test_mise_stops_before_version_probe(tmp_path: pathlib.Path, mocker, stop: str) -> None:
+    config = pyfltr.config.config.create_default_config()
+    ctx = _testconf.make_execution_context(config, [pathlib.Path("sample.sh")], start_cwd=tmp_path)
+    mocker.patch("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
+    mocker.patch("pyfltr.executable.find_executable", return_value=sys.executable)
+    launch = mocker.patch("pyfltr.executable.launch_arguments", side_effect=AssertionError("unexpected launch"))
+
+    real_run = pyfltr.command.process.run_subprocess
+
+    def run(commandline: list[str], **kwargs: typing.Any) -> subprocess.CompletedProcess[str]:
+        if commandline[1] != "ls":
+            return real_run(commandline, **kwargs)
+        if stop == "timeout":
+            raise pyfltr.command.process.TimeoutExceededExecution(output="not trusted", elapsed=1, timeout=1)
+        pyfltr.command.process.terminate_active_processes()
+        return subprocess.CompletedProcess(commandline, 0, stdout="{}", stderr="")
+
+    mocker.patch("pyfltr.command.process.run_subprocess", side_effect=run)
+    result = pyfltr.command.dispatcher.execute_command("shellcheck", _testconf.make_args(), ctx)
+    if stop == "timeout":
+        assert result.resolution_failed
+        assert "command-timeout" in result.output
+    else:
+        assert result.execution_interrupted
+    launch.assert_not_called()
+
+
 def test_interrupted_linter_returns_interrupted_result(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def interrupt(request: pyfltr.command.core_.ExecutionRequest) -> typing.NoReturn:
         del request

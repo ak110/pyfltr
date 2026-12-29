@@ -5,6 +5,7 @@ import pathlib
 import subprocess
 import typing
 
+import pyfltr.command.process
 import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.executable
@@ -41,6 +42,7 @@ class MiseActiveToolsResult:
     status: MiseActiveToolsStatus
     tools: dict[str, typing.Any] = dataclasses.field(default_factory=dict)
     detail: str | None = None
+    timeout_exceeded: bool = False
 
 
 _MISE_ACTIVE_TOOLS_CACHE: dict[tuple[str, tuple[tuple[str, str | None], ...], bool], MiseActiveToolsResult] = {}
@@ -69,7 +71,8 @@ def get_mise_active_tools(
         return cached
 
     result = _query_mise_active_tools(config, allow_side_effects=allow_side_effects, cwd=cwd_for_query)
-    _MISE_ACTIVE_TOOLS_CACHE[cache_key] = result
+    if not result.timeout_exceeded:
+        _MISE_ACTIVE_TOOLS_CACHE[cache_key] = result
     return result
 
 
@@ -94,38 +97,41 @@ def run_mise_with_trust(
     allow_side_effects: bool,
     cwd: pathlib.Path | None = None,
 ) -> tuple[int, str, str, bool]:
-    cwd_arg = str(cwd) if cwd is not None else None
+    timeout = pyfltr.config.model.global_command_timeout(config.values) or pyfltr.config.model.DEFAULT_CONFIG["command-timeout"]
+    terminations = pyfltr.command.process.termination_count()
+
+    def run(commandline: list[str]) -> subprocess.CompletedProcess[str]:
+        try:
+            return pyfltr.command.process.run_subprocess(
+                commandline,
+                env=mise_env,
+                cwd=cwd,
+                timeout=timeout,
+                separate_stderr=True,
+                is_interrupted=lambda: pyfltr.command.process.termination_count() != terminations,
+            )
+        except pyfltr.command.process.TimeoutExceededExecution as error:
+            raise MiseTimeoutError(
+                f"miseの実行が{error.timeout:g}秒でタイムアウトしました。通信環境と `command-timeout` を確認して再実行してください。"
+            ) from error
+
     trusted = False
     while True:
-        check = subprocess.run(
-            pyfltr.executable.launch_arguments(args),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="backslashreplace",
-            check=False,
-            env=mise_env,
-            cwd=cwd_arg,
-        )
+        check = run(args)
         if check.returncode == 0:
             return check.returncode, check.stdout, check.stderr, False
         stderr = check.stderr
         if not trusted and allow_side_effects and config["mise-auto-trust"] and "not trusted" in stderr:
-            trust = subprocess.run(
-                pyfltr.executable.launch_arguments(["mise", "trust", "--yes", "--all"]),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="backslashreplace",
-                check=False,
-                env=mise_env,
-                cwd=cwd_arg,
-            )
+            trust = run(["mise", "trust", "--yes", "--all"])
             if trust.returncode == 0:
                 trusted = True
                 continue
             return trust.returncode, "", trust.stderr, True
         return check.returncode, check.stdout, check.stderr, False
+
+
+class MiseTimeoutError(ValueError):
+    pass
 
 
 def _run_mise_ls_with_trust_retry(
@@ -140,6 +146,8 @@ def _run_mise_ls_with_trust_retry(
         returncode, stdout, stderr, trust_failed = run_mise_with_trust(
             ls_args, mise_env, config, allow_side_effects=allow_side_effects, cwd=cwd
         )
+    except MiseTimeoutError as e:
+        return MiseActiveToolsResult(status="exec-error", detail=str(e), timeout_exceeded=True)
     except OSError as e:
         return MiseActiveToolsResult(status="exec-error", detail=_summarize_mise_detail(str(e)))
     if returncode != 0:

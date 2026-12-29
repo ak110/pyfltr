@@ -102,6 +102,8 @@ def _is_tool_active_in_mise_config(
 ) -> bool:
     del command
     result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=allow_side_effects, cwd=cwd)
+    if result.timeout_exceeded and allow_side_effects:
+        raise pyfltr.command.mise.MiseTimeoutError(result.detail)
     key = spec.mise_backend or spec.bin_name
     return key in result.tools
 

@@ -282,6 +282,10 @@ def resolve_command_timeout(values: dict[str, typing.Any], command: str) -> floa
         per_tool = -1
     if per_tool >= 0:
         return float(per_tool) if per_tool > 0 else None
+    return global_command_timeout(values)
+
+
+def global_command_timeout(values: dict[str, typing.Any]) -> float | None:
     global_raw = values.get("command-timeout", 0)
     try:
         global_value = int(global_raw)
