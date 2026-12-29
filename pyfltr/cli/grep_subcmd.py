@@ -203,6 +203,8 @@ def _execute_grep(
     expanded = result.expanded
     per_file_counts = result.per_file_counts
     total_matches = result.total_matches
+    has_results = bool(result.files_without_match) if args.files_without_match else total_matches > 0
+    exit_code = 0 if has_results else 1
     selection = result.selection
     output_mode = "summary_only" if summary_only_mode else selection.output_mode
     files_scanned = len(expanded)
@@ -255,7 +257,7 @@ def _execute_grep(
         pyfltr.grep_.jsonl_records.emit_grep_summary(
             total_matches=total_matches,
             files_scanned=files_scanned,
-            exit_code=0 if total_matches > 0 else 1,
+            exit_code=exit_code,
             guidance=guidance if total_matches > 0 else None,
             fully_excluded_files=fully_excluded,
             missing_targets=missing_targets,
@@ -268,10 +270,6 @@ def _execute_grep(
                 return 1
             pyfltr.warnings_.mark_delivered(warning_entries)
     elif output_format == "json":
-        warning_entries = pyfltr.warnings_.collected_warnings()
-        warning_records: list[dict[str, typing.Any]] = []
-        for entry in warning_entries:
-            warning_records.append({"source": entry["source"], "msg": entry["message"], "hint": entry["hint"]})
         summary: dict[str, typing.Any] = {
             "total_matches": total_matches,
             "files_scanned": files_scanned,
@@ -290,8 +288,6 @@ def _execute_grep(
             summary["fully_excluded_files"] = fully_excluded
         if missing_targets:
             summary["missing_targets"] = missing_targets
-        if warning_records:
-            summary["warnings"] = len(warning_records)
         if summary_only_mode:
             payload = _build_summary_only_json(
                 args=args, per_file_counts=per_file_counts, files_without_match=result.files_without_match
@@ -304,9 +300,7 @@ def _execute_grep(
                 "output_mode": selection.output_mode,
                 "summary": summary,
             }
-        if warning_records:
-            payload["warnings"] = warning_records
-        if not pyfltr.cli.grep_replace_common.print_json(payload, args.output_file):
+        if not pyfltr.cli.grep_replace_common.print_result_json(payload, args.output_file):
             return 1
     else:
         pyfltr.grep_.text_render.render_filtered_sections(
@@ -324,7 +318,7 @@ def _execute_grep(
             pyfltr.grep_.text_render.render_grep_guidance(guidance)
 
     # ripgrep互換でマッチ0件はexit 1とする
-    return 0 if total_matches > 0 else 1
+    return exit_code
 
 
 def _collect_patterns(parser: argparse.ArgumentParser, args: argparse.Namespace) -> list[str]:

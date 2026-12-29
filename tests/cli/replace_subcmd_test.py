@@ -494,6 +494,29 @@ def test_replace_legacy_history_warning(
     assert any(record["kind"] == "warning" and "旧形式" in record["msg"] for record in undone)
 
 
+def test_replace_and_undo_json_warnings(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "a.txt"
+    target.write_bytes(b"foo")
+    (tmp_path / "broken.bin").write_bytes(b"\x81")
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", ".", "--output-format=json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["summary"]["warnings"] == len(result["warnings"]) == 1
+    assert set(result["warnings"][0]) == {"source", "msg", "hint"}
+    assert "broken.bin" in result["warnings"][0]["msg"]
+
+    target.write_bytes(b"edited")
+    assert pyfltr.cli.main.run(["replace", "--undo", result["summary"]["replace_id"], "--output-format=json"]) == 1
+    undo = json.loads(capsys.readouterr().out)
+    assert "summary" not in undo
+    (warning,) = undo["warnings"]
+    assert warning["source"] == "replace-undo"
+    assert "手動編集" in warning["msg"]
+    assert "--force" in warning["hint"]
+
+
 def test_replace_undo_warns_when_manually_edited(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -678,7 +701,8 @@ def test_replace_from_grep_rejects_summary_output(
     sparse.write_text("foo\n", encoding="utf-8")
     grep_jsonl = tmp_path / "grep.jsonl"
 
-    assert pyfltr.cli.main.run(["grep", "foo", option, "--output-format=jsonl", str(target), str(sparse)]) == 0
+    expected_exit = 1 if option == "--files-without-match" else 0
+    assert pyfltr.cli.main.run(["grep", "foo", option, "--output-format=jsonl", str(target), str(sparse)]) == expected_exit
     output = capsys.readouterr().out
     assert "--from-grep" not in output
     assert json.loads(output.splitlines()[-1])["output_mode"] != "full"

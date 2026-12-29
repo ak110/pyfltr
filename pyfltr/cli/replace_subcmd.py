@@ -353,7 +353,7 @@ def _execute_replace(
             "changes": json_records,
             "summary": replace_summary,
         }
-        saved = pyfltr.cli.grep_replace_common.print_json(
+        saved = pyfltr.cli.grep_replace_common.print_result_json(
             payload,
             args.output_file,
             next_step=next_step,
@@ -507,7 +507,7 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
             return 1
         pyfltr.warnings_.mark_delivered(warning_entries)
     elif output_format == "json":
-        saved = pyfltr.cli.grep_replace_common.print_json(
+        saved = pyfltr.cli.grep_replace_common.print_result_json(
             {
                 "replace_id": replace_id,
                 "restored": [pyfltr.paths.normalize_separators(p) for p in restored],

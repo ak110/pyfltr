@@ -12,6 +12,7 @@ import pyfltr.grep_.operations
 import pyfltr.grep_.scanner
 import pyfltr.output.auxiliary
 import pyfltr.output.logging_
+import pyfltr.warnings_
 
 _RETRY_STEP = "出力先を直してから、同じコマンドを再実行してください。"
 
@@ -104,6 +105,23 @@ def finish_jsonl(*, next_step: str | None = None) -> bool:
         sys.stderr.write(f"エラー: {error}\n{next_step or _RETRY_STEP}\n")
         return False
     return True
+
+
+def print_result_json(
+    payload: dict[str, typing.Any],
+    output_file: pathlib.Path | None,
+    *,
+    next_step: str | None = None,
+) -> bool:
+    warnings = [
+        {"source": entry["source"], "msg": entry["message"], "hint": entry["hint"]}
+        for entry in pyfltr.warnings_.collected_warnings()
+    ]
+    if warnings:
+        payload["warnings"] = warnings
+        if "summary" in payload:
+            payload["summary"]["warnings"] = len(warnings)
+    return print_json(payload, output_file, next_step=next_step)
 
 
 def print_json(

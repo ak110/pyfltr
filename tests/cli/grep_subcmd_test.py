@@ -730,7 +730,7 @@ def test_grep_files_without_match_omits_unscanned_files(
     (tmp_path / "undecodable.txt").write_bytes(b"\x81 foo\n")
     monkeypatch.chdir(tmp_path)
     options = ["--files-without-match", "--max-filesize=50", f"--output-format={output_format}"]
-    pyfltr.cli.main.run(["grep", *options, "foo", "none.txt", "large.txt", "undecodable.txt"])
+    assert pyfltr.cli.main.run(["grep", *options, "foo", "none.txt", "large.txt", "undecodable.txt"]) == 0
     out = capsys.readouterr().out
     assert "none.txt" in out and "large.txt" not in out
     if output_format == "text":
@@ -741,3 +741,8 @@ def test_grep_files_without_match_omits_unscanned_files(
     else:
         records = [json.loads(line) for line in out.splitlines()]
         assert [record["file"] for record in records if record["kind"] == "file_without_match"] == ["none.txt"]
+        assert records[-1]["exit"] == 0
+
+    assert pyfltr.cli.main.run(["grep", *options, "bar", "none.txt"]) == 1
+    if output_format == "jsonl":
+        assert json.loads(capsys.readouterr().out.splitlines()[-1])["exit"] == 1

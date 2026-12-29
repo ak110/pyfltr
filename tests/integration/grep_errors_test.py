@@ -154,6 +154,15 @@ def test_run_unwritable_output(
     assert "結果を保存できません" in capfd.readouterr().err + caplog.text
 
 
+def test_grep_config_error_preserves_output(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pyproject.toml").write_bytes(b"[broken")
+    output = tmp_path / "search.jsonl"
+    output.write_bytes(b"previous\n")
+    assert pyfltr.cli.main.run(["grep", "test", ".", "--output-format=jsonl", f"--output-file={output}"]) == 1
+    assert output.read_bytes() == b"previous\n"
+
+
 def test_grep_reuses_jsonl_destination(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     target = tmp_path / "many.txt"
