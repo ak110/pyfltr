@@ -704,7 +704,7 @@ miseモードでの起動コマンドの優先順位は次のとおり（`{comma
 2. `{command}-version`が既定`"latest"`のまま、かつmise設定にそのツールの記述がある →
    tool specを省略し`mise exec -- <command>`を組み立てる。
    mise設定の対象はプロジェクトmise.tomlとグローバル設定の両方
-3. いずれも該当しない → `mise exec <backend>@latest -- <command>`を組み立てる
+3. いずれも該当しない → ツールと実行環境に応じた既定の配布物を指定する
 
 2の挙動により、mise設定に記述したバージョン固定やcomponents指定が`pyfltr`経由の実行にもそのまま反映される。
 `cargo-fmt-version`等をpyfltr側で別途明示する二重管理は不要。
