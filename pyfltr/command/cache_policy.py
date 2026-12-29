@@ -97,6 +97,12 @@ if (result?.filePath !== configPath || !isMapping(data) || !isMapping(data.rules
 const known = new Set();
 const versions = [["node", process.versions.node]];
 const absent = new Set(["MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_EXPORTED"]);
+function referencesFile(value) {
+    if (typeof value === "string" && value) {
+        return /[/\\]/.test(value) || [base, path.dirname(configPath)].some(dir => fs.existsSync(path.resolve(dir, value)));
+    }
+    return value !== null && typeof value === "object" && Object.values(value).some(referencesFile);
+}
 function resolveDependencyEntries(origin, name) {
     const entries = new Set();
     try {
@@ -183,6 +189,7 @@ for (const [key, resolve] of [
     if (!isMapping(entries)) throw Error(key);
     for (const [name, options] of Object.entries(entries)) {
         if (key === "rules" && !options) continue;
+        if (referencesFile(options)) throw Error(name);
         if (!/^(?:@[a-z0-9_.-]+\/)?[a-z0-9_][a-z0-9_.-]*$/.test(name)) throw Error(name);
         const {filePath, moduleName} = resolve(name);
         if (!path.isAbsolute(filePath)) throw Error(name);
