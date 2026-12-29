@@ -371,7 +371,7 @@ def test_textlint_fix_and_lint_reuse_cache_with_types_only_and_subpath_deps(mock
     assert runner.call_count == 2
     assert lint_after_dep_change.cached is False
 
-    options = {"max": 5, "style": "plain", "allow": ["/ABC/i", "a/b", "https://example.com", r"\d+"]}
+    options = {"max": 5, "style": "plain", "allow": [".", "/", "..", "/ABC/i", "a/b", "https://example.com", r"\d+"]}
     rc_path.write_text(json.dumps({"rules": {"sample": options}}), encoding="utf-8")
     run_once(fix_stage=True)
     assert not run_once(fix_stage=False).cached
@@ -381,7 +381,12 @@ def test_textlint_fix_and_lint_reuse_cache_with_types_only_and_subpath_deps(mock
     runner.assert_not_called()
 
     rules = tmp_path / "prh.yml"
-    for path in (rules.name, str(rules)):
+    paths = [rules.name, str(rules)]
+    if os.name != "nt":
+        link = tmp_path / "linked.yml"
+        link.symlink_to(rules)
+        paths.append(link.name)
+    for path in paths:
         rc_path.write_text(json.dumps({"rules": {"sample": {"rulePaths": [path]}}}), encoding="utf-8")
         for content in ("version: 1\n", "version: 2\n"):
             rules.write_text(content, encoding="utf-8")

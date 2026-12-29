@@ -100,7 +100,8 @@ const absent = new Set(["MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", "ERR_PACKAGE
 function referencesFile(value) {
     if (typeof value === "string" && value) {
         if (process.platform === "win32" && /^[/\\]{2}/.test(value)) return true;
-        return [base, path.dirname(configPath)].some(dir => fs.existsSync(path.resolve(dir, value)));
+        return [base, path.dirname(configPath)].some(dir =>
+            fs.statSync(path.resolve(dir, value), {throwIfNoEntry: false})?.isFile());
     }
     return value !== null && typeof value === "object" && Object.values(value).some(referencesFile);
 }
