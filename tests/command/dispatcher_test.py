@@ -1,3 +1,4 @@
+import concurrent.futures
 import dataclasses
 import json
 import os
@@ -313,6 +314,38 @@ def test_pass_filenames_true_includes_targets(mocker, tmp_path: pathlib.Path) ->
     cmdline = mock_run.call_args_list[0][0][0]
     assert str(target) in cmdline
     assert result.status == "succeeded"
+
+
+def test_parallel_linters_read_independent_masked_files(tmp_path: pathlib.Path, mocker) -> None:
+    doc = tmp_path / "sample.md"
+    doc.write_text("bad\n## A\n~~~\nhidden\n~~~\n", encoding="utf-8")
+    config = pyfltr.config.config.create_default_config()
+    config.values.update(
+        {"exclude-fence-under": ["## A"], "textlint-path": sys.executable, "markdownlint-path": sys.executable}
+    )
+    ctx = _testconf.make_execution_context(
+        config, [doc], start_cwd=tmp_path, cache_store=pyfltr.state.cache.CacheStore(tmp_path / "cache")
+    )
+    mocker.patch("pyfltr.command.cache_policy.textlint_rule_versions", return_value=())
+    ready = threading.Barrier(2, timeout=10)
+
+    def lint(commandline: list[str], *_args: typing.Any, **_kwargs: typing.Any) -> subprocess.CompletedProcess[str]:
+        path = next(pathlib.Path(arg) for arg in commandline if arg.endswith(".md"))
+        ready.wait()
+        assert path.read_text(encoding="utf-8") == "bad\n## A\n~~~\n\n~~~\n"
+        return subprocess.CompletedProcess(commandline, 1, stdout="bad")
+
+    mocker.patch("pyfltr.command.process.run_subprocess", side_effect=lint)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [
+            pool.submit(pyfltr.command.dispatcher.execute_command, name, _testconf.make_args(), ctx)
+            for name in ("markdownlint", "textlint")
+        ]
+        results = [future.result() for future in futures]
+    assert all(result.failed and result.output == "bad" for result in results)
+    paths = {pathlib.Path(arg) for result in results for arg in result.commandline if arg.endswith(".md")}
+    assert len(paths) == 2
+    assert not any(path.exists() for path in paths)
 
 
 @pytest.mark.parametrize("layout", ["named", "explicit", "yaml", "conditional"])

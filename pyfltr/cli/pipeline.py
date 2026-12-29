@@ -240,7 +240,6 @@ def _run_pipeline(
     archive_store, run_id = pyfltr.cli.run_storage.initialize_archive(
         args, config, prepared.commands, prepared.all_files, start_cwd_path
     )
-    base_ctx: pyfltr.command.core_.ExecutionBaseContext | None = None
     try:
         _log_runtime(start_cwd_path, run_id, launcher_prefix)
         cache_store = pyfltr.cli.run_storage.initialize_cache(args, config)
@@ -311,12 +310,8 @@ def _run_pipeline(
         pyfltr.cli.run_storage.interrupt_archive(archive_store, run_id, "keyboard_interrupt")
         raise
     finally:
-        try:
-            if base_ctx is not None:
-                base_ctx.cleanup()
-        finally:
-            if archive_store is not None and run_id is not None:
-                archive_store.release_run(run_id)
+        if archive_store is not None and run_id is not None:
+            archive_store.release_run(run_id)
 
 
 def _initialize_output(

@@ -1,7 +1,5 @@
-import contextlib
 import dataclasses
 import pathlib
-import tempfile
 import typing
 
 import pyfltr.command.slow_tests
@@ -111,22 +109,6 @@ class ExecutionBaseContext:
     """
     short_static_scope: bool = False
     short_static: frozenset[str] = frozenset()
-    _temporary_directory_stack: contextlib.ExitStack | None = dataclasses.field(default=None, init=False, repr=False)
-    _temporary_directory_path: pathlib.Path | None = dataclasses.field(default=None, init=False, repr=False)
-    """一時的に生成する検査用ファイルのライフタイムを保持する。"""
-
-    def ensure_temporary_directory(self) -> pathlib.Path:
-        if self._temporary_directory_path is None:
-            stack = contextlib.ExitStack()
-            self._temporary_directory_path = pathlib.Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="pyfltr-")))
-            self._temporary_directory_stack = stack
-        return self._temporary_directory_path
-
-    def cleanup(self) -> None:
-        if self._temporary_directory_stack is not None:
-            self._temporary_directory_stack.close()
-            self._temporary_directory_stack = None
-            self._temporary_directory_path = None
 
 
 @dataclasses.dataclass

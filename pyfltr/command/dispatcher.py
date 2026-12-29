@@ -65,15 +65,6 @@ def _resolve_config_inject_path(start_cwd: pathlib.Path, candidates: list[str]) 
     return None
 
 
-def _is_mask_target(command: str, target: pathlib.Path, headings: list[str], *, fix_stage: bool) -> bool:
-    return (
-        not fix_stage
-        and command in {"textlint", "markdownlint"}
-        and bool(headings)
-        and target.suffix.lower() in {".md", ".markdown"}
-    )
-
-
 def _source_path(target: pathlib.Path, *, start_cwd: pathlib.Path) -> pathlib.Path:
     if target.is_absolute():
         return target
@@ -100,10 +91,9 @@ def _masked_markdown_arguments(
     command: str,
     glob_operands: bool,
     headings: list[str],
-    fix_stage: bool,
     start_cwd: pathlib.Path,
     subproject_cwd: pathlib.Path | None,
-    temporary_dir_factory: typing.Callable[[], pathlib.Path] | None,
+    temporary_dir: pathlib.Path | None,
 ) -> tuple[list[str], dict[str, str] | None]:
     file_args: list[str] = []
     remap: dict[str, str] = {}
@@ -111,13 +101,10 @@ def _masked_markdown_arguments(
         original_arg = pyfltr.paths.file_argument(
             target, cwd=subproject_cwd, start_cwd=start_cwd, glob_operands=glob_operands, textlint=command == "textlint"
         )
-        if not _is_mask_target(command, target, headings, fix_stage=fix_stage):
+        if temporary_dir is None or target.suffix.lower() not in {".md", ".markdown"}:
             file_args.append(original_arg)
             continue
-        if temporary_dir_factory is None:
-            file_args.append(original_arg)
-            continue
-        temporary_path = _temporary_markdown_path(target, start_cwd=start_cwd, temporary_dir=temporary_dir_factory())
+        temporary_path = _temporary_markdown_path(target, start_cwd=start_cwd, temporary_dir=temporary_dir)
         source_path = _source_path(target, start_cwd=start_cwd)
         masked = pyfltr.text.exclude_fence.mask_fenced_blocks_under_headings(
             source_path.read_text(encoding="utf-8"),
@@ -277,7 +264,7 @@ def _prepare_execution_params(
     cwd: pathlib.Path | None = None,
     uv_workspace_root: pathlib.Path | None = None,
     start_cwd: pathlib.Path | None = None,
-    temporary_dir_factory: typing.Callable[[], pathlib.Path] | None = None,
+    temporary_dir: pathlib.Path | None,
     pytest_fast_targets_active: bool = False,
     pytest_always_targets_active: bool = False,
 ) -> "ExecutionParams | CommandResult":
@@ -364,10 +351,9 @@ def _prepare_execution_params(
             command=command,
             glob_operands=command_info.glob_operands,
             headings=list(config.values.get("exclude-fence-under", [])),
-            fix_stage=fix_stage,
             start_cwd=start_for_mask,
             subproject_cwd=subproject_cwd,
-            temporary_dir_factory=temporary_dir_factory,
+            temporary_dir=temporary_dir,
         )
         commandline.extend(file_args)
         cache_commandline.extend(
@@ -738,6 +724,18 @@ def _dispatch_command(
     args: pyfltr.run_options.RunOptions,
     ctx: ExecutionContext,
 ) -> CommandResult:
+    if not ctx.fix_stage and command in {"textlint", "markdownlint"} and ctx.config.values.get("exclude-fence-under"):
+        with tempfile.TemporaryDirectory(prefix="pyfltr-") as directory:
+            return _run_in_context(command, args, ctx, pathlib.Path(directory))
+    return _run_in_context(command, args, ctx, None)
+
+
+def _run_in_context(
+    command: str,
+    args: pyfltr.run_options.RunOptions,
+    ctx: ExecutionContext,
+    temporary_dir: pathlib.Path | None,
+) -> CommandResult:
     config = ctx.config
     all_files = ctx.all_files
 
@@ -756,7 +754,7 @@ def _dispatch_command(
         cwd=ctx.effective_cwd,
         uv_workspace_root=ctx.uv_workspace_root,
         start_cwd=ctx.base.start_cwd,
-        temporary_dir_factory=ctx.base.ensure_temporary_directory,
+        temporary_dir=temporary_dir,
         pytest_fast_targets_active=ctx.base.pytest_fast_targets_active,
         pytest_always_targets_active=ctx.base.pytest_always_targets_active
         or (impact_scope is not None and not args.targets and not ctx.base.exclude_always_targets),
