@@ -324,7 +324,7 @@ def _prepare_execution_params(
             pyfltr.command.markdownlint_cache.prune_legacy_environments()
         pyfltr.command.tool_version.ensure_package_manager_version(resolved, config, command, cwd=cwd)
     except pyfltr.command.process.InterruptedExecution:
-        return pyfltr.command.stage_runner.make_skipped_result(command, config, reason="実行を中断しました。", interrupted=True)
+        return pyfltr.command.stage_runner.make_skipped_result(command, config, interrupted=True)
     except (ValueError, FileNotFoundError) as e:
         hint = e.hint if isinstance(e, pyfltr.command.runner.RunnerMismatchError) else None
         message = (
@@ -865,7 +865,7 @@ def _execute_chunk(kind: pyfltr.tool_types.ExecutionKind, request: pyfltr.comman
             command_info=request.params.command_info,
             commandline=request.params.commandline,
             returncode=None,
-            output="Ctrl+C により中断しました。",
+            output="実行を中断しました。",
             files=len(request.params.targets),
             elapsed=time.perf_counter() - request.start_time,
         )

@@ -98,6 +98,7 @@ class _Running:
 @dataclasses.dataclass(frozen=True)
 class _InterruptResults:
     snapshot: frozenset[str]
+    reason: str
     commands: dict[str, None] = dataclasses.field(default_factory=dict)
 
 
@@ -211,7 +212,7 @@ class UIApp(App):
             if isinstance(phase, _Running):
                 if phase.finished:
                     return "close"
-                self._phase = _Stopping(_InterruptResults(frozenset(phase.active)))
+                self._phase = _Stopping(_InterruptResults(frozenset(phase.active), "Ctrl+C により中断しました。"))
                 return "stop"
             self._phase = _Exited(phase.results, confirmed=False)
             return "exit"
@@ -255,7 +256,9 @@ class UIApp(App):
         with self.lock:
             phase = self._phase
             if isinstance(phase, _Running) and not phase.finished:
-                self._phase = _Exited(_InterruptResults(frozenset(phase.active)), confirmed=False)
+                self._phase = _Exited(
+                    _InterruptResults(frozenset(phase.active), "Ctrl+Q により中断しました。"), confirmed=False
+                )
             elif isinstance(phase, _Stopping):
                 self._phase = _Exited(phase.results, confirmed=False)
             else:
@@ -336,13 +339,13 @@ class UIApp(App):
                     names = ", ".join(interrupted_sorted)
                     pyfltr.warnings_.emit_warning(
                         source="pyfltr",
-                        message=f"Ctrl+C により中断しました。中断されたツール: {names}",
+                        message=f"{phase.results.reason}中断されたツール: {names}",
                         hint="中断要求を処理したため対応不要です。検査を完了する場合は再実行してください。",
                     )
                 else:
                     pyfltr.warnings_.emit_warning(
                         source="pyfltr",
-                        message="Ctrl+C により中断しました。",
+                        message=phase.results.reason,
                         hint="中断要求を処理したため対応不要です。検査を完了する場合は再実行してください。",
                     )
                 if self._finish_interrupt():
@@ -369,16 +372,12 @@ class UIApp(App):
     def _execute_command(self, command: str, *, fix_stage: bool = False) -> pyfltr.command.core_.CommandResult:
         if self._is_interrupted():
             self._record_interrupted(command)
-            return pyfltr.command.stage_runner.make_skipped_result(
-                command, self.config, reason="Ctrl+C により中断しました。", interrupted=True
-            )
+            return pyfltr.command.stage_runner.make_skipped_result(command, self.config, interrupted=True)
 
         with pyfltr.command.executor.serial_group_lock(self.config.commands[command].serial_group):
             if self._is_interrupted():
                 self._record_interrupted(command)
-                return pyfltr.command.stage_runner.make_skipped_result(
-                    command, self.config, reason="Ctrl+C により中断しました。", interrupted=True
-                )
+                return pyfltr.command.stage_runner.make_skipped_result(command, self.config, interrupted=True)
 
             with self.lock:
                 self._start_times[command] = time.perf_counter()
@@ -418,9 +417,7 @@ class UIApp(App):
                 result = pyfltr.command.dispatcher.execute_command(command, self.args, ctx)
             except pyfltr.command.process.InterruptedExecution:
                 self._record_interrupted(command)
-                result = pyfltr.command.stage_runner.make_skipped_result(
-                    command, self.config, reason="Ctrl+C により中断しました。", interrupted=True
-                )
+                result = pyfltr.command.stage_runner.make_skipped_result(command, self.config, interrupted=True)
 
         with self._completion_lock:
             with self.lock:
@@ -547,13 +544,15 @@ class UIApp(App):
         phase = self._phase
         if isinstance(phase, _Running):
             return result
+        if result.execution_interrupted:
+            result.output = phase.results.reason
         if stage in {"formatter", "parallel"} and (result.command in phase.results.snapshot or result.skipped):
             self._record_interrupted(result.command)
             self._safe_call_from_thread(self._update_summary, result.command, "skipped", 0, 0.0)
             skipped = pyfltr.command.stage_runner.make_skipped_result(
                 result.command,
                 self.config,
-                reason="Ctrl+C により中断しました。",
+                reason=phase.results.reason,
                 interrupted=True,
             )
             return skipped

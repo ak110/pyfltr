@@ -127,7 +127,8 @@ async def test_quit_requests_stop_without_claiming_worker_finished(monkeypatch: 
 
 
 @pytest.mark.parametrize("interrupt_after_end", [False, True])
-def test_interrupt_preserves_completed_results(monkeypatch: pytest.MonkeyPatch, interrupt_after_end: bool) -> None:
+@pytest.mark.parametrize("key", ["Ctrl+C", "Ctrl+Q"])
+def test_interrupt_preserves_completed_results(monkeypatch: pytest.MonkeyPatch, interrupt_after_end: bool, key: str) -> None:
     pyfltr.warnings_.clear()
     args = pyfltr.run_options.RunOptions.from_values({})
     args.targets = []
@@ -169,8 +170,11 @@ def test_interrupt_preserves_completed_results(monkeypatch: pytest.MonkeyPatch, 
         event = unittest.mock.Mock(key="ctrl+c")
         if interrupt_after_end:
             ctx.on_subprocess_end()
-        app.on_key(event)
-        app.on_key(event)
+        if key == "Ctrl+Q":
+            asyncio.run(app.action_quit())
+        else:
+            app.on_key(event)
+            app.on_key(event)
         if not interrupt_after_end:
             ctx.on_subprocess_end()
         return pyfltr.command.core_.CommandResult(
@@ -189,6 +193,7 @@ def test_interrupt_preserves_completed_results(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setattr(app, "notify", unittest.mock.Mock())
     monkeypatch.setattr("pyfltr.command.dispatcher.execute_command", _fake_execute_command)
     call = unittest.mock.Mock()
+    monkeypatch.setattr(app, "exit", unittest.mock.Mock())
     monkeypatch.setattr(app, "call_from_thread", call)
 
     app._run_in_background()  # pylint: disable=protected-access  # タイミング制御困難
@@ -198,9 +203,12 @@ def test_interrupt_preserves_completed_results(monkeypatch: pytest.MonkeyPatch, 
     assert by_command["mypy"].status == ("succeeded" if interrupt_after_end else "skipped")
     assert by_command["ruff-check"].status == "skipped"
     assert call_order == ["pylint", "mypy"]
+    assert f"{key} により中断しました" in by_command["ruff-check"].output
+    if key == "Ctrl+Q":
+        assert app.interruption == "unconfirmed"
+        return
     call.assert_called_with(app.exit, return_code=130)
     assert app.interruption == "confirmed"
-    assert "Ctrl+C により中断しました" in by_command["ruff-check"].output
 
     warning_messages = [w["message"] for w in pyfltr.warnings_.collected_warnings()]
     assert any("Ctrl+C により中断しました" in m for m in warning_messages)

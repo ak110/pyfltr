@@ -187,9 +187,7 @@ def _run_one_command(
         try:
             result = pyfltr.command.dispatcher.execute_command(command, args, ctx)
         except pyfltr.command.process.InterruptedExecution:
-            result = pyfltr.command.stage_runner.make_skipped_result(
-                command, base_ctx.config, reason="実行を中断しました。", interrupted=True
-            )
+            result = pyfltr.command.stage_runner.make_skipped_result(command, base_ctx.config, interrupted=True)
         if per_command_log:
             use_ga = (getattr(args, "output_format", "text") or "text") == "github-annotations"
             pyfltr.output.render.write_log(result, use_github_annotations=use_ga)

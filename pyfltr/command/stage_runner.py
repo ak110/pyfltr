@@ -22,6 +22,8 @@ def make_skipped_result(
     interrupted: bool = False,
 ) -> pyfltr.command.core_.CommandResult:
     command_info = config.commands[command]
+    if interrupted and reason is None:
+        reason = "実行を中断しました。"
     output = (
         reason
         if reason is not None
@@ -254,7 +256,7 @@ def run_stages(
     def skip(remaining: list[str], *, reason: str | None = None) -> None:
         pyfltr.command.process.terminate_active_processes()
         interrupted = hooks.is_interrupted()
-        reason = "Ctrl+C により中断しました。" if interrupted else reason
+        reason = None if interrupted else reason
         for command in remaining:
             record(make_skipped_result(command, config, reason=reason, interrupted=interrupted), "skipped")
             if hooks.on_skipped is not None:
