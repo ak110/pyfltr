@@ -137,7 +137,9 @@ class GrepResult:
     files_without_match: list[pathlib.Path]
 
 
-def expand_targets(request: TargetRequest) -> tuple[pyfltr.config.model.Config, list[pathlib.Path]]:
+def expand_targets(
+    request: TargetRequest, *, on_config_loaded: collections.abc.Callable[[], None] | None = None
+) -> tuple[pyfltr.config.model.Config, list[pathlib.Path]]:
     try:
         config = pyfltr.config.config.load_config()
     except (ValueError, OSError) as exc:
@@ -147,6 +149,8 @@ def expand_targets(request: TargetRequest) -> tuple[pyfltr.config.model.Config, 
         config.values["extend-exclude"] = []
     if request.no_gitignore:
         config.values["respect-gitignore"] = False
+    if on_config_loaded is not None:
+        on_config_loaded()
     expanded = pyfltr.command.targets.expand_all_files(request.paths, config)
     expanded = pyfltr.grep_.scanner.filter_files_by_type(expanded, request.types)
     return config, pyfltr.grep_.scanner.filter_by_globs(expanded, request.globs)
@@ -179,9 +183,7 @@ def execute_grep(request: GrepRequest, *, on_start: collections.abc.Callable[[],
     _check_encoding(request.encoding)
     compiled = request.compile(request.patterns)
     before_ctx, after_ctx = request.context_widths()
-    _config, expanded = expand_targets(request.targets)
-    if on_start is not None:
-        on_start()
+    _config, expanded = expand_targets(request.targets, on_config_loaded=on_start)
     matches: list[MatchRecord] = []
     per_file_counts: dict[pathlib.Path, int] = {}
     skipped: set[pathlib.Path] = set()

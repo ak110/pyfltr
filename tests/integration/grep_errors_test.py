@@ -173,6 +173,7 @@ def test_grep_reuses_jsonl_destination(tmp_path: pathlib.Path, monkeypatch: pyte
         assert pyfltr.cli.main.run(args) == (0 if count else 1)
         records = [json.loads(line) for line in output.read_bytes().splitlines()]
         assert [record["kind"] for record in records] == ["header", *(["match"] * count), "summary"]
+        assert records[0]["files"] == records[-1]["files_scanned"] == 2
         assert records[-1]["total_matches"] == count
 
 
