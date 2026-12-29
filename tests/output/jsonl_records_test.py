@@ -387,7 +387,38 @@ def test_build_command_record_cached_without_cached_from() -> None:
     assert record["cached_elapsed"] == 2.0
 
 
-def test_build_command_record_message_truncated_when_archived() -> None:
+@pytest.mark.parametrize(
+    ("command_type", "returncode", "diagnostics", "expected"),
+    [
+        ("linter", 1, 0, "raw output"),
+        ("tester", 1, 1, "raw output"),
+        ("linter", 1, 1, None),
+        ("tester", 0, 0, None),
+        ("formatter", 1, 0, None),
+    ],
+)
+def test_warning_message(command_type: str, returncode: int, diagnostics: int, expected: str | None) -> None:
+    result = pyfltr.command.core_.CommandResult(
+        command="custom",
+        command_type=command_type,
+        commandline=["custom"],
+        returncode=returncode,
+        severity="warning",
+        files=1,
+        output="raw output",
+        elapsed=0.1,
+        archived=False,
+    )
+    record = pyfltr.output.jsonl_records.build_command_record(result, diagnostics=diagnostics)
+    if expected is None:
+        assert "message" not in record
+    else:
+        assert record["status"] == "warning"
+        assert record["message"] == expected
+
+
+@pytest.mark.parametrize("severity", ["error", "warning"])
+def test_build_command_record_message_truncated_when_archived(severity: str) -> None:
     head_marker = "HEAD-MARKER-LINE"
     tail_marker = "TAIL-MARKER-LINE"
     body = "\n".join(f"line{i}" for i in range(4000))
@@ -401,6 +432,7 @@ def test_build_command_record_message_truncated_when_archived() -> None:
         output=output,
         elapsed=0.1,
         archived=True,
+        severity=severity,
     )
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_command_lines(result, config)
