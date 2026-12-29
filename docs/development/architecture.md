@@ -501,7 +501,7 @@ fast実行は`fast`サブコマンドと、`--commands`にfastトークンを含
 `pytest_always_targets_active`が真の基盤では、対象globの結果へ`pytest-always-targets`に一致するファイルを和集合として加える。
 `ExecutionContext.all_files`がサブプロジェクト分だけを返す契約は差し替え後の基盤でも保たれる。
 指定を持たない設定（起点か各サブプロジェクト）の集合は差し替え前と同じものを保持する。
-`--only-failed`は失敗ファイルと対象の交差で再実行対象を決めるため、`pytest-always-targets`の一致ファイルも交差の候補へ加える。
+`--only-failed`で失敗ファイルと対象の交差を取るときは、`pytest-always-targets`の一致ファイルも候補へ加える。
 
 却下した代替案:
 
@@ -596,8 +596,8 @@ pytestの変更影響選択が正常に終わり、影響するテストが無�
     それ以外はargv basename（取れなければ`pyfltr`）を返す
     - `uvx`経由の前置きはpyfltrの配布名だけを指定し、起動時に`uvx`へ渡した版指定やオプションは保持しない
 - ベーステンプレート: `RunOptions.retry_arguments`が解析済みのオプションから組み立て、`--commands`値を対象のツールへ差し替え、位置引数を除去する
-- ターゲット: 対象のツールで失敗したファイルを絶対パス化して末尾に追加する。
-  `--work-dir`適用前の元cwdを基準とすることで、再実行時のcwd二重解釈を避ける
+- ターゲット: 失敗したファイルを絶対パスで末尾に追加する。
+  `resolution_failed`では診断のない未評価のファイルも再実行するため、そのツールの元の対象全体を使う
 
 このため`pyfltr ci`失敗時の`retry_command`に`pyfltr run`が混入してfixステージが暴発することは無い。
 キャッシュ復元結果（`cached=True`）では`retry_command`を埋めない。
@@ -605,15 +605,12 @@ pytestの変更影響選択が正常に終わり、影響するテストが無�
 
 ### `--only-failed`
 
-直前runから失敗ツールを抽出し、ツール別に対象ファイルを限定して再実行する。
-対象の決め方は直前runの診断がファイルを持つかで分かれ、
-`pyfltr/state/only_failed.py`の`_extract_failed_files_for_tool()`が判定する。
-`command/only_failed.py`の`ToolTargets.resolve_files()`が対象を返す。
+直前runで失敗したツールを再実行する。
+`pyfltr/state/only_failed.py`の`apply_filter()`がツールごとに対象を決める。
 
-- 診断に`file`を持つ失敗ツールは`mode="files"`とし、失敗ファイル集合と現在の対象ファイル一覧の交差を対象とする。
+- 解決失敗や診断から失敗ファイルを特定できない場合は、現在の対象全体を使う（`mode="fallback"`）
+- それ以外は失敗ファイルと現在の対象の交差を使う（`mode="files"`）。
   交差が空のツールは対象から除く
-- 診断に`file`を持たない失敗ツール（pytestなど`pass-filenames=False`系）は`mode="fallback"`とし、
-  現在の対象ファイル一覧（`all_files`）をそのまま対象とする
 - 現在の対象ファイル一覧は位置引数`targets`と`--changed-since`を適用した後の一覧である
 - 直前runは、`ArchiveStore.list_runs()`の新しい順で、実行起点（`RunSummary.cwd`）が現在の`start_cwd`と
   同じ最初のrunを採用する。
@@ -682,11 +679,8 @@ JSONLはLLMエージェントが入力として読むケースが多いため、
   変化がなかった場合は省略される
 - `summary.guidance`: ツールの失敗、`formatted`、または空でない`applied_fixes`があるときに付与する英語の配列。
   パイプライン全体の次アクションをbullet配列で示す。
-  失敗時は`command.retry_command`の参照、`--only-failed`再実行、`diagnostic.fix`の解釈、
-  `pyfltr show-run <run_id>`の案内を並べる。
-  アーカイブを参照する`--only-failed`再実行と`show-run`の2項目は`run_id`がある場合だけ並べる。
-  `resolution_failed`が1件以上ある場合は、再実行だけでは解消しないため、`tool-resolve`警告に従って
-  ツールを導入するか設定を変える旨を先頭に加える。
+  `resolution_failed`がある場合は、`tool-resolve`警告に従って導入や設定を見直し、元の対象全体で再実行するよう案内する。
+  それ以外の失敗では`command.retry_command`の参照と、`run_id`があれば`--only-failed`での再実行を案内する。
   書き換えはツール単体では失敗に数えず、実行全体の終了コードに応じて案内する。
   既定の`ci`は書き換えだけでも失敗し、`run`や`ci --exit-zero-even-if-formatted`は書き換えだけなら成功する。
   `warning`のみで`failed`/`resolution_failed`が0件のケースでは付与しない（警告はパイプライン失敗を伴わないため）
@@ -1018,7 +1012,6 @@ subparsersを`required=True`で必須化し、引数なし実行時のフォー�
 - 値および`--only-failed`フラグは`retry_command`へ伝播させない
 
 `--from-run`値は`retry_command`へ伝播させない方針を採用する。
-生成する`retry_command`は「対象のツール＋失敗ファイル」に固定されているため、
 アーカイブ参照フラグを引き継ぐと再実行時に古いrunを暗黙参照し続けるリスクがある。
 
 `--from-run`を`--only-failed`なしで単独利用可能にする案も却下した。

@@ -674,7 +674,7 @@ pytest-always-targets = ["*_invariant_test.py"]
   fastへの参加は`pytest-fast`と`pytest-fast-targets`が決め、`pytest-always-targets`だけではpytestをfastへ加えない
 - `pytest = false`の場合と、`--commands`でpytestを選ばない実行では実行しない
 - `exclude`・`extend-exclude`・`.gitignore`・`pytest-exclude`による除外と、それらを無効化する`--no-exclude`・`--no-gitignore`はそのまま適用する
-- `--only-failed`では、追加したテストも候補に含めたうえで前回失敗したファイルだけを実行する
+- `--only-failed`では、追加したテストも再実行の候補に含める
 - モノレポでは各サブプロジェクトの設定に従い、そのサブプロジェクトのファイルだけをそのディレクトリで実行する。
   変更したファイルが別のサブプロジェクトにだけある場合も、指定を持つサブプロジェクトのテストを実行する
 - `--no-always-targets`を指定した実行に限り、起点とすべてのサブプロジェクトで常時追加しない。
