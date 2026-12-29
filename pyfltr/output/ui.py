@@ -268,7 +268,19 @@ class UIApp(App):
 
     def _close_during_execution(self) -> None:
         pyfltr.command.process.terminate_active_processes()
+        self._warn_interruption()
         self.exit(return_code=130)
+
+    def _warn_interruption(self) -> None:
+        with self.lock:
+            phase = self._phase
+            assert isinstance(phase, _Exited)
+            commands = set(phase.results.commands) | self._start_times.keys()
+        message = phase.results.reason
+        if commands:
+            names = sorted(commands, key=lambda command: pyfltr.tools.command_index(self.config.command_names, command))
+            message += f"中断されたツール: {', '.join(names)}"
+        pyfltr.warnings_.emit_warning(source="pyfltr", message=message, hint="検査を完了する場合は再実行してください。")
 
     def _safe_call_from_thread(self, callback, *args, **kwargs) -> None:
         if isinstance(self._phase, _Exited):
@@ -327,28 +339,11 @@ class UIApp(App):
                 phase = self._phase
                 if isinstance(phase, _Running):
                     phase.finished = True
-                interrupted_ordered = list(phase.results.commands) if isinstance(phase, _Stopping) else []
             if isinstance(phase, _Exited):
                 return
             if isinstance(phase, _Stopping):
-                interrupted_sorted = sorted(
-                    interrupted_ordered,
-                    key=lambda command: pyfltr.tools.command_index(self.config.command_names, command),
-                )
-                if interrupted_sorted:
-                    names = ", ".join(interrupted_sorted)
-                    pyfltr.warnings_.emit_warning(
-                        source="pyfltr",
-                        message=f"{phase.results.reason}中断されたツール: {names}",
-                        hint="中断要求を処理したため対応不要です。検査を完了する場合は再実行してください。",
-                    )
-                else:
-                    pyfltr.warnings_.emit_warning(
-                        source="pyfltr",
-                        message=phase.results.reason,
-                        hint="中断要求を処理したため対応不要です。検査を完了する場合は再実行してください。",
-                    )
                 if self._finish_interrupt():
+                    self._warn_interruption()
                     try:
                         self.call_from_thread(self.exit, return_code=130)
                     except Exception:

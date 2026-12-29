@@ -679,7 +679,7 @@ JSONLはLLMエージェントが入力として読むケースが多いため、
   変化がなかった場合は省略される
 - `summary.guidance`: ツールの失敗、`formatted`、または空でない`applied_fixes`があるときに付与する英語の配列。
   パイプライン全体の次アクションをbullet配列で示す。
-  `resolution_failed`がある場合は、`tool-resolve`警告に従って導入や設定を見直し、元の対象全体で再実行するよう案内する。
+  `resolution_failed`がある場合は、`command.message`と、あれば`tool-resolve`警告を確認し、原因を解消して元の対象全体で再実行するよう案内する。
   それ以外の失敗では`command.retry_command`の参照と、`run_id`があれば`--only-failed`での再実行を案内する。
   書き換えはツール単体では失敗に数えず、実行全体の終了コードに応じて案内する。
   既定の`ci`は書き換えだけでも失敗し、`run`や`ci --exit-zero-even-if-formatted`は書き換えだけなら成功する。

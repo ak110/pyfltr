@@ -55,7 +55,8 @@ def write_log(result: pyfltr.command.core_.CommandResult, *, use_github_annotati
         for line in pyfltr.command.slow_tests.format_slow_tests(result.slow_tests):
             text_logger.info(f"{mark} {line}")
         text_logger.info(mark)
-        text_logger.info(f"{mark} returncode: {result.returncode}")
+        if result.returncode is not None:
+            text_logger.info(f"{mark} returncode: {result.returncode}")
         text_logger.info(mark * NCOLS)
 
 
@@ -80,7 +81,7 @@ def render_results(
     use_ga = output_format == "github-annotations"
     if include_details:
         for result in ordered:
-            if not result.alerted:
+            if not result.alerted and not (exit_code == 130 and result.execution_interrupted):
                 write_log(result, use_github_annotations=use_ga)
 
         for result in ordered:

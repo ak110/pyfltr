@@ -12,6 +12,7 @@ import pyfltr.command.slow_tests
 import pyfltr.command.stage_runner
 import pyfltr.config.config
 import pyfltr.diagnostics
+import pyfltr.output.render
 import pyfltr.output.ui
 import pyfltr.parsing.entry
 import pyfltr.run_options
@@ -204,6 +205,15 @@ def test_interrupt_preserves_completed_results(monkeypatch: pytest.MonkeyPatch, 
     assert by_command["ruff-check"].status == "skipped"
     assert call_order == ["pylint", "mypy"]
     assert f"{key} により中断しました" in by_command["ruff-check"].output
+    text_logs: list[str] = []
+    monkeypatch.setattr(pyfltr.output.render.text_logger, "info", text_logs.append)
+    pyfltr.output.render.render_results(
+        app.results, config, include_details=True, exit_code=130, warnings=pyfltr.warnings_.collected_warnings()
+    )
+    text = "\n".join(text_logs)
+    assert text.count(f"{key} により中断しました") == 1
+    assert "再実行" in text
+    assert "returncode: None" not in text
     if key == "Ctrl+Q":
         assert app.interruption == "unconfirmed"
         return
