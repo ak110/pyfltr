@@ -973,7 +973,6 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
   マーカーは固定ファイル名`pyproject.toml`・`Cargo.toml`と、globパターン`*.csproj`・`*.sln`・`*.slnx`とする。
   `[tool.pyfltr]`の有無は問わない。
   `[tool.uv.workspace] members` glob展開は`pyproject.toml`側のみに適用する。
-  `.gitignore`を尊重する。
   `.venv`・`node_modules`・`target`・`build`・`dist`・`.git`配下は走査しない。
   ファイル展開の除外（`exclude`・`extend-exclude`）に一致するディレクトリと、`subproject-exclude`で指定したディレクトリの配下も走査しない
 - 起点cwd自身がマーカーを持たない場合も、どのサブプロジェクトにも属さない起点cwd内のファイル
