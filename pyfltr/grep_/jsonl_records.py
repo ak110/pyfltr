@@ -7,7 +7,7 @@ import pyfltr.output.jsonl_emit
 import pyfltr.output.jsonl_records
 import pyfltr.paths
 from pyfltr.grep_.preview import MatchPreview
-from pyfltr.grep_.types import MatchRecord, ReplaceRecord
+from pyfltr.grep_.types import MatchRecord
 
 
 def emit_warning(entry: dict[str, typing.Any]) -> None:
@@ -126,37 +126,8 @@ def emit_replace_header(
     _emit(record)
 
 
-def emit_file_change(
-    *,
-    file: pathlib.Path,
-    count: int,
-    before_hash: str | None,
-    after_hash: str | None,
-    dry_run: bool,
-    records: list[ReplaceRecord] | None = None,
-    show_changes: bool = False,
-) -> None:
-    payload: dict[str, typing.Any] = {
-        "kind": "file_change",
-        "file": pyfltr.paths.normalize_separators(str(file)),
-        "count": count,
-        "dry_run": dry_run,
-    }
-    if before_hash is not None:
-        payload["before_hash"] = before_hash
-    if after_hash is not None:
-        payload["after_hash"] = after_hash
-    if show_changes and records:
-        payload["changes"] = [
-            {
-                "line": r.line,
-                "col": r.col,
-                "before_line": r.before_line,
-                "after_line": r.after_line,
-            }
-            for r in records
-        ]
-    _emit(payload)
+def emit_file_change(entry: dict[str, typing.Any]) -> None:
+    _emit({"kind": "file_change", **entry})
 
 
 def emit_replace_summary(

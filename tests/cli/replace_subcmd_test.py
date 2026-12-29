@@ -124,6 +124,11 @@ def test_replace_preserves_bytes_round_trip(
     assert target.read_bytes() == expected
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     replace_id = records[-1]["replace_id"]
+    change = next(record for record in records if record["kind"] == "file_change")
+    assert change["before_bytes_hash"] == hashlib.sha256(original).hexdigest()
+    assert change["after_bytes_hash"] == hashlib.sha256(target.read_bytes()).hexdigest()
+    assert pyfltr.cli.main.run(["replace", "--show-history", replace_id, "--output-format=json"]) == 0
+    assert json.loads(capsys.readouterr().out)["files"][0]["after_hash"] == change["after_bytes_hash"]
     assert pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=jsonl"]) == 0
     assert target.read_bytes() == original
     undo_records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
@@ -322,6 +327,21 @@ def test_replace_matched_newline_uses_replacement_representation(
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     assert pyfltr.cli.main.run(["replace", "--undo", records[-1]["replace_id"], "--output-format=jsonl"]) == 0
     assert target.read_bytes() == original
+
+
+def test_replace_json_dry_run_hashes_planned_bytes(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    target = tmp_path / "sample.txt"
+    target.write_bytes(b"foo\r\nkeep\r\n")
+    monkeypatch.chdir(tmp_path)
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--dry-run", "--output-format=json", str(target)]) == 0
+    change = json.loads(capsys.readouterr().out)["changes"][0]
+    assert target.read_bytes() == b"foo\r\nkeep\r\n"
+    assert change["before_bytes_hash"] == hashlib.sha256(target.read_bytes()).hexdigest()
+    assert change["after_bytes_hash"] == hashlib.sha256(b"bar\r\nkeep\r\n").hexdigest()
 
 
 def test_replace_public_hashes_keep_logical_text_meaning(

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import os
 import pathlib
 import sys
@@ -273,41 +274,34 @@ def _execute_replace(
     for file, result in prepared:
         files_changed += 1
         total_replacements += result.count
-        before_hash = pyfltr.grep_.replacer.compute_hash(result.before_content)
-        after_hash = pyfltr.grep_.replacer.compute_hash(result.after_content)
-        if output_format == "jsonl":
-            pyfltr.grep_.jsonl_records.emit_file_change(
-                file=file,
-                count=result.count,
-                before_hash=before_hash,
-                after_hash=after_hash,
-                dry_run=dry_run,
-                records=list(result.records),
-                show_changes=args.show_changes,
-            )
-        elif output_format == "text":
+        if output_format == "text":
             pyfltr.grep_.text_render.render_file_change(file=file, count=result.count, dry_run=dry_run)
             if args.show_changes:
                 for record in result.records:
                     pyfltr.grep_.text_render.render_change_diff(record)
+            continue
+        entry: dict[str, typing.Any] = {
+            "file": pyfltr.paths.normalize_separators(file),
+            "count": result.count,
+            "before_hash": pyfltr.grep_.replacer.compute_hash(result.before_content),
+            "after_hash": pyfltr.grep_.replacer.compute_hash(result.after_content),
+            "before_bytes_hash": hashlib.sha256(result.before_bytes).hexdigest(),
+            "after_bytes_hash": hashlib.sha256(result.after_bytes).hexdigest(),
+            "dry_run": dry_run,
+        }
+        if args.show_changes:
+            entry["changes"] = [
+                {
+                    "line": r.line,
+                    "col": r.col,
+                    "before_line": r.before_line,
+                    "after_line": r.after_line,
+                }
+                for r in result.records
+            ]
+        if output_format == "jsonl":
+            pyfltr.grep_.jsonl_records.emit_file_change(entry)
         else:
-            entry: dict[str, typing.Any] = {
-                "file": pyfltr.paths.normalize_separators(file),
-                "count": result.count,
-                "before_hash": before_hash,
-                "after_hash": after_hash,
-                "dry_run": dry_run,
-            }
-            if args.show_changes:
-                entry["changes"] = [
-                    {
-                        "line": r.line,
-                        "col": r.col,
-                        "before_line": r.before_line,
-                        "after_line": r.after_line,
-                    }
-                    for r in result.records
-                ]
             json_records.append(entry)
 
     guidance = _build_replace_guidance(replace_id=replace_id, files_changed=files_changed, dry_run=dry_run)

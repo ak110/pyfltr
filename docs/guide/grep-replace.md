@@ -162,6 +162,14 @@ pyfltr replace --undo <replace_id>
 
 `replacement`は`re.sub`互換で、`\1`/`\g<name>`によるキャプチャ参照ができる。
 
+JSON・JSONLで置換前後のファイルを比較するときは、目的に合わせてSHA-256の値を選ぶ。
+
+- ファイルそのものを比べるには、新しい`before_bytes_hash`と`after_bytes_hash`を使う。
+  `after_bytes_hash`は今回の履歴（`--show-history`）の`after_hash`と一致する。
+  `--dry-run`では書き込み予定のバイト列から計算する。
+- テキストを比べるには、従来の`before_hash`と`after_hash`を使う。
+  改行をLFにそろえ、UTF-8に変換してから計算する。
+
 ### replaceオプション
 
 - grep側と共通: `-F`/`-i`/`-S`/`-w`/`-x`/`-U`/`--type`/`-g`/`--encoding`/`--max-filesize`/`--no-exclude`/`--no-gitignore`
