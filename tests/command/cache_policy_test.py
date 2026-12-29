@@ -371,15 +371,21 @@ def test_textlint_fix_and_lint_reuse_cache_with_types_only_and_subpath_deps(mock
     assert runner.call_count == 2
     assert lint_after_dep_change.cached is False
 
-    rc_path.write_text('{"rules":{"sample":{"max":5,"style":"plain"}}}', encoding="utf-8")
+    options = {"max": 5, "style": "plain", "allow": ["/ABC/i", "a/b", "https://example.com", r"\d+"]}
+    rc_path.write_text(json.dumps({"rules": {"sample": options}}), encoding="utf-8")
+    run_once(fix_stage=True)
     assert not run_once(fix_stage=False).cached
+    runner.reset_mock()
+    run_once(fix_stage=True)
     assert run_once(fix_stage=False).cached
+    runner.assert_not_called()
 
     rules = tmp_path / "prh.yml"
-    rc_path.write_text('{"rules":{"sample":{"rulePaths":["prh.yml"]}}}', encoding="utf-8")
-    for content in ("version: 1\n", "version: 2\n"):
-        rules.write_text(content, encoding="utf-8")
-        runner.reset_mock()
-        run_once(fix_stage=True)
-        assert not run_once(fix_stage=False).cached
-        assert runner.call_count == 2
+    for path in (rules.name, str(rules)):
+        rc_path.write_text(json.dumps({"rules": {"sample": {"rulePaths": [path]}}}), encoding="utf-8")
+        for content in ("version: 1\n", "version: 2\n"):
+            rules.write_text(content, encoding="utf-8")
+            runner.reset_mock()
+            run_once(fix_stage=True)
+            assert not run_once(fix_stage=False).cached
+            assert runner.call_count == 2

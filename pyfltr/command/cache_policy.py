@@ -99,7 +99,8 @@ const versions = [["node", process.versions.node]];
 const absent = new Set(["MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_EXPORTED"]);
 function referencesFile(value) {
     if (typeof value === "string" && value) {
-        return /[/\\]/.test(value) || [base, path.dirname(configPath)].some(dir => fs.existsSync(path.resolve(dir, value)));
+        if (process.platform === "win32" && /^[/\\]{2}/.test(value)) return true;
+        return [base, path.dirname(configPath)].some(dir => fs.existsSync(path.resolve(dir, value)));
     }
     return value !== null && typeof value === "object" && Object.values(value).some(referencesFile);
 }
