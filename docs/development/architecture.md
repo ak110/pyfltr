@@ -185,10 +185,7 @@ sequenceDiagram
     - Linuxの同一性はPID・`/proc/<pid>/stat`のstarttime・boot IDを比べて判定する。
       祖先の列挙も同じstatのPPIDとstarttimeで親子関係をたどり、列挙中のPID再利用や親の変更がないか確かめる。
       壁時計を含むpsutilの`create_time()`は時計補正で変化するため、識別には使わない。
-      旧形式の記録は、`/proc/<pid>/fdinfo`で記録されたPIDが対象の排他flockを保持していると確認できた場合に、
-      読取時のstarttimeとboot IDを補って継承を判定する。
-      記録ファイル自体は書き換えない。
-      旧形式の生存表示は、生存するPIDを終了済みと誤表示しないよう保守的に判定する。
+      保持者記録に`linux_start_time`がない場合は枠を継承しない。
       枠の排他は記録の生存判定によらずOSロックで保つ
     - WindowsとmacOSは従来の`create_time()`による判定を保つ。
       Windowsの生成時刻は時計補正で変化しない。
