@@ -56,10 +56,17 @@ def test_only_failed_from_another_directory(tmp_path: pathlib.Path, mocker, layo
     args = ["run", "--commands=mypy", "--no-cache", "--no-gitignore", "--output-format=jsonl"]
     assert pyfltr.cli.main.run([*args, "--work-dir", str(source), str(source / source_file)]) == 1
     run_id = pyfltr.state.archive.ArchiveStore().list_runs()[0].run_id
-    mock_run.reset_mock()
-    assert pyfltr.cli.main.run([*args, "--work-dir", str(destination), "--only-failed", "--from-run", run_id]) == 1
-    files = [pathlib.Path(arg).as_posix() for arg in mock_run.call_args.args[0] if arg.endswith(".py")]
-    assert files == [expected]
+
+    def retry() -> None:
+        mock_run.reset_mock()
+        assert pyfltr.cli.main.run([*args, "--work-dir", str(destination), "--only-failed", "--from-run", run_id]) == 1
+        files = [pathlib.Path(arg).as_posix() for arg in mock_run.call_args.args[0] if arg.endswith(".py")]
+        assert files == [expected]
+
+    retry()
+    if reverse and layout in ("nested", "separate-project"):
+        child.rename(tmp_path / "moved")
+        retry()
 
 
 def test_only_failed_early_exit_emits_jsonl_summary_with_reason(

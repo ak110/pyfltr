@@ -198,6 +198,8 @@ def _diagnostic_cwd(saved: str | None, start_cwd: pathlib.Path) -> pathlib.Path:
         return next((directory for directory in directories if pyfltr.command.subprojects.is_subproject_dir(directory)), None)
 
     previous = pathlib.Path(saved)
+    if not previous.is_dir():
+        return start_cwd
     root = project_root(start_cwd)
     return previous if root is not None and root == project_root(previous) else start_cwd
 
