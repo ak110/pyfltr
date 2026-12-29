@@ -388,6 +388,7 @@ def build_summary_record(
     guidance = pyfltr.output.guidance.build_summary_guidance(
         exit_code=exit_code,
         failure_present=counts["failed"] + counts["resolution_failed"] > 0,
+        diagnostics_present=total_diagnostics > 0,
         resolution_failed_present=counts["resolution_failed"] > 0,
         applied_fixes_present=bool(counts["formatted"] or fixed_files_union),
         run_id=run_id,

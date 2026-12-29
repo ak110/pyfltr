@@ -19,6 +19,7 @@ import pyfltr.command.invocation
 import pyfltr.command.linter_fix
 import pyfltr.command.lychee
 import pyfltr.command.markdownlint_cache
+import pyfltr.command.mise
 import pyfltr.command.mypy_cache
 import pyfltr.command.only_failed
 import pyfltr.command.precommit
@@ -332,7 +333,12 @@ def _prepare_execution_params(
             else str(e)
         )
         failure = pyfltr.command.tool_resolution.failed_resolution_result(
-            command, command_info, message, files=len(targets), hint=hint
+            command,
+            command_info,
+            message,
+            files=len(targets),
+            hint=hint,
+            warn=not isinstance(e, pyfltr.command.mise.MiseTimeoutError),
         )
         failure.target_files = list(targets)
         return failure

@@ -9,11 +9,37 @@ import pytest
 import pyfltr.cli.main
 import pyfltr.cli.output_format
 import pyfltr.cli.pipeline
+import pyfltr.command.dispatcher
+import pyfltr.command.process
 import pyfltr.config.config
 import pyfltr.output.heartbeat
 import pyfltr.output.ui
 import pyfltr.run_options
 import pyfltr.state.archive
+from tests import conftest as _testconf
+
+
+def test_interrupted_pytest_selection_is_skipped(tmp_path: pathlib.Path, mocker) -> None:
+    config = pyfltr.config.config.create_default_config()
+    config.values.update({"pytest": True, "pytest-impact-selection": True, "respect-gitignore": False})
+    for name in ("first_test.py", "README.md"):
+        (tmp_path / name).touch()
+    base = _testconf.make_execution_context(config, [], start_cwd=tmp_path).base
+    base.pytest_base = _testconf.make_execution_context(config, [pathlib.Path("README.md")], start_cwd=tmp_path).base
+    mocker.patch("shutil.which", return_value=str(tmp_path / "pytest"))
+    launch = mocker.patch("pyfltr.executable.launch_arguments", side_effect=AssertionError("unexpected launch"))
+    args = pyfltr.run_options.RunOptions(changed_since="HEAD")
+
+    dispatch = pyfltr.command.dispatcher.execute_command
+
+    def execute(*args, **kwargs):
+        pyfltr.command.process.terminate_active_processes()
+        return dispatch(*args, **kwargs)
+
+    mocker.patch("pyfltr.command.dispatcher.execute_command", side_effect=execute)
+    results = pyfltr.cli.pipeline.run_commands_with_cli(["pytest"], args, base, per_command_log=False)
+    assert results[0].execution_interrupted
+    launch.assert_not_called()
 
 
 def test_run_reports_subproject_toml_error(tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture) -> None:

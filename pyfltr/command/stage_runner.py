@@ -191,6 +191,8 @@ def run_stages(
     collected = results if results is not None else []
     config = base_ctx.config
     base_ctx.terminations_at_start = pyfltr.command.process.termination_count()
+    if base_ctx.pytest_base is not None:
+        base_ctx.pytest_base.terminations_at_start = base_ctx.terminations_at_start
     execute = _with_body_interval(execute)
     fixers, formatters, parallel = pyfltr.command.executor.split_commands_for_execution(
         commands,

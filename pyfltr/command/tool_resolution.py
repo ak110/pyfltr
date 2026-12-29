@@ -76,12 +76,14 @@ def failed_resolution_result(
     *,
     files: int,
     hint: str | None = None,
+    warn: bool = True,
 ) -> CommandResult:
-    pyfltr.warnings_.emit_warning(
-        source="tool-resolve",
-        message=f"{command}: {message}",
-        hint=hint or f"`pyfltr command-info {command} --check` で解決設定を確認してください。",
-    )
+    if warn:
+        pyfltr.warnings_.emit_warning(
+            source="tool-resolve",
+            message=f"{command}: {message}",
+            hint=hint or f"`pyfltr command-info {command} --check` で解決設定を確認してください。",
+        )
     return CommandResult.from_run(
         command=command,
         command_info=command_info,

@@ -599,6 +599,8 @@ def test_build_summary_record_guidance_leads_with_resolution_failure_action() ->
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=1, run_id="01JABCDEFGH")
     record = json.loads(next(line for line in lines if json.loads(line).get("kind") == "summary"))
     assert "tool-resolve" in record["guidance"][0]
+    assert "command.message" in record["guidance"][0]
+    assert "diagnostic.fix" not in " ".join(record["guidance"])
 
 
 def test_build_summary_record_guidance_without_archive() -> None:
@@ -619,7 +621,7 @@ def test_build_summary_record_guidance_without_archive() -> None:
     assert isinstance(guidance, list)
     joined = " ".join(guidance)
     assert "command.retry_command" in joined
-    assert "diagnostic.fix" in joined
+    assert "diagnostic.fix" not in joined
     assert "show-run" not in joined
     assert "--only-failed" not in joined
     assert "<run_id>" not in joined
@@ -866,7 +868,7 @@ def test_build_summary_record_guidance_combines_failure_and_formatter_notice() -
     record = json.loads(summary_line)
     guidance = record.get("guidance")
     assert isinstance(guidance, list)
-    assert len(guidance) == 5
+    assert len(guidance) == 4
     assert "retry_command" in guidance[0]
     assert "formatter/fix-stage rewrote files" in guidance[-1]
     assert "not required" not in guidance[-1]

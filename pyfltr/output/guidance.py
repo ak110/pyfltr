@@ -5,6 +5,7 @@ def build_summary_guidance(
     *,
     exit_code: int,
     failure_present: bool,
+    diagnostics_present: bool,
     applied_fixes_present: bool,
     resolution_failed_present: bool = False,
     run_id: str | None,
@@ -20,16 +21,17 @@ def build_summary_guidance(
         if resolution_failed_present:
             items.append(
                 "resolution_failed means the tool could not be started;"
-                " follow the tool-resolve warning to install the tool or change its runner setting,"
+                " check command.message and any tool-resolve warning, correct the cause,"
                 " then re-run the original command with all original targets."
             )
         else:
             items.append("Inspect command.retry_command in failed command records to re-run only failing files.")
             if run_id is not None:
                 items.append(f"Use '{launcher} {subcommand_token} --only-failed' to retry the failure set in one step.")
-        items.append(
-            "diagnostic.fix == 'safe'/'unsafe'/'suggested' means auto-fixable; 'none' or omitted means manual fix needed."
-        )
+        if diagnostics_present:
+            items.append(
+                "diagnostic.fix == 'safe'/'unsafe'/'suggested' means auto-fixable; 'none' or omitted means manual fix needed."
+            )
         if run_id is not None:
             items.append(f"Use '{launcher} show-run {run_id}' for full per-command output stored in the run archive.")
     if applied_fixes_present:

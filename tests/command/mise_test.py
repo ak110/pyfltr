@@ -268,12 +268,13 @@ def test_get_mise_active_tools_status_ok_with_tools(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.real_mise_subprocess
 @pytest.mark.parametrize("stop", ["timeout", "interrupt"])
-def test_mise_stops_process_tree(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, stop: str) -> None:
+@pytest.mark.parametrize("new_group", [False] if os.name == "nt" else [False, True])
+def test_mise_stops_process_tree(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, stop: str, new_group: bool) -> None:
     config = pyfltr.config.config.create_default_config()
     config.values["command-timeout"] = 1 if stop == "timeout" else 0
     script = """
 import os, pathlib, subprocess, sys, time
-child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"])
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"], process_group=int(sys.argv[1]))
 pathlib.Path(f"{os.getpid()}-{child.pid}.ready").touch()
 time.sleep(20)
 """
@@ -288,7 +289,7 @@ time.sleep(20)
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(
             pyfltr.command.mise.run_mise_with_trust,
-            [sys.executable, "-c", script],
+            [sys.executable, "-c", script, "0" if new_group else "-1"],
             dict(os.environ),
             config,
             allow_side_effects=True,
@@ -297,9 +298,9 @@ time.sleep(20)
         deadline = time.monotonic() + 10
         while not (marker := next(tmp_path.glob("*.ready"), None)) and time.monotonic() < deadline:
             time.sleep(0.02)
-        ready.set()
         assert marker is not None
         processes = [psutil.Process(int(pid)) for pid in marker.stem.split("-")]
+        ready.set()
         if stop == "interrupt":
             pyfltr.command.process.terminate_active_processes(timeout=0.5)
             with pytest.raises(pyfltr.command.process.InterruptedExecution):
@@ -308,6 +309,39 @@ time.sleep(20)
             with pytest.raises(pyfltr.command.mise.MiseTimeoutError):
                 future.result(timeout=10)
     assert not pyfltr.command.process.wait_for_exit(processes, timeout=2)
+
+
+@pytest.mark.real_mise_subprocess
+def test_mise_returns_before_inherited_output_is_closed(tmp_path: pathlib.Path) -> None:
+    child = """
+import pathlib, time
+deadline = time.monotonic() + 20
+while not pathlib.Path("release").exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+pathlib.Path("done").touch()
+"""
+    script = """
+import subprocess, sys
+subprocess.Popen([sys.executable, "-c", sys.argv[1]])
+print("resolved")
+"""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(
+            pyfltr.command.mise.run_mise_with_trust,
+            [sys.executable, "-c", script, child],
+            dict(os.environ),
+            pyfltr.config.config.create_default_config(),
+            allow_side_effects=False,
+            cwd=tmp_path,
+        )
+        try:
+            assert future.result(timeout=10)[1].strip() == "resolved"
+        finally:
+            (tmp_path / "release").touch()
+        deadline = time.monotonic() + 10
+        while not (tmp_path / "done").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert (tmp_path / "done").exists()
 
 
 @pytest.mark.real_mise_subprocess

@@ -12,6 +12,7 @@ import pathlib
 import shlex
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 import typing
@@ -145,12 +146,19 @@ def _kill_process_tree(proc: subprocess.Popen[typing.Any], *, timeout: float) ->
         # os.killpgとsignal.SIGKILLはWindowsの型スタブにない。 pyfltr: allow-comment
         if proc.returncode is not None and psutil.pid_exists(proc.pid):
             return
+        # 親が終了すると別グループを作った子孫をたどれなくなるため、先に控える。 pyfltr: allow-comment
+        if proc.returncode is None:
+            with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
+                targets = psutil.Process(proc.pid).children(recursive=True)
         try:
             os.killpg(proc.pid, signal.SIGTERM)  # type: ignore[attr-defined,unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore  # pylint: disable=no-member
         except ProcessLookupError:
-            return
+            if not targets:
+                return
 
         deadline = time.monotonic() + timeout
+        if targets:
+            targets = stop_processes(targets, timeout=timeout)
         with contextlib.suppress(ProcessLookupError, PermissionError):
             while (remaining := deadline - time.monotonic()) > 0:
                 proc.poll()
@@ -290,17 +298,23 @@ def run_subprocess(
     timer: threading.Timer | None = None
     start_monotonic = time.monotonic()
     try:
-        with tracked_process_tree(
-            commandline,
-            env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="backslashreplace",
-            cwd=str(cwd) if cwd is not None else None,
-            **popen_extra,
-        ) as proc:
+        with contextlib.ExitStack() as stack:
+            # 親が先に終了しても子孫が継承したパイプのEOFを待たずに解決結果を回収する。 pyfltr: allow-comment
+            out = stack.enter_context(tempfile.TemporaryFile()) if separate_stderr else None
+            err = stack.enter_context(tempfile.TemporaryFile()) if separate_stderr else None
+            proc = stack.enter_context(
+                tracked_process_tree(
+                    commandline,
+                    env,
+                    stdout=out if out is not None else subprocess.PIPE,
+                    stderr=err if err is not None else subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="backslashreplace",
+                    cwd=str(cwd) if cwd is not None else None,
+                    **popen_extra,
+                )
+            )
             subprocess_started = False
 
             try:
@@ -317,8 +331,12 @@ def run_subprocess(
                     timer.start()
 
                 stderr = None
-                if separate_stderr:
-                    stdout, stderr = proc.communicate()
+                if out is not None and err is not None:
+                    proc.wait()
+                    out.seek(0)
+                    err.seek(0)
+                    stdout = out.read().decode("utf-8", errors="backslashreplace")
+                    stderr = err.read().decode("utf-8", errors="backslashreplace")
                 else:
                     output_lines: list[str] = []
                     assert proc.stdout is not None
