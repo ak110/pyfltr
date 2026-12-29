@@ -930,7 +930,7 @@ def test_build_commandline_keeps_tool_spec_when_version_explicit(monkeypatch: py
         (
             "linux",
             "x86_64",
-            "github:lycheeverse/lychee[asset_pattern=lychee-x86_64-unknown-linux-musl.tar.gz]@latest",
+            "github:lycheeverse/lychee[asset_pattern=lychee-x86_64-unknown-linux-musl.tar.gz]@lychee-v0.24.2",
         ),
         ("linux", "aarch64", "github:lycheeverse/lychee@latest"),
         ("darwin", "x86_64", "github:lycheeverse/lychee@latest"),

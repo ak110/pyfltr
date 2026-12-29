@@ -277,6 +277,9 @@ def _resolve_mise_runner_commandline(
     else:
         tool_name = spec.mise_backend or spec.bin_name
         if command == "lychee" and sys.platform == "linux" and platform.machine().lower() in {"x86_64", "amd64"}:
+            # 0.25.0はglibc 2.39が必要。musl版の配布再開時に固定を外す。 pyfltr: allow-comment
+            if version == "latest":
+                version = "lychee-v0.24.2"
             tool_name += "[asset_pattern=lychee-x86_64-unknown-linux-musl.tar.gz]"
         prefix = ["exec", f"{tool_name}@{version}", "--", spec.bin_name]
     return ResolvedCommandline(
