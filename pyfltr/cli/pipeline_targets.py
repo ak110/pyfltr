@@ -97,13 +97,18 @@ def prepare_execution_targets(
             logger.error("設定エラー: %s", pyfltr.config.config.format_config_error(error, retry="元の実行操作"))
             return TargetPreparationExit("invalid-config")
 
+    fast_selected = is_fast_selection(args, config)
+    if fast_selected:
+        commands = add_subproject_fast_pytest(commands, args, config, subproject_configs)
     commands, only_failed_targets, only_failed_exit_early = pyfltr.state.only_failed.apply_filter(
         args,
         commands,
         all_files,
         start_cwd=start_cwd_path,
         from_run=getattr(args, "from_run", None),
-        extra_candidates=only_failed_extra_candidates(args, commands, config, subproject_configs, start_cwd_path),
+        extra_candidates=only_failed_extra_candidates(
+            args, commands, config, subproject_configs, start_cwd_path, fast_selected
+        ),
     )
     if only_failed_exit_early:
         return TargetPreparationExit("only-failed")
@@ -115,9 +120,6 @@ def prepare_execution_targets(
             all_files, subprojects, start_cwd_path
         )
 
-    fast_selected = is_fast_selection(args, config)
-    if fast_selected and not getattr(args, "only_failed", False):
-        commands = add_subproject_fast_pytest(commands, args, config, subproject_configs)
     requested_commands = list(commands)
     commands = [c for c in commands if pyfltr.config.selection.is_command_enabled_anywhere(c, config, subproject_configs)]
     pyfltr.config.validation.warn_config_files(config, start_cwd_path, commands)
@@ -182,14 +184,16 @@ def only_failed_extra_candidates(
     config: pyfltr.config.model.Config,
     subproject_configs: dict[pathlib.Path, pyfltr.config.model.Config],
     start_cwd_path: pathlib.Path,
+    fast_selected: bool,
 ) -> dict[str, list[pathlib.Path]] | None:
-    if not getattr(args, "only_failed", False) or "pytest" not in commands or getattr(args, "no_always_targets", False):
+    if not getattr(args, "only_failed", False) or "pytest" not in commands:
         return None
-    globs = [
-        glob
-        for values in [config.values, *(sub.values for sub in subproject_configs.values())]
-        for glob in pyfltr.config.selection.pytest_always_target_globs(values)
-    ]
+    globs = []
+    for project in (config, *subproject_configs.values()):
+        if fast_selected:
+            globs.extend(pyfltr.config.selection.pytest_fast_target_globs(project.values))
+        if not args.no_always_targets:
+            globs.extend(pyfltr.config.selection.pytest_always_target_globs(project.values))
     if not globs:
         return None
     full_files = pyfltr.command.targets.expand_all_files([], config, start_cwd=start_cwd_path)

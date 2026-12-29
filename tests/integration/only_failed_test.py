@@ -16,6 +16,52 @@ import pyfltr.state.only_failed
 import pyfltr.warnings_
 
 
+@pytest.mark.parametrize("name", ["check.docs", "lint:api"])
+def test_only_failed_with_custom_command(tmp_path: pathlib.Path, mocker, name: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pyfltr.custom-commands."{name}"]\ntype="linter"\npath="check"\ntargets=["*.txt"]\n', encoding="utf-8"
+    )
+    (tmp_path / "a.txt").touch()
+    proc = subprocess.CompletedProcess(["check"], returncode=1, stdout="failure")
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
+    args = ["run", "--work-dir", str(tmp_path), f"--commands={name}", "--no-cache", "--no-gitignore"]
+    assert pyfltr.cli.main.run(args) == 1
+    mock_run.reset_mock()
+    assert pyfltr.cli.main.run([*args, "--only-failed"]) == 1
+    assert mock_run.call_count == 1
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("layout", ["same", "parallel", "nested", "separate-project"])
+def test_only_failed_from_another_directory(tmp_path: pathlib.Path, mocker, layout: str, reverse: bool) -> None:
+    root = tmp_path / "root"
+    child = (tmp_path if layout == "parallel" else root) / "child"
+    root.mkdir()
+    child.mkdir()
+    if layout != "separate-project":
+        (root / ".git").mkdir()
+    if layout in ("parallel", "nested"):
+        (child / ".git").write_text("gitdir: ../.git/worktrees/child\n", encoding="utf-8")
+    for cwd in (root, child):
+        (cwd / "pyproject.toml").write_text(
+            '[tool.pyfltr]\nmypy=true\nmypy-runner="direct"\nmypy-subproject-aware=false\n', encoding="utf-8"
+        )
+        (cwd / "bad.py").touch()
+        (cwd / "good.py").touch()
+    source, destination = (child, root) if reverse else (root, child)
+    source_file = "child/bad.py" if layout == "same" and not reverse else "bad.py"
+    expected = "child/bad.py" if layout == "same" and reverse else "bad.py"
+    proc = subprocess.CompletedProcess(["mypy"], returncode=1, stdout=f"{source_file}:1: error: bad  [assignment]\n")
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
+    args = ["run", "--commands=mypy", "--no-cache", "--no-gitignore", "--output-format=jsonl"]
+    assert pyfltr.cli.main.run([*args, "--work-dir", str(source), str(source / source_file)]) == 1
+    run_id = pyfltr.state.archive.ArchiveStore().list_runs()[0].run_id
+    mock_run.reset_mock()
+    assert pyfltr.cli.main.run([*args, "--work-dir", str(destination), "--only-failed", "--from-run", run_id]) == 1
+    files = [pathlib.Path(arg).as_posix() for arg in mock_run.call_args.args[0] if arg.endswith(".py")]
+    assert files == [expected]
+
+
 def test_only_failed_early_exit_emits_jsonl_summary_with_reason(
     _only_failed_cache: pathlib.Path,
     _isolated_target: pathlib.Path,

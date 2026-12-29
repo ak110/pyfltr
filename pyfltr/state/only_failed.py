@@ -3,6 +3,7 @@ from __future__ import annotations
 import pathlib
 
 import pyfltr.command.core_
+import pyfltr.command.subprojects
 import pyfltr.output.logging_
 import pyfltr.paths
 import pyfltr.run_options
@@ -88,13 +89,16 @@ def apply_filter(
         )
         return commands, None, True
 
+    diagnostic_cwd = _diagnostic_cwd(last_run.cwd, start_cwd)
     targets: dict[str, ToolTargets] = {}
     for tool, status in failed_tools.items():
         if status == "resolution_failed":
             targets[tool] = ToolTargets.fallback_default()
             continue
         candidates = [*all_files, *(extra_candidates or {}).get(tool, [])]
-        tool_targets = _extract_failed_files_for_tool(store, last_run.run_id, tool, candidates, start_cwd=start_cwd)
+        tool_targets = _extract_failed_files_for_tool(
+            store, last_run.run_id, tool, candidates, start_cwd=start_cwd, diagnostic_cwd=diagnostic_cwd
+        )
         if tool_targets is not None:
             targets[tool] = tool_targets
 
@@ -154,7 +158,7 @@ def _collect_failed_tools(
     hint: str,
 ) -> dict[str, str | None]:
     try:
-        tool_names = store.list_tools(run_id)
+        tool_names = set(store.list_tools(run_id))
     except OSError as e:
         pyfltr.warnings_.emit_warning(
             source="only-failed",
@@ -163,10 +167,9 @@ def _collect_failed_tools(
         )
         return {}
 
-    commands_set = set(commands)
     failed: dict[str, str | None] = {}
-    for tool in tool_names:
-        if tool not in commands_set:
+    for tool in commands:
+        if pyfltr.paths.sanitize_command_name(tool) not in tool_names:
             continue
         try:
             meta = store.read_tool_meta(run_id, tool)
@@ -178,9 +181,25 @@ def _collect_failed_tools(
             )
             failed[tool] = None
             continue
-        if pyfltr.command.core_.is_failed_status(meta.get("status")):
+        if meta.get("command", tool) == tool and pyfltr.command.core_.is_failed_status(meta.get("status")):
             failed[tool] = meta.get("status")
     return failed
+
+
+def _diagnostic_cwd(saved: str | None, start_cwd: pathlib.Path) -> pathlib.Path:
+    if not saved or pyfltr.paths.is_same_location(saved, start_cwd):
+        return start_cwd
+
+    def project_root(cwd: pathlib.Path) -> pathlib.Path | None:
+        directories = (cwd, *cwd.parents)
+        for directory in directories:
+            if (directory / ".git").exists():
+                return directory
+        return next((directory for directory in directories if pyfltr.command.subprojects.is_subproject_dir(directory)), None)
+
+    previous = pathlib.Path(saved)
+    root = project_root(start_cwd)
+    return previous if root is not None and root == project_root(previous) else start_cwd
 
 
 def _extract_failed_files_for_tool(
@@ -190,6 +209,7 @@ def _extract_failed_files_for_tool(
     all_files: list[pathlib.Path],
     *,
     start_cwd: pathlib.Path,
+    diagnostic_cwd: pathlib.Path,
 ) -> ToolTargets | None:
     try:
         diagnostics = store.read_tool_diagnostics(run_id, tool)
@@ -200,7 +220,7 @@ def _extract_failed_files_for_tool(
     if not failed_files or "" in failed_files:
         return ToolTargets.fallback_default()
 
-    failed_keys = {pyfltr.paths.to_match_key(f, start_cwd=start_cwd) for f in failed_files}
+    failed_keys = {pyfltr.paths.to_match_key(diagnostic_cwd / f, start_cwd=start_cwd) for f in failed_files}
     all_files_map = {pyfltr.paths.to_match_key(p, start_cwd=start_cwd): p for p in all_files}
     intersected = [path for key, path in all_files_map.items() if key in failed_keys]
     if not intersected:

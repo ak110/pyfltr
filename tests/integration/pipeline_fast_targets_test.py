@@ -4,6 +4,8 @@ import collections.abc
 import pathlib
 import subprocess
 
+import pytest
+
 import pyfltr.cli.main
 
 
@@ -29,6 +31,34 @@ def _run(tmp_path: pathlib.Path, *argv: str) -> int:
 
 
 FAST_CONFIG = 'pytest = true\npytest-fast-targets = ["*_invariant_test.py"]\n'
+
+
+@pytest.mark.parametrize("child", [False, True])
+def test_only_failed_retries_fast_targets(tmp_path: pathlib.Path, mocker, child: bool) -> None:
+    project = tmp_path
+    if child:
+        _write_project(tmp_path, extra="pytest = false\n")
+        project = tmp_path / "child"
+        project.mkdir()
+    _write_project(project, extra=FAST_CONFIG)
+    (project / "tests" / "ok_invariant_test.py").touch()
+    proc = subprocess.CompletedProcess(
+        ["pytest"], returncode=1, stdout="FAILED tests/repo_invariant_test.py::test_bad - assert False\n"
+    )
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
+    args = [
+        "fast",
+        "--work-dir",
+        str(tmp_path),
+        "--no-cache",
+        "--no-always-targets",
+        "--no-gitignore",
+        str(project / "README.md"),
+    ]
+    assert pyfltr.cli.main.run(args) == 1
+    mock_run.reset_mock()
+    assert pyfltr.cli.main.run([*args, "--only-failed"]) == 1
+    assert _pytest_file_args(mock_run) == [["tests/repo_invariant_test.py"]]
 
 
 def test_fast_runs_fast_targets_when_only_markdown_is_given(tmp_path: pathlib.Path, mocker) -> None:
