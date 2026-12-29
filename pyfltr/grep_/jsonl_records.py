@@ -110,7 +110,6 @@ def emit_replace_header(
     pattern: str,
     replacement: str,
     files: int,
-    replace_id: str | None,
     dry_run: bool,
     format_source: str | None = None,
 ) -> None:
@@ -122,8 +121,6 @@ def emit_replace_header(
         "files": files,
         "dry_run": dry_run,
     }
-    if replace_id is not None:
-        record["replace_id"] = replace_id
     if format_source is not None:
         record["format_source"] = format_source
     _emit(record)

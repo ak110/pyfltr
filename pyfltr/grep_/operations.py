@@ -274,7 +274,7 @@ class ReplaceResult:
 def execute_replace(
     request: ReplaceRequest,
     *,
-    on_start: collections.abc.Callable[[str | None, list[pathlib.Path]], None] | None = None,
+    on_start: collections.abc.Callable[[list[pathlib.Path]], None] | None = None,
 ) -> ReplaceResult:
     _check_encoding(request.encoding)
     compiled = request.compile([request.pattern])
@@ -294,9 +294,8 @@ def execute_replace(
         allowed = read_from_grep(request.from_grep)
         expanded = [path for path in expanded if path.resolve() in allowed]
     dry_run = request.dry_run
-    replace_id = pyfltr.grep_.history.generate_replace_id() if not dry_run else None
     if on_start is not None:
-        on_start(replace_id, expanded)
+        on_start(expanded)
     file_changes: list[dict[str, typing.Any]] = []
     read_failures = 0
     prepared: list[tuple[pathlib.Path, pyfltr.grep_.replacer.ReplacementResult]] = []
@@ -353,7 +352,9 @@ def execute_replace(
                 }
             )
 
-    if file_changes and replace_id is not None:
+    replace_id = None
+    if file_changes:
+        replace_id = pyfltr.grep_.history.generate_replace_id()
         meta = ReplaceCommandMeta(
             replace_id=replace_id,
             dry_run=False,

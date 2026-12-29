@@ -37,6 +37,17 @@ def test_replace_dry_run_does_not_write(
     capsys.readouterr()
 
 
+@pytest.mark.parametrize("output_format", ["text", "json", "jsonl"])
+def test_replace_no_match_has_no_history_id(tmp_path, monkeypatch, capsys, output_format):
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "a.txt"
+    target.write_text("foo", encoding="utf-8")
+    assert pyfltr.cli.main.run(["replace", "absent", "baz", f"--output-format={output_format}", str(target)]) == 0
+    output = capsys.readouterr().out
+    assert output and "replace_id" not in output
+    assert not pyfltr.grep_.history.ReplaceHistoryStore().list_replaces()
+
+
 def test_replace_writes_and_emits_replace_id(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -54,6 +65,7 @@ def test_replace_writes_and_emits_replace_id(
     assert summary["kind"] == "summary"
     assert summary["files_changed"] == 1
     assert summary["total_replacements"] == 1
+    assert "replace_id" not in lines[0]
     assert "replace_id" in summary
     assert "guidance" in summary
     assert any("--undo" in g for g in summary["guidance"])
@@ -72,6 +84,8 @@ def test_replace_undo_round_trip(
     assert target.read_text(encoding="utf-8") == "baz bar\n"
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     replace_id = lines[-1]["replace_id"]
+    assert pyfltr.cli.main.run(["replace", "--show-history", replace_id, "--output-format=jsonl"]) == 0
+    assert replace_id in capsys.readouterr().out
 
     rc = pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=jsonl"])
     assert rc == 0

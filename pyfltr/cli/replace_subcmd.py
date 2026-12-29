@@ -220,14 +220,13 @@ def _execute_replace(
     if args.within is not None and args.multiline:
         parser.error("`--within` と `-U/--multiline` は併用できません。どちらか一方を外してください。")
 
-    def emit_header(replace_id: str | None, paths: list[pathlib.Path]) -> None:
+    def emit_header(paths: list[pathlib.Path]) -> None:
         _prepare_output(parser, args, output_format, paths)
         if output_format == "jsonl":
             pyfltr.grep_.jsonl_records.emit_replace_header(
                 pattern=args.pattern,
                 replacement=args.replacement,
                 files=len(paths),
-                replace_id=replace_id,
                 dry_run=args.dry_run,
                 format_source=resolution.source,
             )
