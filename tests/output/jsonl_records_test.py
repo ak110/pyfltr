@@ -437,7 +437,7 @@ def test_build_header_record_emits_commands_and_no_schema_hints() -> None:
 
 
 def test_build_header_record_size_is_small(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("pyfltr.command.runner.cwd_has_uv_lock", lambda: True)
+    monkeypatch.setattr("pyfltr.command.runner.cwd_has_uv_lock", lambda cwd: True)
     monkeypatch.setattr("pyfltr.command.runner.ensure_uv_available", lambda: True)
     monkeypatch.setattr("pyfltr.command.runner.ensure_uvx_available", lambda: True)
     monkeypatch.setattr(
@@ -445,7 +445,6 @@ def test_build_header_record_size_is_small(monkeypatch: pytest.MonkeyPatch) -> N
         "3.14.4 (tags/v3.14.4:23116f9, Apr  7 2026, 14:10:54) [MSC v.1944 64 bit (AMD64)]",
     )
     monkeypatch.setattr("pyfltr.output.jsonl_records.sys.executable", r"D:\a\pyfltr\pyfltr\.venv\Scripts\python.exe")
-    monkeypatch.setattr("pyfltr.output.jsonl_records.os.getcwd", lambda: r"D:\a\pyfltr\pyfltr")
     monkeypatch.setattr("pyfltr.output.jsonl_records.importlib.metadata.version", lambda _name: "0.1.dev1+g0123456789")
     commands = [f"tool-{i}" for i in range(15)]
     config = pyfltr.config.config.create_default_config()
@@ -455,6 +454,7 @@ def test_build_header_record_size_is_small(monkeypatch: pytest.MonkeyPatch) -> N
         exit_code=0,
         commands=commands,
         files=10,
+        start_cwd=pathlib.Path(r"D:\a\pyfltr\pyfltr"),
         run_id="01TESTULID",
     )
     header_line = next(line for line in lines if json.loads(line).get("kind") == "header")
@@ -462,7 +462,7 @@ def test_build_header_record_size_is_small(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_build_header_record_includes_uv_object(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("pyfltr.command.runner.cwd_has_uv_lock", lambda: True)
+    monkeypatch.setattr("pyfltr.command.runner.cwd_has_uv_lock", lambda cwd: True)
     monkeypatch.setattr("pyfltr.command.runner.ensure_uv_available", lambda: True)
     monkeypatch.setattr("pyfltr.command.runner.ensure_uvx_available", lambda: True)
     config = pyfltr.config.config.create_default_config()
@@ -477,7 +477,7 @@ def test_build_header_record_includes_uv_object(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_build_header_record_uv_fields_reflect_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("pyfltr.command.runner.cwd_has_uv_lock", lambda: False)
+    monkeypatch.setattr("pyfltr.command.runner.cwd_has_uv_lock", lambda cwd: False)
     monkeypatch.setattr("pyfltr.command.runner.ensure_uv_available", lambda: False)
     monkeypatch.setattr("pyfltr.command.runner.ensure_uvx_available", lambda: False)
     config = pyfltr.config.config.create_default_config()
@@ -498,7 +498,9 @@ def test_build_header_record_omits_mise_active_tools_when_no_mise_command() -> N
 def test_build_header_record_includes_mise_active_tools_when_passed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "pyfltr.command.mise.get_mise_active_tools",
-        lambda config, *, allow_side_effects=False: pyfltr.command.mise.MiseActiveToolsResult(status="ok", tools={"rust": []}),
+        lambda config, *, allow_side_effects=False, cwd=None: pyfltr.command.mise.MiseActiveToolsResult(
+            status="ok", tools={"rust": []}
+        ),
     )
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([], config, exit_code=0, commands=["cargo-fmt"], files=3)
@@ -510,7 +512,7 @@ def test_build_header_record_includes_mise_active_tools_when_passed(monkeypatch:
 def test_collect_mise_active_tools_for_header_propagates_error_status(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "pyfltr.command.mise.get_mise_active_tools",
-        lambda config, *, allow_side_effects=False: pyfltr.command.mise.MiseActiveToolsResult(
+        lambda config, *, allow_side_effects=False, cwd=None: pyfltr.command.mise.MiseActiveToolsResult(
             status="untrusted-no-side-effects", detail="config not trusted"
         ),
     )

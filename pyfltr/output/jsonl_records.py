@@ -1,7 +1,7 @@
 import importlib.metadata
 import json
 import logging
-import os
+import pathlib
 import sys
 import typing
 
@@ -90,11 +90,11 @@ def aggregate_diagnostics(
 
 
 def collect_mise_active_tools_for_header(
-    commands: list[str], config: pyfltr.config.model.Config
+    commands: list[str], config: pyfltr.config.model.Config, start_cwd: pathlib.Path | None = None
 ) -> dict[str, typing.Any] | None:
     if not any(pyfltr.command.runner.get_mise_active_tool_key(cmd) is not None for cmd in commands):
         return None
-    result = pyfltr.command.mise.get_mise_active_tools(config)
+    result = pyfltr.command.mise.get_mise_active_tools(config, cwd=start_cwd)
     info: dict[str, typing.Any] = {"status": result.status}
     if result.detail is not None:
         info["detail"] = result.detail
@@ -112,6 +112,7 @@ def build_header_record(
     files: int,
     *,
     run_id: str | None = None,
+    start_cwd: pathlib.Path | None = None,
     mise_active_tools: dict[str, typing.Any] | None = None,
     format_source: str | None = None,
     quiet: bool = False,
@@ -121,17 +122,18 @@ def build_header_record(
         if run_id is not None:
             condensed["run_id"] = run_id
         return condensed
+    cwd = start_cwd if start_cwd is not None else pathlib.Path.cwd()
     record: dict[str, typing.Any] = {
         "kind": "header",
         "version": importlib.metadata.version("pyfltr2"),
         "python": sys.version,
         "executable": sys.executable,
         "platform": sys.platform,
-        "cwd": os.getcwd(),
+        "cwd": str(cwd),
         "files": files,
         "commands": commands,
         "uv": {
-            "lock": pyfltr.command.runner.cwd_has_uv_lock(),
+            "lock": pyfltr.command.runner.cwd_has_uv_lock(cwd),
             "available": pyfltr.command.runner.ensure_uv_available(),
             "x_available": pyfltr.command.runner.ensure_uvx_available(),
         },

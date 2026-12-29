@@ -222,7 +222,7 @@ def _run_pipeline(
     original_sys_args: list[str] | None = None,
 ) -> PipelineOutcome:
     start_cwd_path = start_cwd if start_cwd is not None else pathlib.Path.cwd()
-    formatter, early_ctx, structured_stdout = _initialize_output(args, config)
+    formatter, early_ctx, structured_stdout = _initialize_output(args, config, start_cwd_path)
     prepared = pyfltr.cli.pipeline_targets.prepare_execution_targets(args, commands, config, start_cwd_path)
     if isinstance(prepared, pyfltr.cli.pipeline_targets.TargetPreparationExit):
         returncode = 0 if prepared.reason == "only-failed" else 1
@@ -322,6 +322,7 @@ def _run_pipeline(
 def _initialize_output(
     args: pyfltr.run_options.RunOptions,
     config: pyfltr.config.model.Config,
+    start_cwd: pathlib.Path,
 ) -> tuple[pyfltr.output.formatters.OutputFormatter, pyfltr.output.formatters.RunOutputContext, bool]:
     output_format = args.output_format or "text"
     format_source: str | None = getattr(args, "format_source", None)
@@ -336,6 +337,7 @@ def _initialize_output(
     formatter = pyfltr.output.formatters.FORMATTERS[output_format]()
 
     early_ctx = pyfltr.output.formatters.RunOutputContext(
+        start_cwd=start_cwd,
         config=config,
         output_file=output_file,
     )
@@ -351,11 +353,8 @@ def _initialize_output(
         subprocess.run(clear_cmd, check=False)
 
     quiet = bool(getattr(args, "quiet", False))
-    early_run_ctx = pyfltr.output.formatters.RunOutputContext(
-        config=config,
-        output_file=output_file,
-        commands=[],
-        all_files=0,
+    early_run_ctx = dataclasses.replace(
+        early_ctx,
         format_source=format_source,
         quiet=quiet,
         subcommand=getattr(args, "subcommand", None),

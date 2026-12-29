@@ -22,6 +22,7 @@ import pyfltr.warnings_
 class RunOutputContext:
     config: pyfltr.config.model.Config
     output_file: pathlib.Path | None
+    start_cwd: pathlib.Path
     commands: list[str] = dataclasses.field(default_factory=list)
     all_files: int = 0
     run_id: str | None = None
@@ -132,6 +133,7 @@ class JSONLFormatter:
 
     def on_start(self, ctx: RunOutputContext) -> None:
         pyfltr.output.jsonl.write_jsonl_header(
+            start_cwd=ctx.start_cwd,
             commands=ctx.commands,
             files=ctx.all_files,
             run_id=ctx.run_id,

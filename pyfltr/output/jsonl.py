@@ -1,3 +1,4 @@
+import pathlib
 import typing
 
 import pyfltr.command.completion
@@ -98,6 +99,7 @@ def build_lines(
     *,
     exit_code: int,
     commands: list[str] | None = None,
+    start_cwd: pathlib.Path | None = None,
     files: int | None = None,
     warnings: list[dict[str, typing.Any]] | None = None,
     run_id: str | None = None,
@@ -118,7 +120,10 @@ def build_lines(
                     commands,
                     files,
                     run_id=run_id,
-                    mise_active_tools=pyfltr.output.jsonl_records.collect_mise_active_tools_for_header(commands, config),
+                    start_cwd=start_cwd,
+                    mise_active_tools=pyfltr.output.jsonl_records.collect_mise_active_tools_for_header(
+                        commands, config, start_cwd
+                    ),
                     format_source=format_source,
                 )
             )
@@ -151,6 +156,7 @@ def write_jsonl_header(
     commands: list[str],
     files: int,
     *,
+    start_cwd: pathlib.Path | None = None,
     run_id: str | None = None,
     config: pyfltr.config.model.Config | None = None,
     format_source: str | None = None,
@@ -160,7 +166,9 @@ def write_jsonl_header(
         mise_active_tools = None
     else:
         mise_active_tools = (
-            pyfltr.output.jsonl_records.collect_mise_active_tools_for_header(commands, config) if config is not None else None
+            pyfltr.output.jsonl_records.collect_mise_active_tools_for_header(commands, config, start_cwd)
+            if config is not None
+            else None
         )
     pyfltr.output.jsonl_emit.emit_record(
         pyfltr.output.jsonl_records.dump_record(
@@ -168,6 +176,7 @@ def write_jsonl_header(
                 commands,
                 files,
                 run_id=run_id,
+                start_cwd=start_cwd,
                 mise_active_tools=mise_active_tools,
                 format_source=format_source,
                 quiet=quiet,

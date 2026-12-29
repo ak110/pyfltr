@@ -10,6 +10,7 @@ import pyfltr.cli.main
 import pyfltr.cli.output_format
 import pyfltr.cli.parser
 import pyfltr.cli.pipeline
+import pyfltr.command.mise
 import pyfltr.command.slow_tests
 import pyfltr.config.config
 import pyfltr.config.model
@@ -743,6 +744,35 @@ def test_build_lines_no_header_when_omitted(default_config):
     lines = pyfltr.output.jsonl.build_lines([result], default_config, exit_code=0)
     parsed = [json.loads(line) for line in lines]
     assert all(r["kind"] != "header" for r in parsed)
+
+
+def test_header_uses_work_dir(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    work = tmp_path / "project"
+    work.mkdir()
+    (work / "uv.lock").touch()
+    (work / "sample.txt").touch()
+    (work / "pyproject.toml").write_text("[tool.pyfltr]\ncargo-fmt = true\nrespect-gitignore = false\n", encoding="utf-8")
+
+    def active_tools(_config, *, cwd=None, **_kwargs):
+        return pyfltr.command.mise.MiseActiveToolsResult(status="ok", tools={"rust": []} if cwd == work else {})
+
+    monkeypatch.setattr(pyfltr.command.mise, "get_mise_active_tools", active_tools)
+    pyfltr.cli.main.run(
+        [
+            "run",
+            "--work-dir",
+            str(work),
+            "--commands=cargo-fmt",
+            "--output-format=jsonl",
+            "--no-quiet",
+            str(work / "sample.txt"),
+        ]
+    )
+    header = json.loads(capsys.readouterr().out.splitlines()[0])
+    assert header["cwd"] == str(work)
+    assert header["uv"]["lock"] is True
+    assert header["mise_active_tools"]["active_keys"] == ["rust"]
 
 
 def test_write_jsonl_header_stdout(capsys):
