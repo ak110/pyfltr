@@ -83,9 +83,11 @@ def describe_undo_skipped(result: UndoResult, *, force: str) -> dict[str, str]:
 
 
 def format_history_unreadable(history_dir: pathlib.Path, exc: Exception) -> str:
+    detail = str(exc)
+    location = "" if str(history_dir) in detail else f" {history_dir}"
     return (
-        f"履歴を読み込めません: {exc}。"
-        f"履歴ディレクトリ {history_dir} の権限と内容を確認してください。"
+        f"履歴を読み込めません: {detail}。"
+        f"履歴{location}の権限と内容を確認してください。"
         "読み込めない履歴は取り消しに使えないため、置換を取り消す場合は手動で戻してください。"
     )
 
@@ -228,7 +230,6 @@ class ReplaceHistoryStore:
                 entry["before_content"] = (file_dir / _BEFORE_FILENAME).read_text(encoding="utf-8")
             changes = file_dir / _CHANGES_FILENAME
             records = json.loads(changes.read_text(encoding="utf-8"))
-            _check_utf8(records, changes)
             if not isinstance(records, list) or len(records) != entry["records_count"]:
                 raise ValueError(f"{changes} の変更一覧が不正か、履歴の件数と一致しません")
             for record in records:
@@ -244,6 +245,7 @@ class ReplaceHistoryStore:
                     after_text=str,
                 )
             entry["records"] = records
+            _check_utf8(entry, file_dir)
         return meta
 
     def apply_replace(

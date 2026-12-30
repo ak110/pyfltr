@@ -849,7 +849,7 @@ def test_replace_unreadable_history_reports_directory(
     assert target.read_text(encoding="utf-8") == "baz bar\n"
     assert rc == 1
     err = capsys.readouterr().err
-    assert str(history_dir) in err
+    assert err.count(str(history_dir)) == 1
     assert "取り消しに使えない" in err
 
 
@@ -1425,6 +1425,9 @@ def test_replace_skips_undecodable_file_like_grep(
         ["--show-history", "ID", "-A", "0"],
         ["--list-history", "--force"],
         ["--undo", "ID", "--no-gitignore"],
+        ["--undo", "ID", "--exclude-file=test.txt"],
+        ["--undo", "ID", "--glob=*.py"],
+        ["--undo", "ID", "--from-grep=matches"],
     ],
 )
 def test_replace_rejects_conflicting_modes(
@@ -1438,7 +1441,11 @@ def test_replace_rejects_conflicting_modes(
     with pytest.raises(SystemExit) as exc:
         pyfltr.cli.main.run(["replace", *(saved_id if option == "ID" else option for option in options)])
     assert exc.value.code == 2
-    assert ("--force" if "--force" in options else options[0]) in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert ("--force" if "--force" in options else options[0]) in err
+    if "--undo" in options and not {"--list-history", "--show-history"}.intersection(options):
+        assert f"pyfltr replace --show-history {saved_id}" in err
+        assert "外してください" not in err
     assert target.read_bytes() == b"bar"
 
 
@@ -1462,7 +1469,7 @@ def test_replace_history_output(
             assert json.loads(dest.read_text(encoding="utf-8")) == json.loads(stdout)
 
 
-@pytest.mark.parametrize("damage", ["number", "empty", "relative", "pattern", "record"])
+@pytest.mark.parametrize("damage", ["number", "empty", "relative", "pattern", "record", "before"])
 def test_replace_rejects_damaged_history_before_output_or_restore(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], damage: str
 ) -> None:
@@ -1474,7 +1481,10 @@ def test_replace_rejects_damaged_history_before_output_or_restore(
     root = pyfltr.grep_.history.default_history_root() / saved_id
     path = next(root.rglob("changes.json")) if damage == "record" else root / "meta.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    if damage == "record":
+    if damage == "before":
+        data["command"]["encoding"] = "utf-7"
+        next(root.rglob("before.bin")).write_bytes(b"+2AA-")
+    elif damage == "record":
         data[0]["before_text"] = "\ud800"
     elif damage == "pattern":
         data["command"]["pattern"] = "\ud800"
@@ -1491,7 +1501,7 @@ def test_replace_rejects_damaged_history_before_output_or_restore(
     for options in (["--show-history", saved_id], ["--undo", saved_id], ["--undo", saved_id, "--force"]):
         assert pyfltr.cli.main.run(["replace", *options, "--output-format=jsonl", "--output-file", str(output)]) == 1
         err = capsys.readouterr().err
-        assert ("UTF-8" if damage in {"pattern", "record"} else "cwd") in err
+        assert ("UTF-8" if damage in {"pattern", "record", "before"} else "cwd") in err
         assert "確認してください" in err
         assert output.read_bytes() == b"keep"
         assert target.read_bytes() == second.read_bytes() == b"bar"

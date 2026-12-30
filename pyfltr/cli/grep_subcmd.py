@@ -335,7 +335,8 @@ def _collect_patterns(parser: argparse.ArgumentParser, args: argparse.Namespace)
             )
         except OSError as exc:
             parser.exit(
-                2, f"エラー: パターンファイルを読み込めません: {args.file}: {exc}。パスと読み取り権限を確認してください。\n"
+                2,
+                f"エラー: パターンファイルを読み込めません: {args.file}: {exc.strerror or exc}。パスと読み取り権限を確認してください。\n",
             )
     return patterns
 

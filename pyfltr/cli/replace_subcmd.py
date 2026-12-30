@@ -165,16 +165,19 @@ def _check_mode(parser: argparse.ArgumentParser, args: argparse.Namespace) -> No
             args.encoding = "utf-8"
         return
     mode = modes[0]
+
+    def incompatible(argument: str) -> typing.NoReturn:
+        if args.undo:
+            hint = (
+                "取り消しの試行や対象の限定には対応していません。"
+                f"置換式と対象ファイルは `pyfltr replace --show-history {args.pattern or '<ID>'}` で確認してください。"
+            )
+        else:
+            hint = f"{argument}を外してください。"
+        parser.exit(2, f"エラー: `{mode}` と{argument}は併用できません。{hint}\n")
+
     if args.replacement is not None or args.paths or (not args.undo and args.pattern is not None):
-        parser.exit(
-            2, f"エラー: `{mode}` と通常置換の位置引数は併用できません。置換パターン・置換式・対象パスを外してください。\n"
-        )
-    if args.undo and args.dry_run:
-        parser.exit(
-            2,
-            "エラー: `--undo` と `--dry-run` は併用できません。取り消しの試行には対応していません。"
-            f"置換式と対象ファイルは `pyfltr replace --show-history {args.pattern or '<ID>'}` で確認してください。\n",
-        )
+        incompatible("通常置換の位置引数（置換パターン・置換式・対象パス）")
     for name in (
         "dry_run",
         "show_changes",
@@ -200,7 +203,7 @@ def _check_mode(parser: argparse.ArgumentParser, args: argparse.Namespace) -> No
         value = getattr(args, name)
         if value is not None and value is not False and value != []:
             option = "--" + name.replace("_", "-")
-            parser.exit(2, f"エラー: `{mode}` と `{option}` は併用できません。`{option}` を外してください。\n")
+            incompatible(f"`{option}`")
 
 
 def execute_replace(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
