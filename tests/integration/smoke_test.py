@@ -75,6 +75,16 @@ _REPO_ROOT: pathlib.Path = pathlib.Path(__file__).resolve().parents[2]
 _SMOKE_DATA_ROOT: pathlib.Path = _REPO_ROOT / "tests" / "smoke_data"
 
 
+_RUN_WITH_MAX_VERSION = """
+import sys
+import pyfltr.cli.main
+import pyfltr.command.runner
+command, max_version = sys.argv.pop(1), sys.argv.pop(1)
+pyfltr.command.runner._JS_TOOL_PNPX_PACKAGE_SPEC[command] += f" <={max_version}"
+pyfltr.cli.main.main()
+"""
+
+
 _OK_STATUSES: frozenset[str] = frozenset({"succeeded", "formatted"})
 
 
@@ -115,11 +125,11 @@ def _run_pyfltr(
     *,
     no_fix: bool = False,
     archive: bool = False,
+    max_version: str | None = None,
 ) -> list[dict]:
     cmd = [
         sys.executable,
-        "-m",
-        "pyfltr",
+        *(["-c", _RUN_WITH_MAX_VERSION, command, max_version] if max_version else ["-m", "pyfltr"]),
         "run",
         f"--commands={command}",
         *([] if archive else ["--no-archive"]),
@@ -190,12 +200,14 @@ def test_tool_smoke(case: _Case, tmp_path: pathlib.Path) -> None:
 @pytest.mark.timeout(300)
 @pytest.mark.usefixtures("_disable_faulthandler_timeout")
 def test_pnpx_tools_smoke(subtests: pytest.Subtests, tmp_path: pathlib.Path) -> None:
-    for case in (
-        _Case("markdownlint", "basic", ("sample.md",), required_bins=("pnpm",)),
-        _Case("textlint", "textlint_workspace", ("sample.md",), required_bins=("pnpm",)),
-    ):
-        with subtests.test(case.tool):
-            _assert_tool_runs(case, tmp_path)
+    with subtests.test("markdownlint"):
+        _assert_tool_runs(_Case("markdownlint", "basic", ("sample.md",), required_bins=("pnpm",)), tmp_path)
+    with subtests.test("textlint"):
+        _assert_tool_runs(
+            _Case("textlint", "textlint_workspace", ("sample.md",), required_bins=("pnpm",)),
+            tmp_path,
+            max_version=os.environ.get("SMOKE_TEXTLINT_MAX_VERSION"),
+        )
     with subtests.test("markdownlintが記号を含む名前を検査する"):
         _assert_markdownlint_checks_names(tmp_path / "names")
 
@@ -239,10 +251,10 @@ def _assert_markdownlint_checks_names(workspace: pathlib.Path) -> None:
     assert records[-1]["commands_summary"]["no_issues"]["formatted"] == 1
 
 
-def _assert_tool_runs(case: _Case, tmp_path: pathlib.Path) -> None:
+def _assert_tool_runs(case: _Case, tmp_path: pathlib.Path, *, max_version: str | None = None) -> None:
     _ensure_required_bins(case)
     workspace = _prepare_workspace(case, tmp_path)
-    records = _run_pyfltr(workspace, case.tool, case.targets)
+    records = _run_pyfltr(workspace, case.tool, case.targets, max_version=max_version)
     record = _extract_command_record(records, case.tool)
     assert record is not None, f"{case.tool}: command record not found in JSONL output: {records}"
     status = record.get("status")

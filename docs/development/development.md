@@ -47,7 +47,7 @@ AGENTS.mdの「共通品質基準」が作業の対象ごとに指定するス�
     - 開発者が手元で`make update`を実行すると、GitHub ActionsとGitLab CIの設定にあるpnpmの公開待機の基準時刻（`PNPM_CONFIG_REFERENCE_TIME`）が進む。
       textlint本体だけが待機を終えた時刻に固定すると、同じコミットでCIを再実行しても依存を解決できない。
       依存も公開から24時間を過ぎたら、手元で`make update-pnpm-reference-time`を実行し、両方の設定を更新したコミットでCIを再実行する。
-      互換性試験のpnpm 10.0.0は公開待機に対応しておらず、公開直後の依存も選ぶことがある
+      互換性試験のpnpm 10.0.0は公開待機に対応していないため、使うtextlintの上限のバージョンを`.github/workflows/ci.yaml`に書いている
 - GitHub Actionsのサードパーティアクションはハッシュピン留めで固定する（`make update-actions`で更新）
 - 公式Dockerイメージのベースイメージはdigestで固定する（`make update-docker-base`で更新し、`make update`から呼び出す）
 

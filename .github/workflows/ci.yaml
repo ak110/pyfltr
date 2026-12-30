@@ -45,7 +45,13 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        pnpm-version: ["10.0.0", "latest"]
+        include:
+          # pnpm 10.0.0は公開待機に対応せず、textlintの公開途中に、まだ公開されていない依存を求めて失敗する。
+          # 依存まで公開済みのバージョンを上限にする。確かめるのはpnpmとの互換性なので、textlintの更新に合わせて上げなくてよい。
+          - pnpm-version: "10.0.0"
+            textlint-max-version: "16.2.4"
+          - pnpm-version: "latest"
+            textlint-max-version: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -73,6 +79,7 @@ jobs:
       - name: Test markdownlint and textlint with pnpx runner
         env:
           CI: "true"
+          SMOKE_TEXTLINT_MAX_VERSION: ${{ matrix.textlint-max-version }}
         run: uv run pyfltr run tests/integration/smoke_test.py --commands=pytest --no-fix --no-archive --no-cache "--pytest-args=-k=test_pnpx_tools_smoke"
 
   test:
