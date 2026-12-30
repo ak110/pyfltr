@@ -72,7 +72,7 @@ python-runner = "uvx"
 | --- | --- |
 | `"uv"`（既定） | cwdに`uv.lock`があり`uv`バイナリが利用可能なら`uv run --frozen <bin>`でプロジェクトのvenv経由で起動。いずれかが欠ける場合はdirectフォールバック |
 | `"uvx"` | `uvx <bin>`形式でPyPI最新バージョンを都度取得して起動。`uv.lock`は参照せず`{command}-version`設定とも連動しない。`uvx`shim不在時はdirectフォールバック |
-| `"direct"` | `shutil.which`で本体依存に同梱されたバイナリを直接呼ぶ |
+| `"direct"` | `PATH`から実行ファイルを探して直接起動する |
 
 cwdのuvプロジェクトに対象ツールが登録されていない場合、`uv run`側がエラーで失敗する。
 その場合はツールをプロジェクトに追加するか、`{command}-path`で明示するか、
@@ -350,7 +350,7 @@ prek = true
 prekの除外機能には依存せず、pyfltrが対象ファイルを選別して`--files`で渡す。
 `pre-commit`と同時に有効化すると同一フックを二重実行するため、pyfltrが警告を発行する。
 
-### 依存の脆弱性監査ツール（uv-audit / pnpm-audit / npm-audit / yarn-audit）
+### 依存の脆弱性監査ツール（uv-audit / pnpm-audit / npm-audit / yarn-audit） {#dependency-audit}
 
 依存パッケージの脆弱性を監査するツール群。
 それぞれパッケージマネージャー自体（uv / pnpm / npm / yarn）を直接実行し、`audit`サブコマンドを引数で付与する。

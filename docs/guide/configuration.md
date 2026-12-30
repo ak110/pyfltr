@@ -222,8 +222,8 @@ pyfltr config list --all
   今回の置換履歴だけで上限を超えても、取り消しのためにその1件を残す
 - replace-history-max-age-days : replace履歴の保存期間の上限（日数。既定: 30。0以下で期間軸の自動削除を無効化）
 - jsonl-diagnostic-limit : 1ツールあたりのdiagnostic出力件数上限（既定: 0 = 無制限）
-- jsonl-message-max-lines : `tool.message`の行数上限（既定: 30）
-- jsonl-message-max-chars : `tool.message`の文字数上限（既定: 2000）
+- jsonl-message-max-lines : `command.message`の行数上限（既定: 30）
+- jsonl-message-max-chars : `command.message`の文字数上限（既定: 2000）
 - textlint-protected-identifiers : textlint fixで破損させてはならない識別子のリスト。
   既定値は`[".NET", "Node.js", "Vue.js", "Next.js", "Nuxt.js"]`。
   詳細は[ツール別設定](configuration-tools.md#textlint-protected-identifiers)を参照
@@ -453,10 +453,7 @@ path = "uv"
 args = ["run", "--no-frozen", "--script", "~/dotfiles/scripts/my_tool.py"]
 ```
 
-uv 0.14.0以降で`UV_FROZEN=1`を設定すると、インラインメタデータ付きのスクリプトはロックファイルがないと実行に失敗する。
-この例ではロックファイルなしで実行するために`--no-frozen`を付けている。
-依存バージョンを固定する場合は、`UV_FROZEN`を一時的に解除して`uv lock --script ~/dotfiles/scripts/my_tool.py`でロックファイルを作成する。
-実行時は`UV_FROZEN=1`に戻し、`args`から`--no-frozen`を外す。
+`--no-frozen`を使う理由と依存バージョンを固定する手順は、[カスタムコマンドの実運用例](custom-commands.md)を参照。
 
 展開規則は2点。
 要素先頭が`~`または`~user`の場合は`os.path.expanduser`で展開する。

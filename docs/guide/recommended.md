@@ -248,11 +248,8 @@ pytestは`filterwarnings`を後勝ちで適用するため、`ignore`エント�
 テストファイル間の実行時間差が大きい場合でも特定ワーカーへ偏らせない。
 ランナー別の有効条件は次の通り。
 
-- `python-runner = "direct"`の指定ではpyfltrのvenv配下のpytestを直接起動するため
-  本体依存の`pytest-timeout`・`pytest-xdist`がそのまま利用できる
-- `uvx --from pyfltr2 pyfltr`を`uv.lock`不在のディレクトリで実行する標準シナリオでは、`uv`指定の前提が満たされず
-  `shutil.which`によるdirectフォールバックが発生する
-    - この場合もpyfltrの本体venv同梱のpytestが採用されるため本体依存のプラグインが有効
+- `python-runner = "direct"`では、`PATH`から見つけたpytestの環境に`pytest-timeout`と`pytest-xdist`が必要になる。
+  `uv`指定で`uv.lock`が見つからず`direct`に切り替わる場合も同じである
 - `uv`指定（既定）でcwdの`uv.lock`にpytestが登録されている場合は、
   利用者プロジェクトのvenvでpytestが解決される
     - プロジェクト側に`pytest-timeout`・`pytest-xdist`を導入する
@@ -341,15 +338,7 @@ hte = "hte"
 
 依存パッケージの脆弱性を`pyfltr`の枠組みでまとめて監査したい場合は`uv-audit`を有効化する。
 `uv audit`（uv 0.11.2以降）が`pyproject.toml`を対象にPython依存の既知脆弱性を調べる。
-サブコマンド自体は0.10.8で追加されたが、0.10.8・0.10.9は監査対象の件数を報告するのみで
-脆弱性を検出しない。
-0.10.10以降は検出するが、0.11.1までは検出時も終了コード0を返す。
-非0の終了コードを返すのは0.11.2以降である
-（[uv 0.11.2のリリースノート](https://github.com/astral-sh/uv/releases/tag/0.11.2)と
-[uv PR #18512](https://github.com/astral-sh/uv/pull/18512)）。
-pyfltrは終了コード0のツールを出力によらず成功として扱うため、0.11.2未満は実行前チェックで拒否する。
-0.10.10以上0.11.1以下で`uv-audit`を利用していた場合は、uvを0.11.2以降へ更新する。
-更新しないまま実行すると解決失敗として扱われ、`uv-audit-severity`による警告への格下げもできない。
+必要なバージョンの理由と起動前の確認は[依存の脆弱性監査ツール](configuration-tools.md#dependency-audit)を参照。
 外部脆弱性データベースへ問い合わせるためネットワーク接続が必須で結果が変動する。
 ネットワークが不安定なCIで失敗扱いを避けたい場合は`uv-audit-severity = "warning"`で警告扱いに切り替える。
 

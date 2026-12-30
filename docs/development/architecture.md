@@ -36,11 +36,11 @@ fixステージがファイルを書き換えていれば変更したファイ�
 依存は次の下位から上位への7層に整理する。
 同じ層または下位だけをimportし、
 関数内と`TYPE_CHECKING`内のimportにも同じ規則を適用する。
-サブパッケージは10個で、`command/two_step/`はコマンド実行の内部構成である。
+`command/two_step/`はコマンド実行の内部構成である。
 
 | 層 | 配置 | 責務 |
 | --- | --- | --- |
-| 汎用 | `text/`・`colloquial/`・`parsing/`・`tool_defs/`とトップレベルモジュール | フェンス走査・口語表現の検出・診断解析、`tool_types.py`の型・`tool_defs/`の登録・`tools.py`の導出定義、`diagnostics.py`の型、`rule_urls.py`のURL生成、パス・警告・実行オプション、`user_cache.py`のキャッシュルート解決、`file_lock.py`のプロセス間ロック |
+| 汎用 | `text/`・`colloquial/`・`comment_check/`・`markdown_structure/`・`pytest_plugins/`・`test_copies/`・`parsing/`・`tool_defs/`とトップレベルモジュール | フェンス走査・口語表現・コメント・Markdown構造・実装の値を写したテストのチェック、pytestのマーカー監視・診断解析、`tool_types.py`の型・`tool_defs/`の登録・`tools.py`の導出定義、`diagnostics.py`の型、`rule_urls.py`のURL生成、パス・警告・実行オプション、`user_cache.py`のキャッシュルート解決、`file_lock.py`のプロセス間ロック |
 | 設定 | `config/` | 読込・統合・検証・編集・選択・プリセット。組込みツールの値は`tools.py`から導出する |
 | コマンド実行 | `command/` | 実行要求・振り分け・プロセス管理・runner解決・対象選定、`executor.py`と`stage_runner.py`の実行制御、`execution_slot.py`の実行枠、キャッシュ判定 |
 | 出力 | `output/` | text・JSONL・SARIF・GitHub Annotations・GitLab Code Quality・TUI、診断表示・logger設定 |
@@ -385,7 +385,7 @@ Windowsで`js-runner`系の値（`direct`を除く）に解決されたツール
 - ツール×サブプロジェクトの分割は `CommandInfo.subproject_aware` フラグで個別制御する。
   プロジェクトローカル設定・モジュール解決・ロックファイルをcwd起点で読むツール
  （Python系・JS系・Rust系・.NET系のlinter/testerなど）は既定`True`。
-  リポジトリ単位で動作するツール（`typos`・`shellcheck`・`shfmt`・`pre-commit`・`prek`）は既定`False`
+  [モノレポでの動作](../guide/usage.md#monorepo)に挙げたリポジトリ単位のツールは既定`False`
 - 同一ツールのサブプロジェクト実行は`jobs`から導いた件数まで同時に開始する（`resolve_subproject_workers`）。
   同時起動したプロセス間で共有されうる永続状態を同時に使えないツールは、
   ツールごとに保存先を分けるか、保存先ごとの排他で同時利用を防ぐ。
@@ -876,8 +876,7 @@ stdout占有が起きるのは`jsonl` / `sarif` / `code-quality`かつ`--output-
 ## 実行アーカイブとファイルhashキャッシュ {#archive-and-cache}
 
 pyfltrは2系統のユーザーキャッシュ基盤を持つ。
-利用者向けの設定キーは[設定項目](../guide/configuration.md)を、OS別の既定パスは
-[トラブルシューティング](../guide/troubleshooting.md)を参照。
+利用者向けの設定キーは[設定項目](../guide/configuration.md)を参照。
 
 保存ルートは`user_cache.py`の`default_cache_root`が`platformdirs.user_cache_dir("pyfltr", appauthor=False)`で解決し、
 環境変数`PYFLTR_CACHE_DIR`で上書きできる。

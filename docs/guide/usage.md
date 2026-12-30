@@ -182,7 +182,8 @@ pyfltr list-runs [--limit N] [--output-format text|json|jsonl]
 - `json`: `{"runs":[{...}, ...]}`の単発出力
 - `jsonl`: 1件1行ストリーム（`kind: "run"`）
 
-アーカイブ未作成の環境では`(no runs)`を出力し、終了コードは0。
+履歴が空のときは、`text`では`(no runs)`、`json`では`{"runs":[]}`を出力し、`jsonl`では何も出力しない。
+いずれも終了コードは0。
 
 実行履歴と置換履歴の日時は、pyfltrが動くホストのローカル時刻で表示する。
 末尾の`+09:00`はUTCより9時間進んでいることを示す。
@@ -963,7 +964,7 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
 保存期間は`cache-max-age-hours`（既定12時間）で制御する。
 設計判断の詳細は[アーキテクチャ概要](../development/architecture.md)を参照。
 
-## モノレポでの動作
+## モノレポでの動作 {#monorepo}
 
 起点cwd配下に複数のマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を検出した場合、
 サブプロジェクト単位でツールを分割実行する（モノレポモード）。

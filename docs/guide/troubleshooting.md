@@ -170,8 +170,7 @@ pyfltr list-runs --limit=100
 pyfltr list-runs --output-format=jsonl
 ```
 
-一覧には`RUN_ID`・`STARTED_AT`・`EXIT`・`FILES`・`COMMANDS`が表示される。
-アーカイブが存在しない環境では`(no runs)`を出力する。
+一覧の列と出力形式は[list-runs](usage.md#list-runs)を参照。
 
 実行アーカイブだけを整理するには、[設定項目](configuration.md)の`archive-max-runs`（件数）、
 `archive-max-size-mb`（合計サイズ）、`archive-max-age-days`（保存日数）で上限を指定する。
