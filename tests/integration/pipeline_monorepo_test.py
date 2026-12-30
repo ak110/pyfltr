@@ -752,7 +752,7 @@ def test_monorepo_selects_extra_external_pytest_files(tmp_path: pathlib.Path, mo
         == 0
     )
     assert _pytest_call_count(mock_run) == 1
-    assert any(external.as_posix() in call.args[0] for call in mock_run.call_args_list)
+    assert any(str(external) in call.args[0] for call in mock_run.call_args_list)
 
 
 @pytest.mark.parametrize(
