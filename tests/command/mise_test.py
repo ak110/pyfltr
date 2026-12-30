@@ -126,11 +126,22 @@ def test_get_mise_active_tools_status_mise_not_found(monkeypatch: pytest.MonkeyP
     assert result.tools == {}
 
 
-def test_get_mise_active_tools_status_untrusted_no_side_effects(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+@pytest.mark.parametrize(
+    ("mise_response", "allow_side_effects", "expected_status"),
+    [
+        ((1, "", "Error: config /home/u/mise.toml is not trusted", False), False, "untrusted-no-side-effects"),
+        ((2, "", "trust rejected by user", True), True, "trust-failed"),
+        ((0, "this is not json", "", False), False, "json-parse-error"),
+        ((0, "[]", "", False), False, "unexpected-shape"),
+    ],
+)
+def test_get_mise_active_tools_error_status(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+    mise_response: tuple[int, str, str, bool],
+    allow_side_effects: bool,
+    expected_status: pyfltr.command.mise.MiseActiveToolsStatus,
 ) -> None:
-    monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
-    monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
     monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
 
     def fake_run_with_trust(
@@ -142,35 +153,12 @@ def test_get_mise_active_tools_status_untrusted_no_side_effects(
         cwd: object = None,
     ) -> tuple[int, str, str, bool]:
         del args, mise_env, config, allow_side_effects, cwd
-        return 1, "", "Error: config /home/u/mise.toml is not trusted", False
+        return mise_response
 
     monkeypatch.setattr("pyfltr.command.mise.run_mise_with_trust", fake_run_with_trust)
     config = pyfltr.config.config.create_default_config()
-    result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=False, cwd=tmp_path)
-    assert result.status == "untrusted-no-side-effects"
-    assert result.tools == {}
-
-
-def test_get_mise_active_tools_status_trust_failed(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
-    monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
-    monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
-
-    def fake_run_with_trust(
-        args: list[str],
-        mise_env: dict[str, str],
-        config: pyfltr.config.model.Config,
-        *,
-        allow_side_effects: bool,
-        cwd: object = None,
-    ) -> tuple[int, str, str, bool]:
-        del args, mise_env, config, allow_side_effects, cwd
-        return 2, "", "trust rejected by user", True
-
-    monkeypatch.setattr("pyfltr.command.mise.run_mise_with_trust", fake_run_with_trust)
-    config = pyfltr.config.config.create_default_config()
-    result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=True, cwd=tmp_path)
-    assert result.status == "trust-failed"
+    result = _testconf.real_get_mise_active_tools(config, allow_side_effects=allow_side_effects, cwd=tmp_path)
+    assert result.status == expected_status
     assert result.tools == {}
 
 
@@ -194,52 +182,6 @@ def test_get_mise_active_tools_status_exec_error_oserror(monkeypatch: pytest.Mon
     config = pyfltr.config.config.create_default_config()
     result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=False, cwd=tmp_path)
     assert result.status == "exec-error"
-    assert result.tools == {}
-
-
-def test_get_mise_active_tools_status_json_parse_error(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
-    monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
-    monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
-
-    def fake_run_with_trust(
-        args: list[str],
-        mise_env: dict[str, str],
-        config: pyfltr.config.model.Config,
-        *,
-        allow_side_effects: bool,
-        cwd: object = None,
-    ) -> tuple[int, str, str, bool]:
-        del args, mise_env, config, allow_side_effects, cwd
-        return 0, "this is not json", "", False
-
-    monkeypatch.setattr("pyfltr.command.mise.run_mise_with_trust", fake_run_with_trust)
-    config = pyfltr.config.config.create_default_config()
-    result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=False, cwd=tmp_path)
-    assert result.status == "json-parse-error"
-    assert result.tools == {}
-
-
-def test_get_mise_active_tools_status_unexpected_shape(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
-    monkeypatch.setattr("pyfltr.command.mise.get_mise_active_tools", _testconf.real_get_mise_active_tools)
-    monkeypatch.setattr("pyfltr.command.mise._MISE_ACTIVE_TOOLS_CACHE", {}, raising=True)
-    monkeypatch.setattr("shutil.which", lambda name: f"/usr/local/bin/{name}")
-
-    def fake_run_with_trust(
-        args: list[str],
-        mise_env: dict[str, str],
-        config: pyfltr.config.model.Config,
-        *,
-        allow_side_effects: bool,
-        cwd: object = None,
-    ) -> tuple[int, str, str, bool]:
-        del args, mise_env, config, allow_side_effects, cwd
-        return 0, "[]", "", False
-
-    monkeypatch.setattr("pyfltr.command.mise.run_mise_with_trust", fake_run_with_trust)
-    config = pyfltr.config.config.create_default_config()
-    result = pyfltr.command.mise.get_mise_active_tools(config, allow_side_effects=False, cwd=tmp_path)
-    assert result.status == "unexpected-shape"
     assert result.tools == {}
 
 
