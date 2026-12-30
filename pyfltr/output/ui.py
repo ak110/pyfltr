@@ -7,7 +7,8 @@ import time
 import typing
 
 from textual.app import App, ComposeResult
-from textual.widgets import DataTable, Log, TabbedContent, TabPane
+from textual.containers import VerticalScroll
+from textual.widgets import DataTable, Log, Static, TabbedContent, TabPane
 
 import pyfltr.command.core_
 import pyfltr.command.dispatcher
@@ -168,7 +169,7 @@ class UIApp(App):
                 yield DataTable(id="summary-table")
 
             for command in self._enabled_commands():
-                with TabPane(command, id=f"tab-{command}"):
+                with TabPane(command, id=f"command-{command}"):
                     yield Log(id=f"output-{command}", classes="output")
 
     def on_ready(self) -> None:
@@ -481,16 +482,13 @@ class UIApp(App):
         label = _format_errors_tab_label(len(errors), len(warnings))
 
         if not self._errors_tab_exists:
-            errors_log = Log(id="errors-log", classes="output")
-            errors_pane = TabPane(label, errors_log, id="tab-errors")
+            errors_log = Static(content, id="errors-log", markup=False)
+            errors_pane = TabPane(label, VerticalScroll(errors_log), id="tab-errors")
             await tc.add_pane(errors_pane, after="summary")
-            self._write_log("#errors-log", content)
             self._errors_tab_exists = True
             tc.active = "tab-errors"
         else:
-            errors_log = self.query_one("#errors-log", Log)
-            errors_log.clear()
-            self._write_log("#errors-log", content)
+            self.query_one("#errors-log", Static).update(content)
             tab = tc.get_tab("tab-errors")
             tab.label = label  # type: ignore[assignment]
 
@@ -511,7 +509,7 @@ class UIApp(App):
     def _update_tab_title(self, command: str) -> None:
         try:
             tc = self.query_one(TabbedContent)
-            tab = tc.get_tab(f"tab-{command}")
+            tab = tc.get_tab(f"command-{command}")
             tab.label = f"{command} *"  # type: ignore[assignment]
         except Exception:
             logging.warning(f"タブタイトル更新失敗: {command}", exc_info=True)

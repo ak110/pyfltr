@@ -181,11 +181,24 @@ targets = ["*.txt"]
         del fix_stage
         return make_command_result(command, returncode=1 if command == "failing" else 0)
 
+    cancelled: set[str] = set()
+    cancel = pyfltr.command.stage_runner.cancel_pending_futures
+
+    def track_cancel(futures: dict[concurrent.futures.Future, str], aborted: set[str]) -> None:
+        cancel(futures, aborted)
+        cancelled.update(aborted)
+
+    def on_result(result: pyfltr.command.core_.CommandResult) -> None:
+        if result.failed:
+            assert cancelled == {"follow-up"} - run_on_submit
+
+    monkeypatch.setattr(pyfltr.command.stage_runner, "cancel_pending_futures", track_cancel)
     results = pyfltr.command.stage_runner.run_stages(
         ["failing", "follow-up"],
         make_execution_context(config, [target], start_cwd=tmp_path).base,
         _execute,
         fail_fast=True,
+        callbacks=pyfltr.command.stage_runner.StageCallbacks(on_result=on_result),
     )
     return {result.command: result.status for result in results}, control.executed
 

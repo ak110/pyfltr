@@ -393,6 +393,7 @@ def test_elapsed_update_tolerates_tools_starting_and_finishing(monkeypatch: pyte
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["ruff-check", "errors"])
 @pytest.mark.parametrize(
     ("only_violations", "normal_fails", "fail_fast", "failed"),
     [
@@ -403,10 +404,13 @@ def test_elapsed_update_tolerates_tools_starting_and_finishing(monkeypatch: pyte
     ],
 )
 async def test_fix_stage_displays_final_result(
-    monkeypatch: pytest.MonkeyPatch, only_violations: bool, normal_fails: bool, fail_fast: bool, failed: bool
+    monkeypatch: pytest.MonkeyPatch, command: str, only_violations: bool, normal_fails: bool, fail_fast: bool, failed: bool
 ) -> None:
     config = pyfltr.config.config.create_default_config()
-    command = "ruff-check"
+    if command == "errors":
+        config.commands[command] = config.commands["ruff-check"]
+        config.command_names.append(command)
+        config.values["errors-fix-args"] = ["--fix"]
     config.values[command] = True
     base = pyfltr.command.core_.ExecutionBaseContext(
         config=config, all_files=[pathlib.Path("sample.py")], cache_store=None, cache_run_id=None
@@ -448,10 +452,10 @@ async def test_fix_stage_displays_final_result(
         assert ("failed" if failed else "done") in table.get_cell(command, "status")
         assert table.get_cell(command, "errors") == str(int(failed))
         tabs = app.query_one(textual.widgets.TabbedContent)
-        assert str(tabs.get_tab(f"tab-{command}").label) == (f"{command} *" if failed else command)
+        assert str(tabs.get_tab(f"command-{command}").label) == (f"{command} *" if failed else command)
         if failed:
             assert str(tabs.get_tab("tab-errors").label) == "Errors (1)"
-            lines = app.query_one("#errors-log", textual.widgets.Log).lines
+            lines = str(app.query_one("#errors-log", textual.widgets.Static).content).splitlines()
             assert len(lines) == 1 and "F821" in lines[0]
         else:
             assert not app.query("#errors-log")
