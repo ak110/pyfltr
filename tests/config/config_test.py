@@ -2116,7 +2116,9 @@ class TestErrorMessages:
         assert message is not None
         assert "登録をスキップしました" in message
         assert "ビルトインコマンド" in message
-        assert any("`custom-commands.mypy` を別名に変更" in w["hint"] for w in pyfltr.warnings_.collected_warnings())
+        hint = next(w["hint"] for w in pyfltr.warnings_.collected_warnings() if w["message"] == message)
+        assert "`custom-commands.mypy` を別名に変更" in hint
+        assert "`mypy-args`" in hint
         assert config.commands["mypy"].builtin is True
 
     def test_custom_command_invalid_definition_reports_skip(self, tmp_path: pathlib.Path) -> None:

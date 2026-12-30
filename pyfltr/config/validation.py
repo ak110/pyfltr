@@ -288,7 +288,14 @@ def register_custom_command(
         )
 
     if name in pyfltr.tools.BUILTIN_COMMANDS:
-        _skip_collision("ビルトインコマンド")
+        emit_config_warning(
+            "custom-commands",
+            message=f"カスタムコマンド `{name}` がビルトインコマンドと衝突するため、登録をスキップしました。",
+            hint=(
+                f"独自のコマンドを使う場合は `custom-commands.{name}` を別名に変更してください。"
+                f"組み込みの引数だけを変える場合は、この定義の代わりに `{name}-args` を設定してください。"
+            ),
+        )
         return
 
     if not isinstance(definition, dict):
