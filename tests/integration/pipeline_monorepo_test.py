@@ -736,23 +736,43 @@ def test_monorepo_member_uses_uv_lock_of_workspace_root(tmp_path: pathlib.Path, 
     assert {tuple(call.args[0][:4]) for call in mock_run.call_args_list} == {("uv", "run", "--frozen", "pytest")}
 
 
-@pytest.mark.parametrize(("mode", "setting"), [("fast", "pytest-fast-targets"), ("run", "pytest-always-targets")])
-def test_monorepo_selects_extra_external_pytest_files(tmp_path: pathlib.Path, mocker, mode: str, setting: str) -> None:
+@pytest.mark.parametrize("layout", ["single", "split", "unsplit"])
+@pytest.mark.parametrize("policy", ["allowed", "blocked", "excluded"])
+@pytest.mark.parametrize(
+    ("mode", "patterns"),
+    [
+        ("fast", 'pytest-fast-targets = ["check_*.py"]'),
+        ("run", 'pytest-always-targets = ["check_*.py"]'),
+        ("fast", 'pytest-fast-targets = ["quick_*.py"]\npytest-always-targets = ["check_*.py"]'),
+    ],
+)
+def test_selects_extra_external_pytest_files(
+    tmp_path: pathlib.Path, mocker, mode: str, patterns: str, layout: str, policy: str
+) -> None:
     root = tmp_path / "root"
-    _write_pyproject(root, "root", pytest_on=True, extra=f'{setting} = ["check_*.py"]')
-    _write_pyproject(root / "pkg", "pkg", pytest_on=True)
+    if layout != "single":
+        _write_pyproject(root / "pkg", "pkg", pytest_on=True)
+    if layout == "unsplit":
+        patterns += "\npytest-subproject-aware = false"
+    if policy == "excluded":
+        patterns += '\npytest-exclude = ["check_extra.py"]'
+    _write_pyproject(root, "root", pytest_on=True, extra=patterns)
     external = tmp_path / "check_extra.py"
     external.write_text("def test_extra(): pass\n", encoding="utf-8")
     proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-    assert (
-        pyfltr.cli.main.run(
-            [mode, "--work-dir", str(root), "--allow-external-paths", "--no-cache", "--no-gitignore", str(external)]
-        )
-        == 0
+    options = ["--allow-external-paths"] if policy == "allowed" else []
+    rc = pyfltr.cli.main.run(
+        [mode, "--work-dir", str(root), "--commands=pytest", *options, "--no-cache", "--no-gitignore", str(external)]
     )
-    assert _pytest_call_count(mock_run) == 1
-    assert any(str(external) in call.args[0] for call in mock_run.call_args_list)
+    warnings = [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "external-path"]
+    assert len(warnings) == (1 if policy == "blocked" else 0)
+    if policy == "allowed":
+        assert rc == 0
+        assert _pytest_call_count(mock_run) == 1
+        assert any(str(external) in call.args[0] for call in mock_run.call_args_list)
+    else:
+        assert _pytest_call_count(mock_run) == 0
 
 
 @pytest.mark.parametrize(

@@ -15,6 +15,7 @@ import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.config.selection
 import pyfltr.config.validation
+import pyfltr.paths
 import pyfltr.run_options
 import pyfltr.state.only_failed
 import pyfltr.tools
@@ -221,10 +222,14 @@ def build_pytest_base(
     full_files = pyfltr.command.targets.expand_all_files([], config, start_cwd=base_ctx.start_cwd)
 
     def _merge(current: list[pathlib.Path], full: list[pathlib.Path], values: dict[str, typing.Any]) -> list[pathlib.Path]:
-        base_files = full if _fast_globs(values) else current
-        always_files = pyfltr.command.targets.filter_by_globs(full, _always_globs(values))
+        if _fast_globs(values):
+            base_files = full
+            additional = [f for f in current if pyfltr.paths.is_external_path(f, start_cwd=base_ctx.start_cwd)]
+        else:
+            base_files = current
+            additional = pyfltr.command.targets.filter_by_globs(full, _always_globs(values))
         seen = {(base_ctx.start_cwd / f).resolve() for f in base_files}
-        return [*base_files, *(f for f in always_files if (base_ctx.start_cwd / f).resolve() not in seen)]
+        return [*base_files, *(f for f in additional if (base_ctx.start_cwd / f).resolve() not in seen)]
 
     subproject_files = dict(base_ctx.subproject_files)
     start_real = base_ctx.start_cwd.resolve()
