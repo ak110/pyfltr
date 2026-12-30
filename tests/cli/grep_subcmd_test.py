@@ -746,3 +746,13 @@ def test_grep_files_without_match_omits_unscanned_files(
     assert pyfltr.cli.main.run(["grep", *options, "bar", "none.txt"]) == 1
     if output_format == "jsonl":
         assert json.loads(capsys.readouterr().out.splitlines()[-1])["exit"] == 1
+
+
+def test_pattern_file_requires_utf8(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    patterns = tmp_path / "patterns"
+    patterns.write_bytes("検索".encode("cp932"))
+    with pytest.raises(SystemExit) as exc:
+        pyfltr.cli.main.run(["grep", "-f", str(patterns), str(tmp_path)])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "UTF-8" in err and str(patterns) in err

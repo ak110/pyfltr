@@ -33,7 +33,7 @@ def register_subparsers(subparsers: typing.Any) -> None:
         "pattern",
         nargs="?",
         default=None,
-        help="検索パターン（正規表現）。`--undo` / `--list-history` / `--show-history`時は省略可。",
+        help="検索パターン（正規表現）。`--undo` / `--list-history` / `--show-history`時は置換パターンを指定しない。",
     )
     parser.add_argument(
         "replacement",
@@ -66,10 +66,10 @@ def register_subparsers(subparsers: typing.Any) -> None:
         help="アンカー正規表現にマッチした行とその前後（`-A`/`-B`/`-C`）で定まる領域内のみ置換する。",
     )
     parser.add_argument(
-        "-A", "--after-context", type=int, default=0, metavar="N", help="`--within`領域のアンカー行の後ろN行を含める。"
+        "-A", "--after-context", type=int, default=None, metavar="N", help="`--within`領域のアンカー行の後ろN行を含める。"
     )
     parser.add_argument(
-        "-B", "--before-context", type=int, default=0, metavar="N", help="`--within`領域のアンカー行の前N行を含める。"
+        "-B", "--before-context", type=int, default=None, metavar="N", help="`--within`領域のアンカー行の前N行を含める。"
     )
     parser.add_argument(
         "-C",
@@ -87,7 +87,7 @@ def register_subparsers(subparsers: typing.Any) -> None:
         help="特定言語タイプのファイルのみ対象化する。",
     )
     parser.add_argument("-g", "--glob", action="append", default=[], metavar="PAT", help="globパターンで対象を限定する。")
-    parser.add_argument("--encoding", default="utf-8", help="ファイル読み込み・書き込み時のエンコーディング。")
+    parser.add_argument("--encoding", default=None, help="ファイル読み込み・書き込み時のエンコーディング。")
     parser.add_argument(
         "--max-filesize",
         type=int,
@@ -119,7 +119,8 @@ def register_subparsers(subparsers: typing.Any) -> None:
         metavar="PATH",
         help="grep出力JSONLを読み込み、`kind=match`のファイル集合に対象を限定する。",
     )
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--undo",
         action="store_true",
         help="保存済み履歴IDを指定してreplaceを取り消す。`pattern`位置に履歴IDを渡す。",
@@ -129,12 +130,12 @@ def register_subparsers(subparsers: typing.Any) -> None:
         action="store_true",
         help="`--undo`時、対象ファイルが手動編集されていても強制復元する。",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--list-history",
         action="store_true",
         help="保存済みreplace履歴の一覧を表示する。",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--show-history",
         default=None,
         metavar="ID",
@@ -144,8 +145,48 @@ def register_subparsers(subparsers: typing.Any) -> None:
     pyfltr.cli.grep_replace_common.add_common_output_args(parser)
 
 
+def _check_mode(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    if args.force and not args.undo:
+        parser.error("`--force` は `--undo` と併用してください。")
+    if not (args.undo or args.list_history or args.show_history is not None):
+        args.before_context = args.before_context or 0
+        args.after_context = args.after_context or 0
+        if args.encoding is None:
+            args.encoding = "utf-8"
+        return
+    mode = "--undo" if args.undo else "--list-history" if args.list_history else "--show-history"
+    if args.replacement is not None or args.paths or (not args.undo and args.pattern is not None):
+        parser.error(f"`{mode}` と通常置換の位置引数は併用できません。置換パターン・置換式・対象パスを外してください。")
+    for name in (
+        "dry_run",
+        "show_changes",
+        "fixed_strings",
+        "ignore_case",
+        "smart_case",
+        "word_regexp",
+        "line_regexp",
+        "multiline",
+        "type",
+        "glob",
+        "exclude_file",
+        "no_exclude",
+        "no_gitignore",
+        "within",
+        "after_context",
+        "before_context",
+        "context",
+        "encoding",
+        "max_filesize",
+        "from_grep",
+    ):
+        value = getattr(args, name)
+        if value is not None and value is not False and value != []:
+            parser.error(f"`{mode}` と `--{name.replace('_', '-')}` は併用できません。操作を分けてください。")
+
+
 def execute_replace(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     pyfltr.warnings_.clear()
+    _check_mode(parser, args)
     resolution = pyfltr.cli.grep_replace_common.setup_output(parser, args)
     output_format = resolution.format
     warning_scope = pyfltr.warnings_.defer_stderr() if output_format == "jsonl" else contextlib.nullcontext()
@@ -207,9 +248,9 @@ def _execute_replace(
     output_format = resolution.format
 
     if args.list_history:
-        return _execute_list_history(output_format, args.output_file)
+        return _execute_list_history(parser, args, output_format)
     if args.show_history is not None:
-        return _execute_show_history(args.show_history, output_format, args.output_file)
+        return _execute_show_history(parser, args, output_format)
     if args.undo:
         return _execute_undo(parser, args, output_format)
 
@@ -398,15 +439,16 @@ def _build_replace_guidance(
     ]
 
 
-def _execute_list_history(output_format: str, output_file: pathlib.Path | None) -> int:
+def _execute_list_history(parser: argparse.ArgumentParser, args: argparse.Namespace, output_format: str) -> int:
     store = pyfltr.grep_.history.ReplaceHistoryStore()
     entries = store.list_replaces()
     if output_format == "jsonl":
+        pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
         for entry in entries:
             pyfltr.grep_.jsonl_records.emit_replace_history(entry)
         return 0
     if output_format == "json":
-        return 0 if pyfltr.cli.grep_replace_common.print_json({"history": entries}, output_file) else 1
+        return 0 if pyfltr.cli.grep_replace_common.print_json({"history": entries}, args.output_file) else 1
     if not entries:
         with pyfltr.output.logging_.text_output_lock:
             pyfltr.output.logging_.text_logger.info("(no replace history)")
@@ -419,22 +461,28 @@ def _execute_list_history(output_format: str, output_file: pathlib.Path | None) 
     return 0
 
 
-def _execute_show_history(replace_id: str, output_format: str, output_file: pathlib.Path | None) -> int:
+def _history_error(store: pyfltr.grep_.history.ReplaceHistoryStore, replace_id: str, exc: Exception) -> int:
+    if isinstance(exc, FileNotFoundError) and exc.args == (replace_id,):
+        message = pyfltr.grep_.history.format_replace_id_not_found(replace_id, list_history="`pyfltr replace --list-history`")
+    else:
+        message = pyfltr.grep_.history.format_history_unreadable(replace_id, store.history_root / replace_id, exc)
+    sys.stderr.write(f"エラー: {message}\n")
+    return 1
+
+
+def _execute_show_history(parser: argparse.ArgumentParser, args: argparse.Namespace, output_format: str) -> int:
+    replace_id = args.show_history
     store = pyfltr.grep_.history.ReplaceHistoryStore()
     try:
         meta = store.load_replace(replace_id)
-    except FileNotFoundError:
-        sys.stderr.write(
-            "エラー: "
-            + pyfltr.grep_.history.format_replace_id_not_found(replace_id, list_history="`pyfltr replace --list-history`")
-            + "\n"
-        )
-        return 1
+    except (OSError, ValueError, LookupError) as exc:
+        return _history_error(store, replace_id, exc)
     if output_format == "jsonl":
+        pyfltr.cli.grep_replace_common.open_jsonl(parser, args)
         pyfltr.grep_.jsonl_records.emit_replace_history(meta)
         return 0
     if output_format == "json":
-        return 0 if pyfltr.cli.grep_replace_common.print_json(meta, output_file) else 1
+        return 0 if pyfltr.cli.grep_replace_common.print_json(meta, args.output_file) else 1
     with pyfltr.output.logging_.text_output_lock:
         pyfltr.output.logging_.text_logger.info(f"replace_id: {meta.get('replace_id')}")
         pyfltr.output.logging_.text_logger.info(f"saved_at: {meta.get('saved_at')}")
@@ -459,17 +507,8 @@ def _execute_undo(parser: argparse.ArgumentParser, args: argparse.Namespace, out
     except pyfltr.grep_.history.ReplaceFailure as exc:
         sys.stderr.write(f"エラー: {exc.describe(undo=f'`pyfltr replace --undo {replace_id} --force`')}\n")
         return 1
-    except FileNotFoundError:
-        sys.stderr.write(
-            "エラー: "
-            + pyfltr.grep_.history.format_replace_id_not_found(replace_id, list_history="`pyfltr replace --list-history`")
-            + "\n"
-        )
-        return 1
-    except (UnicodeDecodeError, OSError) as exc:
-        message = pyfltr.grep_.history.format_history_unreadable(replace_id, store.history_root / replace_id, exc)
-        sys.stderr.write(f"エラー: {message}\n")
-        return 1
+    except (OSError, ValueError, LookupError) as exc:
+        return _history_error(store, replace_id, exc)
 
     restored, skipped = result.restored, result.skipped
     exit_code = 1 if skipped else 0

@@ -780,7 +780,12 @@ def test_replace_show_history_missing_id_emits_guidance(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    rc = pyfltr.cli.main.run(["replace", "--show-history", "NONEXISTENT", "--output-format=jsonl"])
+    destination = tmp_path / "result.jsonl"
+    destination.write_bytes(b"keep")
+    rc = pyfltr.cli.main.run(
+        ["replace", "--show-history", "NONEXISTENT", "--output-format=jsonl", "--output-file", str(destination)]
+    )
+    assert destination.read_bytes() == b"keep"
     assert rc == 1
     err = capsys.readouterr().err
     assert "NONEXISTENT" in err
@@ -800,7 +805,26 @@ def test_replace_undo_missing_id_emits_guidance(
     assert "pyfltr replace --list-history" in err
 
 
-def test_replace_undo_unreadable_history_reports_directory(
+@pytest.mark.parametrize("mode", ["--undo", "--show-history"])
+@pytest.mark.parametrize(
+    ("filename", "data"),
+    [
+        ("meta.json", b"\xff"),
+        ("meta.json", b"{"),
+        ("meta.json", b"[]"),
+        ("meta.json", b"{}"),
+        ("changes.json", b"{"),
+        ("changes.json", b"{}"),
+        ("changes.json", b"[{}]"),
+        ("changes.json", b"\xff"),
+        ("before.bin", b"\x81"),
+        ("before.bin", None),
+    ],
+)
+def test_replace_unreadable_history_reports_directory(
+    mode: str,
+    filename: str,
+    data: bytes | None,
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -813,10 +837,16 @@ def test_replace_undo_unreadable_history_reports_directory(
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     saved_id = lines[-1]["replace_id"]
     history_dir = pyfltr.grep_.history.ReplaceHistoryStore().history_root / saved_id
-    (history_dir / "meta.json").write_bytes(b"\xff\xfe broken")
-
-    rc = pyfltr.cli.main.run(["replace", "--undo", saved_id, "--output-format=jsonl"])
-
+    path = next(history_dir.rglob(filename))
+    if data is None:
+        path.unlink()
+    else:
+        path.write_bytes(data)
+    destination = tmp_path / "result.jsonl"
+    destination.write_bytes(b"keep")
+    rc = pyfltr.cli.main.run(["replace", mode, saved_id, "--output-format=jsonl", "--output-file", str(destination)])
+    assert destination.read_bytes() == b"keep"
+    assert target.read_text(encoding="utf-8") == "baz bar\n"
     assert rc == 1
     err = capsys.readouterr().err
     assert str(history_dir) in err
@@ -1378,3 +1408,55 @@ def test_replace_skips_undecodable_file_like_grep(
     else:
         assert utf8_file.read_bytes() == "ANCHOR 日本語 bar\n".encode()
         assert cp932_file.read_bytes() == "ANCHOR 日本語 bar\r\n".encode("cp932")
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--undo", "ID", "--dry-run"],
+        ["--undo", "ID", "--list-history"],
+        ["--undo", "ID", "--show-history", "ID"],
+        ["--list-history", "--show-history", "ID"],
+        ["--list-history", "--dry-run"],
+        ["--show-history", "ID", "-F"],
+        ["--undo", "ID", "bar"],
+        ["--list-history", "foo"],
+        ["--undo", "ID", "--encoding", "utf-8"],
+        ["--show-history", "ID", "-A", "0"],
+        ["--list-history", "--force"],
+        ["--undo", "ID", "--no-gitignore"],
+    ],
+)
+def test_replace_rejects_conflicting_modes(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], options: list[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "test.txt"
+    target.write_bytes(b"foo")
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "test.txt", "--output-format=jsonl"]) == 0
+    saved_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    with pytest.raises(SystemExit) as exc:
+        pyfltr.cli.main.run(["replace", *(saved_id if option == "ID" else option for option in options)])
+    assert exc.value.code == 2
+    assert ("--force" if "--force" in options else options[0]) in capsys.readouterr().err
+    assert target.read_bytes() == b"bar"
+
+
+@pytest.mark.parametrize("output_format", ["text", "json", "jsonl"])
+def test_replace_history_output(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], output_format: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "test.txt").write_bytes(b"foo")
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "test.txt", "--output-format=jsonl"]) == 0
+    saved_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    for mode in (["--list-history"], ["--show-history", saved_id]):
+        args = ["replace", *mode, f"--output-format={output_format}"]
+        assert pyfltr.cli.main.run(args) == 0
+        stdout = capsys.readouterr().out
+        assert saved_id in stdout
+        if output_format != "text":
+            dest = tmp_path / "history"
+            dest.write_bytes(b"old")
+            assert pyfltr.cli.main.run([*args, "--output-file", str(dest)]) == 0
+            assert json.loads(dest.read_text(encoding="utf-8")) == json.loads(stdout)

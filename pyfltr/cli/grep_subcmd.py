@@ -329,6 +329,8 @@ def _collect_patterns(parser: argparse.ArgumentParser, args: argparse.Namespace)
     if args.file is not None:
         try:
             patterns.extend(pyfltr.grep_.matcher.read_pattern_file(args.file))
+        except UnicodeDecodeError as exc:
+            parser.error(f"パターンファイルを読み込めません: {args.file}: {exc}。UTF-8で保存して再実行してください。")
         except OSError as exc:
             parser.error(f"パターンファイルを読み込めません: {args.file}: {exc}。パスと読み取り権限を確認してください。")
     return patterns

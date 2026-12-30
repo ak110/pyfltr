@@ -118,8 +118,20 @@ def policy_from_config(config: pyfltr.config.model.Config) -> ReplaceHistoryPoli
     )
 
 
+def _check_fields(record: object, path: pathlib.Path, **fields: type) -> None:
+    if not isinstance(record, dict):
+        raise ValueError(f"{path} の項目がJSONオブジェクトではありません")
+    for key, expected in fields.items():
+        if not isinstance(record.get(key), expected) or (expected is int and isinstance(record[key], bool)):
+            raise ValueError(f"{path} の必須項目 `{key}` がないか型が不正です")
+
+
 def _read_meta(path: pathlib.Path) -> dict[str, typing.Any]:
     meta = pyfltr.state.json_file.read_json_object(path)
+    _check_fields(meta, path, replace_id=str, saved_at=str, command=dict, files=list)
+    _check_fields(meta["command"], path, encoding=str, pattern=str, replacement=str, dry_run=bool, fixed_strings=bool)
+    for entry in meta["files"]:
+        _check_fields(entry, path, file=str, sanitized=str, after_hash=str, records_count=int)
     pyfltr.timestamps.localize_fields(meta, "saved_at")
     return meta
 
@@ -187,9 +199,10 @@ class ReplaceHistoryStore:
 
     def load_replace(self, replace_id: str) -> dict[str, typing.Any]:
         meta_path = self._history_root / replace_id / _META_FILENAME
-        if not meta_path.exists():
-            raise FileNotFoundError(replace_id)
-        meta = _read_meta(meta_path)
+        try:
+            meta = _read_meta(meta_path)
+        except FileNotFoundError as exc:
+            raise FileNotFoundError(replace_id) from exc
         files_dir = self._history_root / replace_id / _FILES_DIRNAME
         for entry in meta.get("files", []):
             sanitized = entry["sanitized"]
@@ -201,8 +214,23 @@ class ReplaceHistoryStore:
                 ).text
             else:
                 entry["before_content"] = (file_dir / _BEFORE_FILENAME).read_text(encoding="utf-8")
-            changes_raw = (file_dir / _CHANGES_FILENAME).read_text(encoding="utf-8")
-            entry["records"] = json.loads(changes_raw)
+            changes = file_dir / _CHANGES_FILENAME
+            records = json.loads(changes.read_text(encoding="utf-8"))
+            if not isinstance(records, list) or len(records) != entry["records_count"]:
+                raise ValueError(f"{changes} の変更一覧が不正か、履歴の件数と一致しません")
+            for record in records:
+                _check_fields(
+                    record,
+                    changes,
+                    file=str,
+                    line=int,
+                    col=int,
+                    before_line=str,
+                    after_line=str,
+                    before_text=str,
+                    after_text=str,
+                )
+            entry["records"] = records
         return meta
 
     def apply_replace(
