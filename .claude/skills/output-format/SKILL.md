@@ -21,7 +21,7 @@ description: >
 警告を重複や欠落なく最終的な読み手に届ける。
 
 pyfltrは3系統のlogger（root system / `pyfltr.textout` / `pyfltr.structured`）を使い分ける。
-役割とformat別の出力先・levelの切替は`docs/development/architecture.md`の「logger 3系統と出力形式」節に集約する。
+役割は`docs/development/architecture.md`の「logger 3系統と出力形式」節、format別の出力先とlevelは`docs/guide/usage.md`の「出力形式」節と`pyfltr/output/formatters.py`を参照する。
 JSONLの`warning`レコードとして最終消費主体へ配送した実行時警告は、root loggerからstderrへ重複出力しない。
 配送が完了しなかった警告はstderrへ通知する。
 

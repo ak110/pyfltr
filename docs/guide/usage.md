@@ -229,7 +229,7 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format
   `interruption_reason`・`files`・`commands`・`cwd`）を表示する。
   続けて、経過時間の要約（`timing`）とツール別サマリ（`status` / `diagnostics` / `elapsed`）を表示する
 - `timing`は短い検証が長く終わらない理由を、他の検証の終了を待った時間とツール本体の処理時間に分けて調べるための要約である。
-  `run_elapsed`はrun全体の経過秒数、`slot_waits`は[検証の実行枠](../development/architecture.md#execution-slot)を取得するまで待った区間
+  `run_elapsed`はrun全体の経過秒数、`slot_waits`は[検証の実行枠](#execution-slot)を取得するまで待った区間
   （最初の取得の`initial`と、他の検証へ譲った後の取り直しの`reacquire`）、`slot_wait_total`は待機の合計秒数を表す。
   ツール別サマリの`elapsed`は保存された結果の処理秒数を示す。
   `started_at`と`finished_at`は時刻を記録した場合だけ表示する。

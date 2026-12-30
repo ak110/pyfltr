@@ -1,35 +1,25 @@
 # アーキテクチャ概要
 
-pyfltrの実装構造と主要な設計判断をまとめる。
+pyfltrの実装の全体像と、コードからは読み取れない設計判断・制約・公開契約をまとめる。
+個々の動作は実装とテストを参照する。
 本ページは保守・拡張に携わる開発者向け。
 利用者向けの機能解説は[CLIコマンド](../guide/usage.md)・[設定項目](../guide/configuration.md)を参照する。
 
 ## 実行パイプライン
 
-`pyfltr.cli.pipeline.run_pipeline()`が最上位エントリ。
-プロセスのcwdまたは`start_cwd`引数で明示したディレクトリを実行起点として渡す。
-TUI/非TUIの分岐はこの関数の内側で行い、パイプライン共通の前処理（ファイル展開・`--only-failed`フィルタリング・
-アーカイブ初期化など）はTUI起動より前に集約する。
+`pyfltr.cli.pipeline.run_pipeline()`が最上位エントリで、対象の展開など共通の前処理を終えてからTUI・非TUIの表示に分かれる。
+ツールは次の3段で実行する。
 
-実行ステージは次の3段で構成する。
+1. fixステージ: 自動修正を持つlinterを順に実行する（`ci`サブコマンドでは実行しない）
+2. formatterステージ: formatterを直列に実行する
+3. linter/testerステージ: 残りのlinter/testerを並列に実行する
 
-1. fixステージ: `{command}-fix-args`が定義された有効なlinterを順次`--fix`付きで実行する（`ci`サブコマンドは無効）
-2. formatterステージ: `ruff-format`・`prettier`等のformatterを直列実行する
-3. linter/testerステージ: 残りのlinter/testerを並列実行する
+fixステージと通常ステージで同じツールの結果が重なるため、最終結果は1件にまとめる。
 
-各ステージの結果は`CommandResult`に集約され、ステージ完了ごとに`archive_hook`へ渡される。
-ステージ間の中断（`--fail-fast`時の打ち切りなど）は`stage_runner`の共通ヘルパーで吸収する。
-
-fixステージの結果は同じツールの通常ステージと重複するため、成功時は最終結果へ含めず保存だけを行う。
-fixステージの失敗が残った違反だけによる場合は、formatterが後で解消しうるため、通常ステージの結果を最終結果とする。
-fixステージがファイルを書き換えていれば変更したファイルを最終結果へ加え、通常ステージの成功は`formatted`とする。
-この判定はツール定義の`fix_violation_returncode`と一致する終了コードで終わり、診断を取得でき、
-`fix_error_rules`の診断を含まない場合に限る。
-それ以外の理由でfixステージが失敗した場合と、fixステージが失敗して通常ステージでツールを実行しなかった場合は、
-同じツールの通常ステージの結果（成功・スキップを含む）へ失敗と出力を統合した1件を最終結果とし、
-表示・終了コード・`retry_command`・アーカイブへ同じ結果を渡す。
-`--fail-fast`で停止する場合もfixステージの失敗を記録し、同じツールのスキップ結果を重ねない。
-通常ステージの成功で修正処理の失敗が消えると、その失敗が利用者へ届かないためである。
+- 修正処理の失敗は、通常ステージが成功しても最終結果に残す。
+  残さないと、修正処理の失敗が利用者へ届かないためである
+- 違反が残っただけの失敗は、通常ステージの結果に置き換える。
+  後のformatterが解消しうるためである
 
 ## 層順とサブパッケージの責務 {#modules}
 
@@ -48,10 +38,7 @@ fixステージがファイルを書き換えていれば変更したファイ�
 | 検索と置換 | `grep_/` | 対象解決・走査・置換・履歴・適応的出力 |
 | CLI | `cli/` | 公開入力の解析、パイプライン、サブコマンド表示、出力形式選択 |
 
-`command`はキャッシュストア等をProtocolやコールバックで受け取り、`state`と`output`へ依存しない。
-`output`と`state`は実行結果の`command/core_.py`を参照する。
-`command/only_failed.py`の`ToolTargets`は保存診断から渡された対象を解決し、
-保存メタやdiagnosticsの読取は`state/only_failed.py`が担う。
+`command`から`state`と`output`を使う必要がある時は、Protocolやコールバックで受け取る。
 
 `__init__.py`ではre-exportせず、具体モジュールから直接importする。
 Pythonモジュールパスは、公開を明記したものを除いてCLIツールの内部実装として扱う。
@@ -79,7 +66,7 @@ flowchart LR
 - 骨組み: `textual`（TUI）・`pyyaml`（pre-commit・prek設定）
 - run_id生成: `python-ulid`
 - キャッシュルート解決: `platformdirs`
-- プロセス判定: `psutil`（`git commit`経由起動を親系列で検出し、formatterの修正がワークツリーには書き込まれる一方でインデックスには反映されない状態、すなわちMM状態の案内を出力する用途）
+- プロセスの確認と停止: `psutil`（起動元・実行枠の保持者・子孫プロセスの判定など）
 
 pre-commitとprekは同じ設定形式を使う代替実行系である。
 既存環境との互換性を保ちつつ高速な実行系を選択できるよう、双方を本体へ同梱する。
@@ -100,30 +87,16 @@ pyfltrがpytilpackへ依存すると、pytilpack側で新しいpyfltrを選べ�
 これらを移すと、不具合の是正と待ち合わせが2つのリポジトリにまたがるため対象にしない。
 pytilpackがバージョンを静的に管理するか開発依存からpyfltrを外し、かつ寄せる価値のある汎用処理が増えた場合に再検討する。
 
-### モジュール分割の方針
-
-retry系ヘルパー・`--only-failed`フィルター・パス正規化・TUI/CLI共通ヘルパーは専用モジュールへ分離し、
-各ファイルの肥大化を抑える。
-`run_pipeline()`本体は`cli/pipeline.py`に集約し、argparse構築は`cli/parser.py`に、
-エントリポイントとdispatchは`cli/main.py`に置く。
-対象の準備とpytest固有の規則は`cli/pipeline_targets.py`、保存の初期化とフックは`cli/run_storage.py`が担う。
-
-具体的な分割先と内容は[モジュール構成](#modules)を参照。
-
 ## 設定の設計判断
 
 ### 言語カテゴリによる有効化の限定
 
-`python` / `javascript` / `rust` / `dotnet`の各言語カテゴリに属するツールの既定値は無効（カテゴリキーの既定値も`false`）。
-対象外プロジェクトで意図しないツール実行が起こることを避けるため、対応する言語カテゴリキー（例: `python = true`）で
-有効化するか、`{command} = true`の個別明示が必要。
+言語別のツールは、対象外のプロジェクトで意図せず実行されないように、設定しない限り無効にする。
+プリセットが言語別のツールを含んでいても、言語カテゴリキーで許可した言語だけを有効にする。
+設定キーと優先順位は[設定項目](../guide/configuration.md)を参照。
 
-プリセットは各時点の推奨ツール構成を示すスナップショットで言語別ツールも含むが、
-カテゴリキーが`false`のままだとプリセット由来の該当ツール`true`は`false`に上書きされる。
-個別`{command} = true`は言語カテゴリ設定に関わらず最優先される。
-Python系ツール一式は本体依存に同梱されており、`uvx --from pyfltr2 pyfltr`単発で利用できる。
-JavaScript / Rust / .NET系は各言語のツールチェイン（Node.js・cargo・dotnet CLI）が前提のため、
-pyfltr本体はこれらの依存を抱えない。
+Python系ツール一式は、`uvx --from pyfltr2 pyfltr`だけで利用できるように本体依存へ同梱する。
+JavaScript / Rust / .NET系は各言語のツールチェイン（Node.js・cargo・dotnet CLI）が前提のため、本体の依存に含めない。
 
 代替案として「完全別パッケージ（`pyfltr-python`）に分離」も検討したが、リポジトリ・リリース・バージョン整合の
 複雑度が増し、利用者体験も劣るため不採用とした。
@@ -136,14 +109,10 @@ pyfltr本体はこれらの依存を抱えない。
 抑えるのは相互呼び出しが入れ子になることであり、別々の実行で同じフックが動くことは妨げない。
 二方向で呼び直しを止める位置が異なる。
 
-1. Gitのコミット時は、pre-commit・prekが登録されたフックから`pyfltr fast`を起動する。
-   pyfltrは`PRE_COMMIT=1`を検出したとき、統合をスキップしてpre-commit・prekを呼び直さない。
-
-2. `pyfltr run`ではpyfltrが有効なpre-commit・prekを起動する。
-   pyfltrは手動指定のフックIDを既存の`SKIP`に追加し、自動検出が有効なら、設定ファイルで`entry`に`pyfltr`を含むフックのIDも追加する。
-   固定のIDではなく実際のフックIDを使うため、別名で登録されたフックも除外できる。
-   `entry`に`pyfltr`が現れない間接起動は自動検出できない。
-   自動検出を無効にした場合も、手動指定か既存の`SKIP`に含まれるフックだけが除外対象になる。
+1. Gitのコミット時は、pre-commit・prekから起動された`pyfltr fast`が、pre-commit・prekを呼び直さない。
+2. `pyfltr run`では、pyfltrが起動するpre-commit・prekに、pyfltrを呼ぶフックを`SKIP`で除外させる。
+   別名で登録されたフックも除外できるように、固定のIDではなく`entry`から求めた実際のフックIDを使う。
+   `entry`に`pyfltr`が現れない間接起動は検出できないため、利用者がフックIDを指定する。
 
 コミット時の起動順を次の図に示す。
 
@@ -161,186 +130,109 @@ sequenceDiagram
     PF->>PF: ruff-format, ruff-check等
 ```
 
-判定とIDの選定は`command/precommit_guidance.py`、実行時の`SKIP`の組み立ては`command/precommit.py`を参照。
 フックの登録、使う実行系の選択、スキップ設定は[pre-commit・prekとの統合](../guide/usage.md#precommit-integration)を参照。
 
 ### 検証の実行枠 {#execution-slot}
 
-同一ホスト・同一OSアカウントで独立した検証がツールを実行する区間を、`command/execution_slot.py`の実行枠で同時に2つ（`DEFAULT_SLOTS`）までに限る。
+同一ホスト・同一OSアカウントで独立した検証がツールを実行する区間を、`command/execution_slot.py`の実行枠で同時に2つまでに限る。
 一時領域の容量・inotify上限・CPUなどの共有資源は起動ごとの`jobs`では調停できず、
 別worktree・別リポジトリから起動した検証の並列数がホスト上で積み上がるためである。
+利用者から見た動作は[同時に起動した検証の待機](../guide/usage.md#execution-slot)を参照。
 
-- `command/stage_runner.py`の`run_stages`は対象ファイルが存在し得ないツール（`command/executor.py`の`has_no_candidate_targets`）を
-  枠の取得前に実行して結果を確定し、残りのツールを`hold`の内側で実行する。
-  全ツールを回収するまで枠を保持し、途中では譲らない。
-  全ツールが対象を持たない実行は枠を取得しない。
-  枠の外で外部ツールを起動しないよう、事前実行の判定は母集合とglobで0件が確定するものに限る。
-  CLI・TUIとコミットフックからの起動は、いずれもこの関数を通るため個別の接続を要しない。
-  対象ファイルの展開・設定解決・実行アーカイブの初期化は枠の外で先に進め、TUIの結果画面での入力待ちは枠の解放後になる。
-  外部ツールを起動する処理を新設・変更する場合も`run_stages`の内側で起動し、枠の外で長い処理や入力待ちを行わない
-- 枠の内側では既存の`jobs`、ツール自身のワーカー数、サブプロジェクト分割をそのまま使う
-- 保持者記録（pid・プロセス生成時刻・cwd）のプロセスが呼出元の祖先なら、取得せずに所有を継承する。
-  検証コマンドから起動した子のpyfltrやpytest経由のpyfltrが自己待機で止まらないようにするためであり、
-  環境変数を引き継がない子孫にも働くよう、祖先の判定はプロセスツリーで行う
-    - Linuxの同一性はPID・`/proc/<pid>/stat`のstarttime・boot IDを比べて判定する。
-      祖先の列挙も同じstatのPPIDとstarttimeで親子関係をたどり、列挙中のPID再利用や親の変更がないか確かめる。
-      壁時計を含むpsutilの`create_time()`は時計補正で変化するため、識別には使わない。
-      保持者記録に`linux_start_time`がない場合は枠を継承しない。
-      枠の排他は記録の生存判定によらずOSロックで保つ
-    - WindowsとmacOSは従来の`create_time()`による判定を保つ。
-      Windowsの生成時刻は時計補正で変化しない。
-      macOSの時計補正への耐性は保証しない。
-      `create_time`を使って同一性を判定する実装でも記録を読めるよう、この値を引き続き保存する。
-      その実装では時計補正による誤判定は解消しない
-- 同じプロセスの別スレッドは別の要求として扱い、枠が全て埋まっていれば待つ。
-  同じスレッドの入れ子は再入する
-- 枠ごとにロックと保持者記録を分け、待機列は全枠で1本を共有する。
-  調停で先頭になった要求が空いている枠を取得する。
-  1つ目の枠は`execution.lock`・`execution.owner.json`、2つ目は`execution-1.lock`・`execution-1.owner.json`とする。
-  3.37.0など複数枠を扱う既存版と共存するため、要求ファイル名の複数枠の目印`m`の形式は保つ。
-  祖先の判定は空いた枠の取得より先に、全枠の保持者記録に対して行う。
-  検証コマンドから起動した子のpyfltrが空いた枠を使い、別の検証の枠を減らさないようにするためである
-- 環境変数`PYFLTR_EXECUTION_SLOTS`は枠の数を1から`DEFAULT_SLOTS`までへ下げる。
-  2件の並行で資源が不足するホストの退避手段であり、上げる指定と整数でない指定はエラーにする。
-  未設定と空白だけの値は既定値として扱う
-- 待機要求には短い調停ロックの内側で到着順の連番を割り当てる。
-  優先はCLIの `--slot-priority` またはPythonの `hold(priority=True)` から要求単位で指定し、既定は通常とする。
-  優先指定を扱う実装どうしでは、空いた枠を取得できる要求の中で優先要求を先に扱う。
-  同じ優先区分の中は登録順とし、保持中の枠は譲らせない。
-  優先の印は待機ファイルの連番と複数枠マークを変えずに記録する。
-  優先指定を扱わない2枠の実装は従来の複数枠要求として判定するため、混在しても枠数と排他は変わらないが、取得の優先順は保証しない。
-  要求ごとのOSロックで生存を判定し、取消時は回収し、異常終了後は次の走査で回収する。
-  取り消された優先要求は以後の判定に残らず、他の要求が進む
-- 待機は一定間隔の再試行で行い、待機の開始時に`execution-slot`の警告を出力する。
-  待機が10秒を超えると`SlotWaitReporter`が全保持者・待機中の要求数・完了したツール数と見込みを示せない理由を30秒ごとにtext出力へ出し、取得時に再開を出す。
-  保持者記録のプロセスが終了済みなら、その旨を併記する（保持者が強制終了するとOSはロックを解放するが記録は残るため）。
-  保持者はPID・cwd・取得時刻で示し、任意の長さを持つ`label`は連結しない（外部の呼出元が検証の引数全文を渡すと、繰り返す表示がその長さに比例するため）。
-  `label`の全文は保持者記録（`execution.owner.json`・`execution-<番号>.owner.json`）から読めるよう、ロックディレクトリを通知ごとに1回示す。
-  TUIの協調停止は待機を止めて全コマンドをスキップ扱いにし、CLIのCtrl+Cは例外として伝播する。
-  例外で抜ける場合も起動中の子プロセスを停止してから枠を解放する
-- ツールのタイムアウトは枠の取得後のツール実行だけに働く
-- ロックは`<キャッシュルート>/locks/`に置く。
-  `PYFLTR_CACHE_DIR`で保存先を変えた実行どうしは別の枠になる。
-  保持者が強制終了した場合はOSがロックを解放する
-- 待機の内訳は`hold`の`on_wait_interval`が`SlotWait`（`initial`、番号0）として通知する。
-  開始時に未完了の値、終了時に経過秒数と終了理由（`acquired`・`inherited`・`aborted`・`interrupted`・`failed`）を持つ値を1回ずつ渡す。
-  待機が無くても取得までの短い区間を通知し、待ちの無い実行と未計測を区別する。
-  入れ子の`hold`は取得しないため通知せず、祖先から所有を継承した子は`inherited`の1区間だけを通知する。
-  `run_stages`は区間を`StageCallbacks.on_slot_wait`へ渡し、CLI・TUIは実行アーカイブの`meta.json`の`slot_waits`へ逐次保存する。
-  区切りで枠を譲って取り直す実装の実行アーカイブには取り直しの区間（`reacquire`）も残るため、読取側は両方を扱う。
-  各ツールの本体区間は`run_stages`が`execute`の前後で`CommandResult.started_at`・`finished_at`へ設定する
-- 公開する外部仕様は`pyfltr.command.execution_slot`の`hold`・`read_owner`・`read_owners`・`waiter_count`と`SlotWait`・`SlotOwner`・`WaitAborted`とする。
-  保持者は最大2件になり、`read_owners`が全保持者を枠の順に、`read_owner`が1件（1つ目の枠を優先）を返す。
-  実行枠を一律に無効にする設定は設けない（`PYFLTR_EXECUTION_SLOTS`は下げる方向だけを受け付ける）。
-  明示した1〜8件のファイルに対する短い静的ツールは、ツール定義と`{command}-short-static`設定（カスタムコマンドは`short-static = true`または互換用の`--short-static`）から判定し、枠の外（最大2並列）で先に実行する。
-  整形段に枠を使うツールが残る時は、整形後にチェックする順序を保つため全体を枠内で実行する。
-  枠を取るかどうかは対象の展開後、実行対象のある段について判定する。
-  枠を使う場合と使わない場合で、実行順を決める処理とツール結果を扱う処理は共通とする。
-  実行枠が進まない障害時は、既存の挙動（`PYFLTR_CACHE_DIR`で別の保存先を指定した実行は待ち合わせない）を手段として`docs/guide/usage.md`で案内する
-- `command`層から`state`層を参照できないため、キャッシュルートの解決は最上位の`user_cache.py`、
-  ロックの基本処理は最上位の`file_lock.py`が所有する
+実装を変える時は次を守る。
+
+- 外部ツールを起動する処理は`command/stage_runner.py`の`run_stages`を通す。
+  枠を取らずに実行してよいのは、対象が無いことが確定したツールと、少数のファイルに対する短い静的チェックだけである。
+  枠を保持したまま、長い前処理や入力待ちをしない
+- 整形後にチェックする順序は、枠を待たずに実行するツールがある時も保つ
+- 検証コマンドから起動した子のpyfltrは、空いた枠があっても、枠を取得せずに祖先の所有を継承する。
+  自己待機を避け、別の検証の枠を減らさないためである。
+  環境変数を引き継がない子孫にも働くように、祖先の判定にはプロセスツリーを使う
+- 枠の排他はOSのロックで保ち、保持者記録の生存判定に依存させない。
+  強制終了した保持者のロックもOSが解放するためである
+- 例外で抜ける時は、起動中の子プロセスを止めてから枠を解放する
+- 待機の表示には、任意の長さを持つ`label`を含めない。
+  外部の呼び出し元が検証の引数全文を渡すと、繰り返す表示がその長さに比例するためである
+- 枠数を増やす設定と、実行枠を一律に無効にする設定は設けない。
+  枠が進まない障害時の退避手段は、保存先（`PYFLTR_CACHE_DIR`）を分けることとする
+
+プロセスの同一性は、LinuxではPID・`/proc/<pid>/stat`のstarttime・boot IDで判定する。
+壁時計を含むpsutilの`create_time()`は時計補正で変化するためである。
+WindowsとmacOSでは`create_time()`を使う。
+Windowsの生成時刻は時計補正で変化せず、macOSの時計補正への耐性は保証しない。
+
+保存先は別のバージョンのpyfltrと共有されるため、次の互換を保つ。
+
+- ロックと保持者記録のファイル名、待機要求のファイル名の連番と複数枠の目印`m`の形式を変えない（3.37.0など複数枠を扱う既存版と共存する）
+- 保持者記録には、Linuxでも`create_time`を書き続ける（この値で同一性を判定する実装も記録を読む）
+- 優先指定を扱わない実装と混在しても、枠数と排他は変えない（取得の優先順は保証しない）
+
+`pyfltr.command.execution_slot`の`hold`・`read_owner`・`read_owners`・`waiter_count`と`SlotWait`・`SlotOwner`・`WaitAborted`は、公開するPython APIである。
+`hold`は、同じスレッドの入れ子では再入し、別のスレッドからは別の要求として扱う。
+`on_wait_interval`へは区間の開始時と終了時に`SlotWait`を渡し、終了時の`outcome`は`acquired`・`inherited`・`aborted`・`interrupted`・`failed`のいずれかとする。
+待ちの無い実行と計測しなかった実行を区別できるように、待ちの無い取得でも通知する。
+保持者は最大2件になり、`read_owners`が全保持者を枠の順に、`read_owner`が1件（1つ目の枠を優先）を返す。
 
 ### mypyのキャッシュ保存先 {#mypy-cache}
 
-`pyfltr/command/mypy_cache.py`はpyfltrが起動する`mypy`の実効のキャッシュ保存先を決め、保存先ごとに実行を排他する。
-利用者向けの説明は`docs/guide/configuration.md`の「mypyのキャッシュ保存先」にある。
+`pyfltr/command/mypy_cache.py`は、pyfltrが起動する`mypy`の保存先を決め、保存先ごとに実行を排他する。
+利用者から見た動作は[mypyのキャッシュ保存先](../guide/configuration.md#mypy-cache)を参照。
 
-- `dispatcher._dispatch_command`が子プロセスの環境変数を組み立てた後に`apply`を呼ぶ。
-  `apply`はmypy 2.4.1の`process_options`と同じ優先順位（コマンドラインの`--cache-dir`、環境変数`MYPY_CACHE_DIR`、設定ファイルの`cache_dir`）とパスの展開で明示を判定する。
-  明示が無い場合だけ`--cache-dir`を起動部分の直後へ挿入し、排他の対象を`ExecutionParams.cache_lock_target`へ入れる
-- 利用者の明示は尊重し、上書きしない。
+- 利用者が明示した保存先は上書きしない。
   利用者が指定した共有保存先を無断で分割しないためである。
-  明示した保存先も排他の対象とし、同時利用による内部エラーを防ぐ
-- Git内の既定の保存先は、共通Gitディレクトリとサブプロジェクトの位置で候補をまとめ、worktreeの絶対パスで分ける。
-  宛先の排他中に依存の版を調べ、管理対象の候補を調べる。
-  宛先にロック領域以外のデータがない場合に限り、同じ依存を記録した候補の排他を待たずに取得し、使用可能な最も新しいキャッシュを一時ディレクトリ経由で複写する。
-  既定の保存先で起動するたびに、元のworktreeがなくなった候補で排他を取得できた場合だけ、そのデータを削除する。
-  旧方式の共有キャッシュは整理対象外とする。
-  保存先を明示しても管理対象には追加せず、既に管理している保存先を明示しても管理を解除しない。
-  既定の保存先の識別子には、鍵のパス文字列のSHA-256の先頭16桁を使う。
-  全プロジェクトで1つの保存先にしないのは、別のプロジェクトどうしが待ち合わず、同名のモジュールを持つプロジェクトどうしが互いのキャッシュを無効にしないためである
-- 排他は`_run_plain_command`が`_run_with_cache_lock`の中で取る。
-  Git内の既定先では依存の確認と複写・整理の前から実行後の記録まで保持する。
-  準備も記録も伴わない明示先などでは、プロセスの起動前から終了まで保持する。
-  同じプロセスのスレッド間は保存先ごとの`threading.Lock`で排他する。
-  プロセス間のロックはmypyの保存先の`.pyfltr-lock/mypy.lock`に置き、保持者の情報は同じ場所の`mypy.owner.json`に記録する。
-  初回の複写と古いキャッシュの削除では、ロック領域を残してデータだけを扱う。
-  mypyの実効保存先が同じなら、同じロックを使う。
-  ロックの保持中に実行枠など他のロックを待たない。
-  タイムアウトの計時は`run_subprocess`がプロセスの起動後に始めるため、排他の待ち時間を含まない
-- 別のプロセスを待つ時だけ`mypy-cache-lock`の警告を出す。
-  同じ実行のサブプロジェクトどうしの待ちは変更前の順次実行に当たるため表示しない。
-  待機区間は実行アーカイブの`slot_waits`へ記録しない（`slot_waits`は実行枠の待機区間を表す公開の欄であるため）
+  明示の判定はmypyの優先順位とパスの展開に合わせる。
+  明示した保存先も、同時利用による内部エラーを防ぐために排他する
+- 全プロジェクトで1つの保存先にはしない。
+  別のプロジェクトどうしが待ち合わず、同名のモジュールを持つプロジェクトどうしが互いのキャッシュを無効にしないためである
+- ロックの保持中に、実行枠など他のロックを待たない
+- 排他の待ち時間は、ツールのタイムアウトにも実行アーカイブの`slot_waits`にも含めない。
+  `slot_waits`は実行枠の待機区間を表す公開の欄であるためである
 - 内部エラーでの自動の再実行は組み込まない。
   終了コード2と`INTERNAL ERROR`の行は通常の阻止エラーやmypy自身の不具合でも生じ、キャッシュの競合だけを示す印にならないためである
-- コマンドラインの判定は完全な綴りの`--cache-dir`・`--config-file`だけを対象とし、argparseの省略形と`@`ファイルは対象外とする。
-  実行器（mise等）が実行時に設定する`MYPY_CACHE_DIR`はpyfltrが組み立てる環境変数から観測できないため明示として扱えない
+- 引数の省略形と`@`ファイル、実行器（mise等）が実行時に設定する`MYPY_CACHE_DIR`は、明示として扱えない制限がある
 
 ### ツール解決の失敗扱い
 
-`bin-runner` / `js-runner`によるツール起動解決は、対象ファイル0件のときは省略する。
-mise等の解決はネットワーク制約・プラットフォーム制約で失敗し得るため、
-解決不要な状況で副作用的な失敗を発生させないように早期returnする。
+mise等によるツールの解決は、ネットワークやプラットフォームの制約で失敗しうる。
+対象ファイルが無い時は、不要な失敗を起こさないように解決を省く。
 
-対象ファイルがあるにもかかわらず解決に失敗した場合は、`resolution_failed`という専用ステータスで返す。
-通常の実行失敗（`failed`）と区別することで、CIログから
-「対象0件で実行をスキップした」のか「対象はあったが解決時点で失敗した」のかを判別可能にする。
-exit code判定・`--only-failed`の対象抽出・UI表示はいずれも両者を同等の失敗系として扱う。
+対象があるのに解決できなかった結果は、通常の失敗（`failed`）と分けて`resolution_failed`とする。
+CIログから、対象が無くてスキップしたのか、対象はあったが解決できなかったのかを判別できるようにするためである。
+成否の判定では、両者を同じ失敗として扱う。
 
 ### 実行コンテキストに応じた子プロセスenvの正規化
 
-CLI起動時に`os.environ["PATH"]`の重複エントリを順序先勝ちで除去し、
-mise経由のsubprocessにはmiseが注入したtoolパスを除外したPATHを渡す。
-親PATHにmise自身のtoolエントリが見つかると、miseがtools解決をスキップしてPATH解決へフォールバックするため、
-これを避けるための対症療法である。
+親から継承した環境変数のうち、子プロセスの実行ディレクトリやrunnerと合わなくなるものは、
+起動箇所ごとに加工せず`pyfltr/command/env.py`の`build_subprocess_env`へ集約して正規化する。
+起動箇所で個別に加工すると、子プロセスを起動する箇所を追加するたびに同じ判断が必要になり、
+正規化しないまま起動する箇所が残るためである。
 
-実効runnerが`uv`のsubprocessには、継承した`VIRTUAL_ENV`を除いたenvを渡す。
-uvは実効cwdからプロジェクト環境を解決するため、実効cwdと結び付かない親の`VIRTUAL_ENV`が残ると、
-正常終了した実行にも環境不一致警告が出る。
-除去だけを行い環境パスを算出しないのは、uvの解決規則をpyfltr側へ重複実装しないためである。
-
-実行コンテキスト（実効cwdと実効runner）に結び付く親由来の環境変数は、起動箇所ごとに加工せず
-`build_subprocess_env`へ集約して正規化する。
-起動箇所で個別に加工すると、
-子プロセスを起動する箇所を追加するたびに同じ判断が必要になり、正規化しないまま起動する箇所が残る。
-詳細な判定ロジックと比較キーは`pyfltr/command/env.py`の`build_subprocess_env`を参照。
+- miseが注入したtoolパスは、mise経由の起動では`PATH`から除く。
+  親の`PATH`にmise自身のtoolエントリがあると、miseがtoolsの解決を省いて`PATH`の解決へ切り替えるための対症療法である
+- `uv`経由の起動では`VIRTUAL_ENV`を除く。
+  uvは実行ディレクトリからプロジェクト環境を決めるため、親の値が残ると、正常終了した実行にも環境不一致の警告が出る。
+  uvの解決規則をpyfltrへ重複して実装しないように、除くだけで環境のパスは求めない
 
 ### Python系ツールのpython-runner経由解決
 
-Python系ツールの`{command}-runner`既定値は`"python-runner"`とする。
-対象は言語カテゴリ`python`のruff-format / ruff-check / mypy / pylint / pyright / ty / arid / uv-sort / pytestの9ツールに、
-既定無効のbanditを加えた10ツールとする。
-`"python-runner"`はグローバル`python-runner`設定（既定`"uv"`、許容値`direct` / `uv` / `uvx`の3値）へ委譲する。
-`uv`指定ではcwdに`uv.lock`があり`uv`が利用可能な場合にプロジェクトのvenv経由で起動する。
-いずれかが欠ける場合は本体依存に同梱されたバイナリへdirectフォールバックする。
-`uvx`指定は`uv.lock`を参照せず`{command}-version`設定とも連動しない。
+Python系ツールは、利用者プロジェクトの`uv.lock`があればそのバージョンで、無ければ同梱したバイナリで動かす。
+設定値と対象のツールは[ツール別設定](../guide/configuration-tools.md)を参照。
 
-uv / uvx指定の追跡情報はJSONL headerと各commandレコードに出力する。
-commandレコードの`effective_runner` / `runner_source` / `runner_fallback`は
-「期待した解決先と実際の解決先が乖離した場合」のみ出力する（フォールバック検出用）。
-通常の解決では省略してLLM入力のトークン消費を抑え、通常時の解決状況の確認は
-`pyfltr command-info`の責務とする。
-利用者プロジェクトに対象のツールが未登録の状態で`uv run --frozen`が失敗した場合は、
-`uv add --dev "pyfltr2[python]"`を案内する警告を発行する。
+commandレコードには、期待した解決先と実際の解決先が異なる時だけ解決の情報を載せる。
+LLMが読むトークンを抑えるためであり、通常時の解決状況の確認は`pyfltr command-info`の責務とする。
 
 ### uvx既定のPython製ツール
 
-`DEFAULT_CONFIG`で`{command}-runner = "uvx"`を既定とするPython製ツールは、
-python-runnerへ委譲せず`uvx <bin>`で別環境へ解決する。
-対象はsemgrepとsqlfluffで、pyfltr本体の依存グラフには含めない。
-解決失敗時の分類は`DEFAULT_CONFIG`から導出し、runner既定値と独立したツール一覧を持たない。
-
-本分類の対象は、既定値が無効であり`python = true`でも有効化されないツールである。
-さらに、他の依存へ厳密ピンまたは上限制約を課すことを採用条件とする。
-利用者がバージョンを固定する場合は対象パッケージを利用者プロジェクトへ追加してdirect指定へ切り替えるか、
-`{command}-path`で実行ファイルを明示する。
+有効化を利用者が選び、他の依存へ厳密ピンまたは上限制約を課すPython製ツール（semgrepとsqlfluff）は、
+本体の依存グラフに含めず、`uvx`で別環境へ解決する。
+pyfltr本体や他ツールの更新を妨げないためである。
 
 ### Windowsの大規模プロジェクトでのty・arid
 
-組み込みのty・aridをプロジェクト全体に実行するときは、引用符を含むコマンドラインがUTF-16で30,000コード単位を超えると、個別のパスの代わりに実行ディレクトリ（`.`）を渡す。
-実行ファイルの絶対パスへの展開などに余裕を残し、ファイル間の重複を検出できるように実行を分割しない。
-この場合の探索範囲は各ツールの設定に従い、実行記録ではファイル引数を空にする。
-パス指定・変更分・失敗分に限定するときは範囲を広げないため省略しない。
+Windowsのコマンドラインには長さの上限がある。
+ty・aridをプロジェクト全体に実行して上限に近づく時は、個別のパスの代わりに実行ディレクトリ（`.`）を渡す。
+ファイル間の重複を検出できるように、実行は分割しない。
+この場合の探索範囲は各ツールの設定に従うため、対象を限定した実行では、範囲が広がらないように置き換えない。
 
 ### 外部コマンドの起動と実行ファイルの探索
 
@@ -358,116 +250,51 @@ pyfltrが起動したツールやラッパーが、さらに別のコマンド�
 ### Windowsの`.cmd`ラッパーの引数の上限
 
 cmd.exeの1行の上限は8,191文字で、`pnpm`などのラッパーと`node_modules/.bin`の`.cmd`を通す起動に適用される。
-`command/argument_split.py`が、上限を超える要求を対象ファイルごとに分け、dispatcherが実行方式によらず分けた要求を順に実行して`CommandResult.merge`で1つにする。
-Windowsで`js-runner`系の値（`direct`を除く）に解決されたツールと、実行ファイルが`.cmd`・`.bat`のツールだけを分ける。
-子の`.cmd`を起動する時に付く引用符と`^`も長さに数える。
-`command-timeout`は起動ごとに適用する。
-`pass-filenames = false`のツールは分けない。
+上限を超える要求は、`command/argument_split.py`で対象ファイルごとに分けて順に実行し、結果を1件にまとめる。
+子の`.cmd`を起動する時に付く引用符と`^`も、上限に数える必要がある。
 
 ### モノレポ対応
 
-起点cwd配下に複数のマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を検出した場合、
-サブプロジェクト単位でツールを分割実行する。
-検出ロジック・分類・uv workspace解釈・`uv.lock` 親方向探索は `pyfltr/command/subprojects.py` に集約する。
+起点cwd配下に複数のプロジェクトを検出すると、サブプロジェクト単位でツールを分割して実行する。
+検出の条件と動作は[モノレポでの動作](../guide/usage.md#monorepo)、実装は`pyfltr/command/subprojects.py`を参照。
 
-設計上の判断:
+検出と設定の判断は次のとおり。
 
-- 検出はマーカー（固定ファイル名`pyproject.toml`・`Cargo.toml`、globパターン`*.csproj`・
-  `*.sln`・`*.slnx`）の存在で判定する（`[tool.pyfltr]`の有無は問わない）。
-  これにより既存モノレポを
-  移行する際、各サブプロジェクトに設定追加を強いない。
-  マーカー一覧は
-  `_SUBPROJECT_MARKER_NAMES`・`_SUBPROJECT_MARKER_GLOBS`（`pyfltr/command/subprojects.py`）を
-  典拠とする。
-  `package.json`はプロジェクト境界を持たない汎用ファイルとして
-  誤検出リスクが高いため対象外とする
-- 検出結果が0件または1件の場合はモノレポモード非適用とし、従来通り単一実行する
-- ツール×サブプロジェクトの分割は `CommandInfo.subproject_aware` フラグで個別制御する。
-  プロジェクトローカル設定・モジュール解決・ロックファイルをcwd起点で読むツール
- （Python系・JS系・Rust系・.NET系のlinter/testerなど）は既定`True`。
-  [モノレポでの動作](../guide/usage.md#monorepo)に挙げたリポジトリ単位のツールは既定`False`
-- 同一ツールのサブプロジェクト実行は`jobs`から導いた件数まで同時に開始する（`resolve_subproject_workers`）。
-  同時起動したプロセス間で共有されうる永続状態を同時に使えないツールは、
-  ツールごとに保存先を分けるか、保存先ごとの排他で同時利用を防ぐ。
-  `mypy`は同じキャッシュ保存先の同時利用で内部エラーで終了するため、
-  `pyfltr/command/mypy_cache.py`が実効の保存先ごとに排他する（[mypyのキャッシュ保存先](#mypy-cache)）
-- サブプロジェクト別の設定は対象のディレクトリで `load_config(config_dir=cwd)` を解決する。
-  `pyproject.toml`を持たないサブプロジェクト（`Cargo.toml`単独・`*.csproj`単独等）は
-  `[tool.pyfltr]`の記述先が存在しない。
-  この場合、最も近い祖先の`pyproject.toml`から継承元の設定を決定する。
-  探索対象は検出済みサブプロジェクトの真の祖先で深度が最も深いものとする。
-  該当祖先が無ければ起点の設定を継承する。
-  起点と同一のCLIオーバーライドを再適用して `ExecutionBaseContext.subproject_configs` へ事前構築する。
-  ツールのON/OFF・除外・targets等をサブプロジェクト単位で尊重する
-  （継承時は継承元の値がそのまま適用される）
-- Cargo workspace root配下の登録member crateは重複実行防止のため候補集合から除外する。
-  workspace rootは`[workspace]`テーブルを持つ`Cargo.toml`で判定する。
-  除外対象は`members`glob展開結果から`exclude`glob展開結果を差し引いたディレクトリとする。
-  無登録crateは独立サブプロジェクトとして残す。
-  `.sln`・`.slnx`（.NET solution）所在ディレクトリでは、そのファイル内で登録されたプロジェクトの所在ディレクトリのみ除外する。
-  無登録csprojは独立サブプロジェクトとして残す。
-  登録member・登録プロジェクトであっても、他のマーカー（`pyproject.toml`・
-  登録csproj所在ディレクトリの`Cargo.toml`）を併有するディレクトリは、
-  対象のディレクトリ固有の設定を尊重するため除外せず独立サブプロジェクトとして残す。
-  この場合はworkspace・solutionルート側の一括実行と対象のディレクトリの個別実行が重複し得る。
-  重複を避けたい場合は対象のディレクトリへ他のマーカーを配置しない運用とする
-- 実行対象コマンドは起点と各サブプロジェクトの有効集合の和で確定する。
-  `subproject_aware=True` のツールは起点またはいずれかのサブプロジェクトで有効なら対象に含め、
-  ループ内で各サブプロジェクトの設定によりON/OFFを再判定する（親OFF・子ON、親ON・子OFFの両方向に対応）。
-  和集合判定は `config.is_command_enabled_anywhere` に集約し、コマンド一覧の確定・
-  ステージ分割（`split_commands_for_execution`）・fix段抽出（`filter_fix_commands`）で共用する
-- `subproject_aware` の判定はツール特性を表すメタ設定のため起点設定で固定する。
-  リポジトリ単位ツール（`subproject_aware=False`）のON/OFFも起点設定で固定する。
-  起点設定のON/OFFは、外部パス（起点cwd配下にない絶対パス）への適用にも用いる
-- `classify_files_by_subproject`は全ファイルを各サブプロジェクト・起点cwd・外部パスの3区分へ過不足なく分類する。
-  外部パスの判定は利用者向けの定義を実装する`pyfltr.paths.is_external_path`だけで行い、
-  サブプロジェクトへの所属の不成立を外部パスの判定に代用しない。
-  起点cwdがマーカーを持たない場合や、マーカー付きディレクトリが`subproject-exclude`・`.gitignore`で候補から外れた場合も、
-  所属の無い起点cwd内のファイルは起点cwdの区分へ入り、起点cwdの設定で起点cwdから実行する（区切り行は`# subproject: .`）
-- 親で有効でも全サブプロジェクトで無効化された場合、起点cwdで全ファイルをまとめて実行しない
- （「対象ファイル0件」と「設定による無効スキップ」を区別し、後者ではskipped結果で誤実行を抑止する）
-- ファイル所属判定は実体パスの「最深一致」で行い、ネストする子サブプロジェクト配下の
-  ファイルは親側の集合に含めない
-- 出力スキーマは現行を維持する（JSONL・SARIF・archiveでサブプロジェクト
-  識別フィールドを新設しない）。
-  サブプロジェクト境界をまたぐ実行結果は `CommandResult.merge` で
-  1件に集約し、人間向け `output` には `# subproject: <相対パス>` の区切り行のみ挿入する
-- 診断の`file`は解析境界（`pyfltr.parsing.entry.parse_errors`）で起点相対へ揃え、統合時には付け替えない。
-  通常・fix・2段階などの各実行処理は`ExecutionRequest.parse_errors`を通じてツールの実行cwd（`path_base`）と実行起点（`start_cwd`）を渡す。
-  `pyfltr.paths.to_start_relative`が相対パスを実行cwd基準で絶対化してから起点相対へ変換する。
-  起点外を指すパスは`../`相対を含めて`/`区切りの絶対パスで返す。
-  各パーサーはツール出力のパスを区切りの統一だけで返し、基準変換を持たない。
-  診断メッセージにもパスを埋め込むaridは`CommandInfo.path_resolving_parser`として同じ変換関数を受け取る。
-  一時ファイルから元ファイルへの付け替え（`file_path_remap`）は変換の後に適用し、付け替え後の値は再変換しない。
-  基準が子プロジェクト相対のまま残ると、`--only-failed`と`retry_command`が失敗ファイルを選べない
-- 対象ファイル集合（`expand_all_files`の結果）は起点内の`..`を畳み込んだ表現を保持し、起点外を指す相対パスは利用者が渡した表現のまま残す。
-  このため対象集合と診断の`file`、Gitの出力などは同じ実体でも表現が異なりうる。
-  `--only-failed`・`retry_command`・`--changed-since`を含め、対象集合のパスを別の出所のパスと比べる処理は、
-  両側を`pyfltr.paths.to_match_key`で揃えてから比べる。
-  `--changed-since`は`git diff --name-only`が返す
-  Gitリポジトリroot相対のパスを、`git rev-parse --show-toplevel`のrootで絶対化してからキーへ変換する
-- 診断を起点相対へ揃える前のバージョンが保存したアーカイブは、ツールを問わず子プロジェクト相対の診断を持つ。
-  `ArchiveStore.read_tool_diagnostics`は保存済み生出力の`# subproject:`区間ごとに解析をやり直し、
-  `file`・行・メッセージが一致する区間が1件だけの診断を起点相対へ補正して返す。
-  補正の対象はツール名で限定せず、この再解析で所属を一意に決められるかだけで定まる。
-  生出力から同じ解析結果を得られない診断（Vitestのように解析入力を別ファイルから得るツール、
-  利用者独自のパターンなど）は一致区間が無いため保存値のまま返る。
-  区間を一意に決められない診断は変えず、保存ファイルも書き換えない。
-  診断を起点相対で保存する実装はrunの`meta.json`へ`diagnostic_paths: start-relative`を書き、このキーを持たないrunだけを補正の対象にする。
-  起点相対で保存したrunを補正すると、起点直下の診断を同じ位置・メッセージを持つ子の診断と取り違えるためである。
-  診断のbasenameや末尾一致で所属を推測する案は、子プロジェクト間で同じ相対名を持つファイルを誤選択するため採らない
-- `subprocess.Popen` へのcwd切り替えは引数渡しのみで実現する。
-  `os.chdir()` を
-  サブプロジェクトループで使うとプロセスcwdが並列実行中の他ツールへ干渉するため、
-  cwd依存処理（mise・git・ファイル走査・snapshot等）は明示引数で起点cwdを取得する形に統一する
-- `uv workspace` のmemberではcwd直下に `uv.lock` がない場合のみworkspace rootまで
-  親方向探索を許可する。
-  無関係な祖先ディレクトリは越境しない
-- サブプロジェクトループ全体を警告重複の抑止スコープとする。
-  スコープ内では`emit_warning`の同一`source`・`message`組と、
-  `add_filtered_direct_file`の同一`path`・`reason`組を1件だけ保持する。
-  独立したプロジェクト間で同一文言を発行する既存仕様と、
-  不在ターゲット件数に基づく終了判定を維持するため、スコープ外は重複を許容する
+- `pyproject.toml`などのマーカーの存在だけで検出し、`[tool.pyfltr]`の有無は問わない。
+  既存モノレポを移行する際、各サブプロジェクトに設定追加を強いないためである。
+  `package.json`は、プロジェクト境界を持たない汎用ファイルで誤検出しやすいため、マーカーにしない
+- Cargo workspaceの登録member crateと.NET solutionの登録プロジェクトは、一括実行と重複するため独立させない。
+  他のマーカーも持つディレクトリは固有の設定を尊重して独立させ、一括実行との重複は許容する
+- 起点と子のどちらか一方だけで有効なツールも実行する。
+  有効判定を箇所ごとに書かず、`config/selection.py`の`is_command_enabled_anywhere`を共用する
+- ツールが起点では有効でも全サブプロジェクトで無効な時は、起点で全ファイルをまとめて実行しない。
+  サブプロジェクトの境界をまたぐ誤実行を防ぐためである
+- リポジトリ単位で動かすツールは、起点の設定だけで有効・無効を決める。
+  分割の可否はツールの特性であり、サブプロジェクトの設定では変えないためである
+- `uv.lock`を親方向に探すのは、uv workspaceのmemberに限る。
+  無関係な祖先のプロジェクトのロックファイルを使わないためである
+- どのサブプロジェクトにも属さないことを、起点の外にあることの判定に使わない。
+  起点の中にあって所属の無いファイルは、起点の設定で実行する
+
+実行の判断は次のとおり。
+
+- 同じツールが複数のサブプロジェクトで同時に動くため、共有する永続状態を同時に使えないツールは、
+  保存先を分けるか、保存先ごとに排他する（例: [mypyのキャッシュ保存先](#mypy-cache)）
+- 作業ディレクトリは引数で渡し、`os.chdir()`を使わない。
+  プロセスのcwdを変えると、並列に実行中の他のツールへ干渉するためである
+- 同じ文言の警告は、サブプロジェクトの繰り返し全体で1件にまとめる。
+  独立したプロジェクト間で同じ文言を発行する仕様と、不在ターゲットの件数に基づく終了判定を保つため、この範囲の外では重複を許容する
+
+パスの扱いは次のとおり。
+
+- 出力スキーマには、サブプロジェクトの識別情報を加えない。
+  診断の`file`は、子プロジェクト相対のまま残すと`--only-failed`と`retry_command`が失敗ファイルを選べないため、
+  解析した時点で起点相対へ揃え、結果を統合する時には付け替えない
+- 対象ファイルの集合は、起点の外を指す相対パスを利用者が渡した表現のまま持つ。
+  診断やGitの出力など出所の異なるパスとは表現が異なりうるため、両側を`pyfltr.paths.to_match_key`で揃えてから比べる
+- 子プロジェクト相対の診断を保存していたバージョンのアーカイブは、読み取る時に起点相対へ補正する。
+  起点相対で保存したrunを補正すると別の子の診断と取り違えるため、`meta.json`の`diagnostic_paths`で補正の要否を見分ける。
+  ファイル名や末尾の一致で所属を推測する案は、同じ相対名を持つファイルを誤って選ぶため採らず、所属を一意に決められない診断は変えない
 
 サブプロジェクト単位で繰り返す処理へ警告を追加する場合は、次の手順で件数を計測する。
 
@@ -491,17 +318,7 @@ Windowsで`js-runner`系の値（`direct`を除く）に解決されたツール
 
 ### pytest用の実行基盤（fast置換と常時追加）
 
-`pytest-fast-targets`を持つ設定がある場合、fast実行ではpytestだけが位置引数・`--changed-since`に依らない母集合を使う。
-fast実行は`fast`サブコマンドと、`--commands`にfastトークンを含む実行を指す。
-`pytest-always-targets`を持つ設定がある場合は、fastに限らずpytestの母集合へプロジェクト全域から同設定のglobに一致したファイルを加える。
-`run_pipeline`はプロジェクト全域を走査した集合からpytest用の`ExecutionBaseContext`を別に作成し、
-`ExecutionBaseContext.pytest_base`へ保持する。
-`dispatcher.execute_command`はpytestの実行時だけ`ExecutionContext.base`をこの基盤へ差し替える。
-`_prepare_execution_params`は`pytest_fast_targets_active`が真の基盤で、対象globを`pytest-fast-targets`へ置き換える。
-`pytest_always_targets_active`が真の基盤では、対象globの結果へ`pytest-always-targets`に一致するファイルを和集合として加える。
-`ExecutionContext.all_files`がサブプロジェクト分だけを返す契約は差し替え後の基盤でも保たれる。
-指定を持たない設定（起点か各サブプロジェクト）の集合は差し替え前と同じものを保持する。
-`--only-failed`で失敗ファイルと対象の交差を取るときは、`pytest-always-targets`の一致ファイルも候補へ加える。
+`pytest-fast-targets`と`pytest-always-targets`を使う実行では、pytestにだけ、プロジェクト全域から選んだ対象を持つ別の実行基盤を渡す。
 
 却下した代替案:
 
@@ -511,28 +328,12 @@ fast実行は`fast`サブコマンドと、`--commands`にfastトークンを含
 - 全コマンドへ全域の集合を渡す案。
   formatterとlinterの範囲まで広がる
 
-### `ExecutionParams.targets`と`CommandResult.target_files`の下流の流れ
+### `ExecutionParams.targets`と`CommandResult.target_files`の意味
 
-両フィールドは実際に処理対象となったファイル集合を表す。
-値の意味を変える差し替えを禁じ、意味論的な整合性を保つ必要がある。
-下流の流れは次のとおり。
-
-- `ExecutionParams.targets`
-    - キャッシュキー計算（`state/cache.py`の`compute_key`）
-    - fix時のargv組み立て（`command/textlint_fix.py`）
-- `CommandResult.target_files`
-    - キャッシュエントリのシリアライズ・復元（`state/cache.py`）
-    - `retry_command`再構成と失敗集合との交差（`state/retry.py`の`build_retry_command`・`filter_failed_files`）
-    - dispatcher側の設定処理（`command/dispatcher.py`の`_run_plain_command`と`_with_targets`が
-    `ExecutionParams.targets`から値を設定する）
-    - サブプロジェクト結果統合時の和集合再構成（`command/core_.py`の`CommandResult.merge`）
-
-マスク済み一時パスなど値の意味を変える差し替えが必要な場合の代替手段は次の2つ。
-
-- `ExecutionParams.cache_commandline`: キャッシュキー計算用の元パス基準commandline
-- `ExecutionParams.file_path_remap`: 一時パスから元パスへの変換辞書
-
-両フィールドは元パス基準でキャッシュキーとJSONL診断出力を安定化させるために設ける。
+両フィールドは、実際に処理対象となったファイルの集合を表し、一時パスなど意味の異なる値へ差し替えない。
+キャッシュキー、修正時の引数、`retry_command`、サブプロジェクトの結果の統合が、同じ意味を前提に読むためである。
+一時パスを使う実行では、キャッシュキーと診断を元のパスで安定させるために、
+`ExecutionParams.cache_commandline`と`ExecutionParams.file_path_remap`へ対応を渡す。
 
 ### 専用実行方式の追加
 
@@ -553,85 +354,44 @@ dispatcherの`execute_command`はこの登録表を使い、通常実行とfix�
 
 ### 完了判定 {#completion}
 
-対象到達と実行完了の判定は、`pyfltr/command/completion.py`の`evaluate_completion`が1回の実行につき1度だけ導出する。
-`summary`の`completion`・`files_reached`・`completed_commands`・`incomplete_commands`はこの値を返す。
-`run_pipeline`がearly exitを含む全ての終了箇所で導出し、出力文脈を通してJSONLへ渡す。
-出力側では判定条件を書かない。
+終了コードと完了区分は役割を分ける。
+終了コードは診断・formatterによる書き換え・ツール失敗を表す既存の契約であり、
+完了区分は、指定したチェックが対象へ到達して評価を終えたかを表す。
+このため、診断を検出して終了コードが1の実行も`completed`になり、
+一部の対象が不在のまま他の対象のチェックが成功した実行は、終了コード0でも`incomplete`になる。
 
-対象ファイルが無いためのスキップ（`CommandResult.not_applicable`）を未完了に数えるのは、`--commands`でコマンド名を明示した場合だけとする。
-未指定時の全コマンド実行では対象の言語を持たないツールのスキップが常に生じ、未完了に数えると区分が常に`incomplete`となって判断に使えないためである。
+判定は`pyfltr/command/completion.py`の`evaluate_completion`だけが行い、出力側では判定条件を書かない。
 
-pytestの変更影響選択が正常に終わり、影響するテストが無いと判定して起動しなかった結果（`CommandResult.evaluated_without_launch`）を、
-実行したファイルが0件でも完了に数える。
-選択の範囲までは到達して評価を終えており、`not_applicable`の対象なしスキップとは異なるためである。
-サブプロジェクトの結果の統合では、他の結果がすべて同じ判定か対象なしの場合に限ってこの値を保つ。
-`run`・`run-for-agent`の位置引数で個々のテストファイルを指定した場合が対象となる。
-対応する起動方式でpytestの実際の除外を観測し、設定ファイルの`addopts`の`-m`だけで全テストを除外したと確認できたときに限り、理由付きのスキップとする。
-ディレクトリだけの指定、CLI・環境変数によるフィルターの指定、ほかの収集処理による除外には適用しない。
-テストそのものは実行されていないため、終了コードが0でも完了一覧には含めない。
-`--fail-fast`・中断によるスキップと、対象があるのにツールを起動できなかったスキップは明示の有無によらず未完了とする。
-
-数値終了コードと完了区分は役割を分ける。
-終了コードは診断・formatterによる書き換え・ツール失敗を表す既存の契約である。
-完了区分は指定したチェックが対象へ到達して評価を終えたかを表す。
-診断を検出して終了コードが1になった実行も完了区分は`completed`となり、
-一部の対象が不在のまま他の対象のチェックが成功した実行は終了コード0でも`incomplete`となる。
-
-判定の入力は実行アーカイブではなく、パイプラインが保持する最終`CommandResult`列とする。
-通常段の結果をキャッシュから復元する場合、修正段で計測した時間がなければ通常段の結果をアーカイブへ保存しない。
-例えばtextlintの修正段が全ファイルを省いたときは、その段の中間結果だけが履歴に残ることがある。
-したがって履歴の各ツールの行が最終結果を含むとは限らない。
+- 対象が無いためのスキップを未完了に数えるのは、`--commands`でコマンド名を明示した時だけとする。
+  全コマンドの実行では対象の言語を持たないツールのスキップが常に生じ、数えると区分が常に`incomplete`となって判断に使えないためである
+- 変更の影響を受けるテストが無いと判定してpytestを起動しなかった結果は、完了に数える。
+  選択の範囲までは到達して評価を終えているためである
+- 設定のマーカー指定で全テストが除外された結果は、完了に数えない。
+  テストそのものは実行されていないためである
+- 判定には、パイプラインが持つ最終結果を使い、実行アーカイブを使わない。
+  結果をキャッシュから復元した時など、アーカイブには中間結果だけが残ることがあるためである
 
 ### retry_command
 
-対象のツール1件を再実行するshellコマンド文字列で、`command`レコードに埋め込む。
-構成要素は次の3点。
+失敗したツール1件を、元と同じサブコマンドとオプションで再実行するshellコマンドである。
 
-- 起動プレフィックス: 次の順に判定する。
-  `uvx`経由の場合は、配布名が実行ファイル名と異なるため`uvx --from pyfltr2 pyfltr`を返す。
-    - `python -m pyfltr`で起動した場合は、使用中のPythonを指定したモジュール起動を返す
-    - 親プロセスを読める場合（Linuxの`/proc/self/status`）は、親が`uv run`なら`uv run pyfltr`を、`uvx`（`uv tool uvx`・`uv tool run`を含む）なら`uvx`経由を返す
-    - 親プロセスを読めない場合（macOS・Windows）と親から判別できない場合は、uvが起動時に設定する環境変数`UV`があり、
-    実行環境がuvキャッシュの`archive-v0`配下の一時環境か、受領記録`uv-receipt.toml`を持つ`uv tool install`の環境なら`uvx`経由を返す。
-    それ以外はargv basename（取れなければ`pyfltr`）を返す
-    - `uvx`経由の前置きはpyfltrの配布名だけを指定し、起動時に`uvx`へ渡した版指定やオプションは保持しない
-- ベーステンプレート: `RunOptions.retry_arguments`が解析済みのオプションから組み立て、`--commands`値を対象のツールへ差し替え、位置引数を除去する
-- ターゲット: 失敗したファイルを絶対パスで末尾に追加する。
-  `resolution_failed`では診断のない未評価のファイルも再実行するため、そのツールの元の対象全体を使う
-
-このため`pyfltr ci`失敗時の`retry_command`に`pyfltr run`が混入してfixステージが暴発することは無い。
-キャッシュ復元結果（`cached=True`）では`retry_command`を埋めない。
-生成対象は`CommandResult.needs_rerun`が真の結果（`status`が`failed`・`warning`・`resolution_failed`のいずれか）に限る。
+- 起動時のサブコマンドを保つ。
+  `pyfltr ci`の失敗に`pyfltr run`を案内すると、fixステージが動いてファイルを書き換えるためである
+- `uvx`経由では、配布名が実行ファイル名と異なるため`uvx --from pyfltr2 pyfltr`とする。
+  起動時に`uvx`へ渡したバージョン指定やオプションは再現しない
+- 解決に失敗したツールでは、診断の無い未評価のファイルも再実行する必要があるため、元の対象全体を渡す
 
 ### `--only-failed`
 
-直前runで失敗したツールを再実行する。
-`pyfltr/state/only_failed.py`の`apply_filter()`がツールごとに対象を決める。
+直前のrunで失敗したツールとファイルだけを再実行する。
 
-- 解決失敗や診断から失敗ファイルを特定できない場合は、現在の対象全体を使う（`mode="fallback"`）
-- それ以外は失敗ファイルと現在の対象の交差を使う（`mode="files"`）。
-  交差が空のツールは対象から除く
-- 現在の対象ファイル一覧は位置引数`targets`と`--changed-since`を適用した後の一覧である
-- 直前runは、`ArchiveStore.list_runs()`の新しい順で、実行起点（`RunSummary.cwd`）が現在の`start_cwd`と
-  同じ最初のrunを採用する。
-  実行起点の比較は`pyfltr/paths.py`の`is_same_location()`で行い、実行起点を記録していないrunと、
-  完了していない（`finished_at`の無い）runは候補から除く。
-  並行して実行中のrunはツール結果が揃っておらず、失敗したツールが無いと誤判定しうるためである
-  `--from-run latest`も同じ規則で解決し、前方一致・完全一致の`--from-run`だけが別の実行起点のrunを参照できる
-- 早期終了の警告と再実行開始の表示は、参照したrunの実行起点を併記し、参照先の取り違えに利用者が気付けるようにする
-- 失敗ツール・失敗ファイルはアーカイブのtoolメタとdiagnosticsから抽出する
-- 直前runが存在しない、失敗ツールが無い、ターゲット交差が空となった場合は、理由と対処を
-  `source="only-failed"`の警告として発行して成功終了（rc=0）する。
-  JSONL出力でもheader・warning・summaryを出力する。
-  text_loggerのINFOだけではJSONL出力（textはWARN以上）へ理由が届かないため、警告として発行する
-- モノレポ分割実行では、`command/only_failed.py`の`ToolTargets.resolve_files()`が対象のサブプロジェクトの対象ファイル一覧
-  （`ExecutionContext.all_files`）を受け取る。
-  `files`モードではこの一覧と交差させ、
-  起点cwd全体で抽出した失敗ファイル集合を所属しないサブプロジェクトへ渡さない。
-  `fallback`モードではサブプロジェクト単位の一覧をそのまま返す
-
-フィルタリングは`run_pipeline`内のファイル展開直後・archive/cache初期化前に行う。
-今回のrunのrun_id/cache_storeに影響させないため。
+- 参照するrunは、実行起点が同じで、結果が確定したものに限る。
+  実行中や中断したrunはツールの結果が揃っておらず、失敗したツールが無いと誤判定しうるためである
+- 参照先の取り違えに利用者が気付けるように、表示には参照したrunの実行起点を添える
+- 再実行の対象が無い時は、理由と対処を警告として発行し、成功で終える。
+  ログのINFOではJSONL出力へ理由が届かないためである
+- 診断から失敗ファイルを特定できない時は、取りこぼさないように現在の対象全体を使う
+- 対象の限定は、今回のrunの記録に影響させないように、アーカイブとキャッシュの初期化より前に行う
 
 ## 出力フォーマット {#output-formats}
 
@@ -663,312 +423,129 @@ pyfltr自身が実装するツール（`colloquial-check`など）の標準出�
 
 ### LLM向けガイダンス
 
-JSONLはLLMエージェントが入力として読むケースが多いため、失敗時の次アクションと修正ヒントを明示的に同梱する。
-`summary.guidance`・`command.hints`はいずれも英語で記す（トークン効率と汎用性のため）。
-粒度・性質の異なる2種で使い分ける。
-
-各フィールドの役割は粒度・性質で使い分ける。
-フィールド単位の意味は自己説明性を優先する方針のため、別途のドキュメント記述は持たない。
-
-- `command.hints`: ruleごとの修正ヒント短文の辞書（ruleの識別子→1文ヒント）。
-  textlintコマンドの場合は`messages[].col`キーで`col`/`end_col`が累積位置である旨の仕様も同梱する。
-  空の場合はフィールドごと省略する
-- `command.hint_urls`: ruleごとのドキュメントURL辞書（ruleの識別子→URL）。
-  URLを生成できたruleのみ含み、空の場合はフィールドごと省略する
-- `summary.applied_fixes`: fixステージ・formatterステージで実際にファイル内容が変化した対象のパス一覧（ソート済み）。
-  変化がなかった場合は省略される
-- `summary.guidance`: ツールの失敗、`formatted`、または空でない`applied_fixes`があるときに付与する英語の配列。
-  パイプライン全体の次アクションをbullet配列で示す。
-  `resolution_failed`がある場合は、`command.message`と、あれば`tool-resolve`警告を確認し、原因を解消して元の対象全体で再実行するよう案内する。
-  それ以外の失敗では`command.retry_command`の参照と、`run_id`があれば`--only-failed`での再実行を案内する。
-  書き換えはツール単体では失敗に数えず、実行全体の終了コードに応じて案内する。
-  既定の`ci`は書き換えだけでも失敗し、`run`や`ci --exit-zero-even-if-formatted`は書き換えだけなら成功する。
-  `warning`のみで`failed`/`resolution_failed`が0件のケースでは付与しない（警告はパイプライン失敗を伴わないため）
-- `warning`レコードの`hint`: 個別の警告の対処。
-  警告の本文（`msg`）とは別のキーで持つ。
-  テキスト表示のwarnings節とstderrでは`pyfltr.warnings_.format_warning_text`が本文に続けて
-  対処を連結した文字列を用い、どの出力先でも対処が欠けないようにする
+JSONLはLLMエージェントが読むことが多いため、失敗時の次の操作と修正のヒントを同梱する。
+`summary.guidance`と`command.hints`は、トークン効率と汎用性のため英語で記す。
+ルールごとの修正ヒントは`command.hints`、パイプライン全体の次の操作は`summary.guidance`とし、対象の範囲が異なるため名前を分ける。
+フィールドの意味は名前から分かるようにし、文書では個別に説明しない。
 
 ### command.hints / hint_urls 集約
 
-修正ヒントとルールドキュメントURLは`diagnostic`本体に含めず、`command`レコードの`hints` / `hint_urls`辞書に集約する。
-キーはrule IDで、形式は`<plugin>/<rule>`または単一rule名。
-textlintコマンドの場合のみ、`hints`に`messages[].col`参照記法のキーで`col`/`end_col`の累積位置仕様を追加する。
-
-集約は先勝ちで行う。
-複数の`diagnostic`レコードで同一ruleに異なるhintが現れた場合は最初の値を採用し、
-debugログを出力する。
-
-`hint_urls`はURLを生成できたruleのみ含み、空であればフィールドごと省略する。
-`hints`もヒントが1件も無ければフィールドごと省略する。
-JSONL本体・`tool.json`のいずれもキー名を`hint_urls` / `hints`（アンダースコア）で統一する。
-JSON consumerが`record["hint_urls"]`等へドット記法アクセスできるようにするため、ハイフンは採用しない。
+修正ヒントとルールのURLは、同じ内容を診断ごとに繰り返さないように、`command`レコードの辞書へ集約する。
+JSONを読む側が`record["hint_urls"]`等へドット記法でもアクセスできるように、キー名にはハイフンでなくアンダースコアを使う。
 
 ### summary.commands_summary の0件省略
 
-`summary.commands_summary`配下の統計フィールドは、状態判定に使う項目と付加情報で省略規則を使い分ける。
-
-- 常時出力（0件でも省略しない）: `succeeded` / `formatted` / `skipped` / `failed` / `warning`。
-  特に`failed`/`warning`は0件であること自体がエラーなし / 警告なし判定に直結するため、省略は不可
-- 0件で省略する: `resolution_failed`。
-  ツール解決が成功する通常プロジェクトでは常に0件となる付加情報のため
-
-`warning`は`{command}-severity = "warning"`設定またはツール固有の一時障害分類によって失敗結果が
-`status="warning"`に格下げされたものを集計する（パイプライン全体exit codeには影響しない）。
-ツール起動自体に失敗したケース（`resolution_failed` / `timeout_exceeded`）は`severity`の影響を受けない。
-実行時警告（`kind:"warning"`レコード）の件数は`commands_summary`の外の条件付きキー`warnings`で表し、
-1件以上のときだけ出力する。
-`commands_summary.needs_action.warning`とは集計対象が異なる。
+`failed`と`warning`は、0件であること自体がエラーや警告の無い判定になるため、0件でも省略しない。
+`resolution_failed`は、通常のプロジェクトでは常に0件となる付加情報のため、0件なら省略する。
 
 ### summaryレコードのフィールド順序
 
 LLMが上から読み下したときに「結論→集計→指摘総数→警告件数→ガイダンス→ファイル情報」の流れで
 把握できる順序に揃える。
-
-- 必須キー: `kind` → `exit` → `completion` → `files_reached` → `completed_commands` → `incomplete_commands` →
-  `commands_summary` → `diagnostics`
-- 条件付きキー: `warnings` → `guidance` → `applied_fixes` → `fully_excluded_files` → `missing_targets`
-
-コマンド単位の集計（statusカテゴリ別件数およびコマンド総数 `total`）は `commands_summary` 配下に集約し、
-`total` は `no_issues` / `needs_action` の末尾へ置く。
-指摘総件数 `diagnostics` はコマンド単位の集計ではなく `commands_summary` の外に並べる。
-完了判定の4キーは終了コードと並ぶ結論として`exit`の直後に置く（定義は[完了判定](#completion)を参照）。
+[完了判定](#completion)の4キーは、終了コードと並ぶ結論として`exit`の直後に置く。
 
 ### テスター失敗時の生出力併記
 
-テスター（`command_type == "tester"`）はリンター・フォーマッターと異なり、診断1件が
-`assert`の等価比較や例外メッセージの要約に留まり、失敗原因の特定に生出力（スタックトレース・
+テスターの診断は`assert`の比較や例外メッセージの要約に留まり、失敗原因の特定に生出力（スタックトレースや
 xdistワーカークラッシュの詳細等）を要することが多い。
-このためtext/TUI/JSONLの3出力方式
-いずれも、テスター失敗時は診断一覧の有無にかかわらず生出力を併記する設計とする
-（linter・formatterは従来どおり診断が有れば生出力を省略する）。
+このため、text・TUI・JSONLのいずれでも、テスターの失敗時は診断の有無にかかわらず生出力を併記する。
 
-CI（GitHub Actions）では`--output-format=github-annotations`使用時、text出力の生出力
-併記部分に`::`を含む行があるとワークフローコマンドとして誤解釈される恐れがある。
-そのためGitHub公式の`::stop-commands::<token>` / `::<token>::`で該当ブロックを囲む
-（`pyfltr/output/render.py`の`_write_raw_output`）。
+GitHub Actionsでは、生出力に`::`を含む行があるとワークフローコマンドとして誤解釈される恐れがある。
+`--output-format=github-annotations`では、GitHub公式の`::stop-commands::`で生出力を囲む。
 
-CIワークフロー側では実行アーカイブ（`PYFLTR_CACHE_DIR`配下）を`if: failure()`条件で
-`actions/upload-artifact`によりジョブ成果物として保存する構成を推奨する。
-生出力併記だけでは
-JSONL側のsmart truncationで長大な出力が切り詰められる場合があり、アーカイブ成果物化により
-切り詰め分も含めた全文を事後参照できる。
-
-### heartbeat出力
-
-heartbeatは長時間実行中の生存確認をJSONLストリームへ追加する。
-監視は`pyfltr/output/heartbeat.py`、書き込みと最終出力時刻は`pyfltr/output/jsonl_emit.py`が担う。
-レコード生成は`pyfltr/output/jsonl_records.py`、開始と停止は`pyfltr/cli/pipeline.py`に置く。
-利用者向けの条件とレコードの読み方は[CLIコマンド](../guide/usage.md#jsonl)を参照。
+JSONLでは長大な生出力が切り詰められる場合がある。
+CIでは、全文を事後参照できるように、失敗時に実行アーカイブ（`PYFLTR_CACHE_DIR`配下）をジョブの成果物として保存する構成を推奨する。
 
 ### smart truncationとアーカイブ復元
 
-JSONL側で次の上限を適用する（`pyproject.toml`で調整可能）。
+JSONLの切り詰めは、全文を実行アーカイブへ保存できた時だけ行う。
+復元できない情報の欠落を防ぐためである。
 
-- `jsonl-diagnostic-limit`: 1ツールあたりの出力上限（集約前の個別指摘の合計で判定）。
-  既定`0`（無制限）
-- `jsonl-message-max-lines`: `command.message`（生出力末尾）の行数上限。
-  既定`30`
-- `jsonl-message-max-chars`: `command.message`の文字数上限。
-  既定`2000`
-
-切り詰めの可否はアーカイブ書き込み成功フラグで判定する。
-書き込み成功時のみ切り詰めを適用し、失敗時は全文をJSONLに出力する（復元不能な情報欠落の防止）。
-fixステージと通常ステージを区別する必要があるため、判定単位はステージごとのCommandResult単位とする。
-
-`command.message`の切り詰めはハイブリッド方式で行う。
-書式は「先頭ブロック + 中略マーカー `\n... (truncated)\n` + 末尾ブロック」。
+`command.message`は、先頭と末尾を残して中間を省く。
 冒頭にエラー要約を出力するツール（editorconfig-checker等）と、末尾にスタックトレースを出力するツール
-（pytest・mypy等）の双方を取りこぼさない狙いがある。
-ただし、文字数上限がマーカーの長さ以下の場合は、マーカーを付けずに末尾だけを上限まで残す。
-
-`--quiet`指定時はheaderレコードを`run_id`・`commands`・`files`へ縮約する。
-`run-for-agent`は常に既定有効で、エージェント検出用の環境変数がある環境では実行系全体で既定有効となる。
-成功時commandレコードも抑止する。
+（pytest・mypy等）の双方を取りこぼさないためである。
 
 ### SARIF / GitHub Annotation / Code Quality
 
-`severity`からの変換マップ。
+外部のCIサービスが読む値のため、次の対応と位置の意味を公開契約とする。
 
-- SARIF level: `error`→`"error"` / `warning`→`"warning"` / `info`→`"note"` / 未設定→`"warning"`
-- GitHub Annotation: `error`→`::error` / `warning`→`::warning` / `info`→`::notice` / 未設定→`::warning`
-- Code Quality: `error`→`"major"` / `warning`→`"minor"` / `info`→`"info"` / 未設定→`"minor"`
+| pyfltrの`severity` | SARIFの`level` | GitHub Annotation | Code Qualityの`severity` |
+| --- | --- | --- | --- |
+| `error` | `error` | `::error` | `major` |
+| `warning` | `warning` | `::warning` | `minor` |
+| `info` | `note` | `::notice` | `info` |
+| 未設定 | `warning` | `::warning` | `minor` |
 
-診断位置の契約は`pyfltr.diagnostics.ErrorLocation`が持つ。
-`line`と`col`は1起点、`end_line`は診断範囲の最終行を含む値、`end_col`は1起点・終端排他とする。
-ツールが返す終了位置は範囲末尾の次の位置を指す場合があり、範囲が行末で終わると次行が渡される。
-終了列が次行の先頭（1起点で1）を指し、終了行が開始行より後にある場合、
-`_to_inclusive_end_position`が終了行を直前の行へ補正し、診断範囲の最終行として格納する。
-補正前の終了列は次行上の値であり、直前行の終端列をツール出力から算出できないため、
-終了行を補正する場合は`end_col`を省略する。
-行と列を1つの関数が組で返すため、開始行の渡し違いで両者が別の行を指す事態が成立しない。
-各出力形式は補正済みの値を消費するため、形式側で行の包含・排他を変換しない。
+Code Qualityの仕様は5段階だが、pyfltr側に対応情報が無く過大評価を避けるため、上位の`critical`と`blocker`は使わない。
 
-列を出力してよいかの判定は`pyfltr.output.positions.is_publishable_column`へ集約する。
-SARIFとGitHub Annotationsが同じ関数を用いるため、両形式の列ガードは常に一致する。
-Code Qualityは列を出力しないため対象の関数を使わない。
+行と列は1起点とし、終了行は範囲の最終行を含み、終了列は範囲に含まない次の位置を指す。
+ツールが返す終了位置は次行の先頭を指すことがあるため、診断を取り込む時に1度だけ補正し、出力形式ごとには変換しない。
+補正すると終了列は算出できなくなるため、省く。
 
-SARIFの`region`は正規化済みの開始位置に加え、診断が保持する終了行・終了列を
-`endLine`・`endColumn`へ反映する。
-列は1起点・終端排他とする。
-
-Code Qualityの仕様は5段階（`info` / `minor` / `major` / `critical` / `blocker`）だが、
-pyfltr側に対応情報が無く過大評価を避けるため上位2段階は使わない。
-
-Code Qualityの`location`は`lines.begin`に加え、診断が終了行を保持する場合に`lines.end`を出力する。
-Code Climate仕様の行範囲は両端を含むため、`begin`補正後の値より前の終了行は範囲として成立せず出力しない。
-列は開始列・終了列とも出力しない。
-GitLabの取り込み実装は`location.lines.begin`と
-`location.positions.begin.line`だけを参照し、列を保持するフィールドを読まないためである
-（`lines`が優先され、欠落時のみ`positions`へフォールバックする）。
-列を伝えるには`lines`を`positions`へ置き換える必要があり、読まれない情報のために
-開始行の表現をフォールバック側へ移すことになるため採らない。
-`lines.end`もGitLabは読まないが、Code Climate仕様が定める行範囲の表現であり、
-`lines.begin`の表現を変えずに追加できる。
-
-GitHub Annotationのプロパティは`file` / `line` / `endLine` / `col` / `endColumn` / `title`の順に積む。
-終了位置は診断が保持する場合のみ出力する。
-列は1起点・終端排他の値を無変換で渡す。
-GitHubの仕様は列の起点だけを定め終端の包含・非包含を明示しないため、SARIFと同じ保持値を
-渡して形式間の突合を成立させる。
-生ログ視認用に本文へ前置する`{file}:{line}[:{col}]:`はログビューアーでの判読を目的とする
-別契約であり、列ガードと終了位置を適用しない。
-`title`は`{tool}: {rule}`形式（ruleが無ければtool名のみ）。
-本文は仕様に沿って`%`/改行をパーセントエンコードする。
-
-Code Qualityの`fingerprint`はtool・file・line・col・rule・msgをタブ区切りで連結した文字列の
-SHA-256全桁を採用する。
-同一指摘の重複統合に足るユニーク性を確保しつつ、配置順の変化に頑強にする。
+- SARIFとGitHub Annotationは、同じ条件で同じ列の値を出力する。
+  GitHubの仕様は終了列を範囲に含むかを明示しないため、SARIFと同じ値を渡して形式間で突合できるようにする
+- GitHub Annotationの本文の先頭に付ける位置は、ログビューアーで人が読むための表示であり、この契約の対象外とする
+- Code Qualityは列を出力しない。
+  GitLabの取り込み実装は`location.lines.begin`と`location.positions.begin.line`だけを参照し、列を読まない。
+  列を伝えるには`lines`を`positions`へ置き換える必要があり、読まれない情報のために
+  開始行の表現をフォールバック側へ移すことになるため採らない
+- Code Qualityの`lines.end`もGitLabは読まないが、Code Climate仕様が定める行範囲の表現であり、
+  `lines.begin`の表現を変えずに追加できるため出力する
+- Code Qualityの`fingerprint`は、診断の内容だけから求める。
+  同じ指摘を重複なく統合でき、出力の順が変わっても値が変わらないようにするためである
 
 ### logger 3系統と出力形式 {#logger}
 
-pyfltrは3系統のloggerを使い分ける。
+構造化出力が標準出力を使う時に、ほかの出力を同じ出力先へ書かないように、loggerを3系統に分ける。
 
-- root（system logger）: stderrへ設定エラー・アーカイブ初期化失敗などを送出する
-- `pyfltr.textout`: 人間向けテキスト出力（進捗・詳細・summary・warnings・`--only-failed`案内）
-- `pyfltr.structured`: 構造化出力（JSONL / SARIF / Code Quality）
+- root（system logger）: 設定エラーやアーカイブ初期化の失敗などを標準エラー出力へ出す
+- `pyfltr.textout`: 人間向けのテキスト出力（進捗・詳細・summary・warningsなど）
+- `pyfltr.structured`: 構造化出力（JSONL・SARIF・Code Quality）
 
-`pyfltr.textout`のformat別振る舞い（`pyfltr.output.logging_.configure_text_output`で設定）。
+形式ごとの出力先は[CLIコマンド](../guide/usage.md)の「出力形式」、設定する処理は`pyfltr/output/formatters.py`を参照。
 
-| `output_format` | `output_file` | text stream | text level |
-| --- | --- | --- | --- |
-| `text`（既定） | 任意 | stdout | INFO |
-| `github-annotations` | 任意 | stdout | INFO |
-| `jsonl` | 未指定 | stderr | WARN |
-| `jsonl` | 指定 | stdout | INFO |
-| `sarif` | 未指定 | stderr | INFO |
-| `sarif` | 指定 | stdout | INFO |
-| `code-quality` | 未指定 | stderr | INFO |
-| `code-quality` | 指定 | stdout | INFO |
-
-`pyfltr.structured`のhandler設定（`pyfltr.output.logging_.configure_structured_output`で設定）。
-
-- `jsonl` / `sarif` / `code-quality` + `--output-file`未指定 → `StreamHandler(sys.stdout)`
-- `jsonl` / `sarif` / `code-quality` + `--output-file`指定 → `FileHandler(output_file, mode="w", encoding="utf-8")`
-- `text` / `github-annotations` → handler未設定（構造化出力は発生しない）
-
-JSONL出力へ`warning`レコードとして配送した警告はroot loggerからstderrへ重複出力しない。
-構造化出力への書き込みが完了しなかった警告は保留スコープの終了時にstderrへ出力し、警告自体を失わない。
-stderrへ出力する警告は、`hint`を持つ場合に本文へ対処を連結した形で出力する。
-
-stdout占有が起きるのは`jsonl` / `sarif` / `code-quality`かつ`--output-file`未指定時のみ。
+警告は、重複も欠落もなく読み手へ1回届ける。
+JSONLの`warning`レコードとして届けた警告は標準エラー出力へ重ねて出さず、構造化出力への書き込みが完了しなかった警告は標準エラー出力へ出す。
 
 ## 実行アーカイブとファイルhashキャッシュ {#archive-and-cache}
 
-pyfltrは2系統のユーザーキャッシュ基盤を持つ。
-利用者向けの設定キーは[設定項目](../guide/configuration.md)を参照。
-
-保存ルートは`user_cache.py`の`default_cache_root`が`platformdirs.user_cache_dir("pyfltr", appauthor=False)`で解決し、
-環境変数`PYFLTR_CACHE_DIR`で上書きできる。
-置換履歴と[検証の実行枠](#execution-slot)のロックも同じルートの配下に置く。
-プロジェクトローカルにキャッシュを生成しない方針を採用するのは、`.gitignore`運用の負担を増やさず、
-複数プロジェクト横断での参照を可能にするため。
+どちらもプロジェクト内には保存せず、ユーザーのキャッシュ領域に置く。
+`.gitignore`運用の負担を増やさず、複数のプロジェクトを横断して参照できるようにするためである。
+設定キーは[設定項目](../guide/configuration.md)を参照。
 
 ### 実行アーカイブ
 
-エージェント連携時にJSONL出力のsmart truncationで除外された情報やツール生出力を事後参照可能にする。
-`list-runs`/`show-run`サブコマンドは本アーカイブを単一の真実源とする。
+JSONLで切り詰めた情報やツールの生出力を、後から参照できるようにする。
+`list-runs`と`show-run`は、このアーカイブだけを情報源とする。
 
 run_idにはULIDを採用する。
 タイムスタンプ由来で辞書順ソート＝時系列順ソートとなり`list-runs`の実装が簡潔になる、
 人が見たときに新旧の判別がしやすい、十分な衝突耐性を持つ、の3点が選定理由。
 
-自動クリーンアップは世代数（`archive-max-runs`）・合計サイズ（`archive-max-size-mb`）・
-保存期間（`archive-max-age-days`）の3軸で制御する。
-いずれかの閾値を超過した時点で、基準時刻（完了したrunは`finished_at`、完了記録の無いrunは`started_at`）の古い順に削除する。
-長い実行は完了した時点で最新の世代になり、終了後の参照に使える保持期間を持つ。
-各設定値に0以下を指定すると対象の軸の自動削除が無効化される。
+オプトイン化（既定無効）は、エージェント連携時のUXを損なうため却下した。
+既定値は有効とし、自動削除で肥大化を抑える。
 
-実行中のrunは`runs/<run_id>.lock`のロックを保持し、どの軸でも削除しない（世代数と合計サイズの計数には含める）。
-ロックはrunディレクトリより先に取得し、`finalize_run`か、例外で抜けた場合の`release_run`で解放する。
-保護の判定は保存側（`state/archive.py`）だけが行い、CLI・フック・TUIの呼出元は個別の保護を実装しない。
-強制終了したrunはOSがロックを解放するため、保存済みの内容を参照できる状態のまま、保持上限で通常どおり回収される。
-共通のクリーンアップ（`state/retention.py`）は稼働中判定と基準時刻を呼出元から受け取り、
-置換履歴は従来どおりディレクトリ名の順と作成時刻で判定する。
-ロックを確認しない実装と保存先を共有すると、その実装のcleanupが実行中のrunを削除し得る。
-
-`meta.json`の`slot_waits`は[検証の実行枠](#execution-slot)の待機区間の一覧で、区間の開始時に未完了の要素を、終了時に完了した要素を保存する。
-強制終了したrunにも開始済みの区間が未完了のまま残る。
-`slot_waits`キーを持たないrunは待機区間を計測しなかった実行の記録であり、読み取り側は空の一覧（計測したが区間なし）や0秒と区別して未計測として返す。
-各ツールの`tool.json`は保存した結果の処理秒数を`elapsed`に持つ。
-`started_at`・`finished_at`は、それぞれ対応する時刻を記録した場合だけ保存する。
-修正段でツールを起動した場合は、その時間と時刻を`fix_stage`へ別に保存する。
-修正段でツールを起動し、通常段をスキップしたり通常結果をキャッシュから復元したりした場合は、通常段の時刻を保存せず、`elapsed`を`null`とする。
-修正段が全対象を省略した場合は、ツールを起動していなくても中間結果に省略の処理秒数と時刻が付く。
-`fix_stage`は付かない。
-通常段をキャッシュから復元し、その復元結果を保存しない場合、アーカイブにはこの中間結果だけが残る。
-`show-run`は`state/runs.py`の`summarize_timing`でrun全体の経過・待機の合計・未完了の区間数を求め、
-確定しない値は`null`とする。
-並行したツールの`elapsed`の合計はrun全体の経過と一致しないため合算しない。
-`meta.json`の更新は一時ファイルからの置き換えで行い、実行中のrunを読む`show-run`へ書きかけの内容を見せない。
-
-書き込みはツール実行結果を受け取った直後の独立フックとして提供し、TUI・非TUI・
-JSONL stdout有無のいずれでも発生する。
-JSONL stdoutストリーミングとは独立した仕組みにすることで、どちらか一方を切り替えても他方が失われない。
-
-既定は有効。
-`--no-archive`または`archive = false`設定で無効化できる。
-オプトイン化（既定無効）は却下した。
-エージェント連携時のUXを損なうため、既定有効＋自動削除で肥大化を抑える設計とした。
-
-アーカイブの診断は`output/jsonl_records.py`の`aggregate_diagnostics`で集約して保存する。
-ヒントとURLも同じ処理で辞書へ集約し、JSONL出力と診断の表現を共有する。
+- 自動削除は、完了したrunを完了時刻の古い順に扱う。
+  長い実行も、終了後に参照できる保持期間を持てるようにするためである
+- 実行中のrunは、OSのロックで見分けて削除しない。
+  保護の判定は保存側（`state/archive.py`）だけが行い、呼び出し元ごとの保護は実装しない。
+  強制終了したrunのロックはOSが解放するため、保存済みの内容は参照でき、保持上限で通常どおり回収される。
+  ロックを確認しない実装と保存先を共有すると、その実装が実行中のrunを削除しうる
+- 保存は表示から独立させ、TUIやJSONLの出力を切り替えても失われないようにする
+- `meta.json`は一時ファイルからの置き換えで更新し、実行中のrunを読む`show-run`へ書きかけの内容を見せない
+- `slot_waits`キーを持たないrunは、待機区間を計測しなかった記録である。
+  読み取る時は、待機区間が無い記録や0秒と区別する。
+  区切りで枠を譲っていた実装の記録には、取り直しの区間（`reacquire`）も残る
+- 並行したツールの`elapsed`は、合計してもrun全体の経過と一致しないため合算しない
 
 ### ファイルhashキャッシュ
 
-同じ入力に対するツール再実行をスキップし、エージェント連携時の待ち時間と無駄な再計算を削減する。
-対象は「ファイル間依存を持たず、設定ファイルもCWDでのみ解決するlinter」に限り、
-`CommandInfo.cacheable=True`で明示する（現状はtextlintのみ）。
+同じ入力に対するツールの再実行を省き、エージェント連携時の待ち時間と再計算を減らす。
+古い結果を返さないことを優先し、結果を左右する入力を全て確定できるツールと実行だけを対象とする（現状はtextlintのみ）。
+使う規則やバージョンを確定できない実行、外部の設定を参照しうる引数を持つ実行は対象にしない。
+設定のJavaScriptや規則の本体は、キャッシュの判定のためには実行しない。
 
-キャッシュキーには次の要素をsha256で連結する。
-
-- ツール固有: ツール名・実効コマンドライン・fix段かlint段か・構造化出力の設定値
-- 入力依存: 対象ファイル群のsha256・ツール固有設定ファイル群のsha256
-- 互換性: pyfltrのMAJORバージョン
-
-textlintは本体・規則・プリセットと、依存する規則の実効バージョンをキーに含める。
-通常段では、同じファイルでもチェックする範囲が変わるため、CLIと設定ファイルの `exclude-fence-under` を合わせた見出しの集合もキーに含める。
-規則の設定と名前はtextlintが使うloaderで解釈する。
-設定のJavaScriptや規則本体はキャッシュキーを求める段階では実行しない。
-規則の依存はNodeの `require` と `import` の両方で解決し、読み込むファイルが異なる場合は両方の依存を調べる。
-導入先や版を確定できないrunnerや設定では、修正段・通常段ともにキャッシュを読み書きしない。
-設定の `textlint-args` と `textlint-extend-args` を合わせた引数が `--rules-base-directory` と実行先の `node_modules` の2要素だけなら、
-解決できた版を基に通常段の結果を再利用できる。
-修正段の省略と通常段の確認キーは使わない。
-CLIの追加引数で同じ探索先を指定した場合は再利用しない。
-
-ヒット時はツール実行をスキップして`CommandResult`を完全復元し、`cached=True`/`cached_from=<ソースrun_id>`を設定する。
-通常段がキャッシュヒットし、修正段でツールを起動していた場合は、修正段の時刻と所要時間を含む結果をアーカイブに書き込む。
-修正段でツールを起動していなければ復元した通常結果は書き込まず、`retry_command`も出力しない。
-
-`<cache_root>/cache/<tool>/<hash>.json`形式で保存する。
-クリーンアップは期間軸（既定`cache-max-age-hours=12`）のみ。
-サイズ・世代数の軸は採用しない（短期破棄前提でストレージ暴発リスクが小さいため）。
-
-既定は有効。
-`--no-cache`または`cache = false`設定で無効化できる。
-
-次の種類はキャッシュ対象外とし、`CommandInfo.cacheable=False`のままにする。
+次の種類は対象外とし、`CommandInfo.cacheable=False`のままにする。
 
 - 書き込み型formatter: ヒット時にファイルの書き換えが省かれ、ファイルの状態と結果が一致しなくなるため
 - tester: 対象ファイル以外のソース・設定・環境に依存し、依存解析かプロジェクト全体のhashを要するため
@@ -976,60 +553,42 @@ CLIの追加引数で同じ探索先を指定した場合は再利用しない�
 - 外部参照linter（`shellcheck`・`actionlint`）: `source`文や再利用可能なワークフローなどの外部参照を含みうるため
 - 階層型設定を参照するlinter（`ec`・`markdownlint`・`typos`）: 階層型の設定解決を静的に列挙しきれないため
 
-対象のツールでも、追加引数に`--config`・`--ignore-path`を含む実行は外部の設定を参照しうるため、キャッシュしない（`pyfltr/command/cache_policy.py`の`is_cacheable`）。
+削除は保存期間だけで行う。
+短期の破棄が前提で容量が膨らむ恐れが小さいため、サイズと世代数の上限は設けない。
 
 ## grepの適応的出力
 
-`pyfltr.grep_.adaptive`は全マッチを受け取り、text・json・jsonlごとの実際の直列化長を測って結果表現を選ぶ。
-結果部分の既定予算は10,000文字とし、header・warning・summary・guidanceは予算へ含めない。
-ファイル名や拡張子には依存せず、ファイル単位の件数表示へ切り替えたときの削減量が大きい順に高密度ファイルを縮約する。
-予算内の低密度ファイルはマッチ本文を維持し、全ファイルを件数だけへ縮約する前に混在形式を選ぶ。
-混在形式でも収まらない場合は、全ファイルの件数表示、各ファイルからラウンドロビンで代表マッチを選ぶ形式の順に縮約する。
+エージェントの検出環境では、検索結果が長い時に自動で縮約する。
+通常のCLI表示と、明示された件数・プレビュー・集計の指定の意味は変えない。
 
-CLIのエージェント検出環境では自動縮約を既定値として有効にする。
-通常のCLI表示と、明示された件数・プレビュー・集計指定は従来の意味を維持する。
-JSONLは選択した`output_mode`をheaderへ確定してから出力する必要があるため、grepに限り全検索結果をバッファリングする。
-`replace --from-grep`は対象集合の完全性を必要とするため、`output_mode`が`full`以外のJSONLを拒否する。
+- 縮約はファイル名や拡張子で決めず、実際の出力の長さで決める
+- JSONLは選んだ`output_mode`をheaderに書いてから出力する必要があるため、grepに限り全検索結果をバッファリングする
+- `replace --from-grep`は対象が全て揃っている必要があるため、縮約したJSONLを拒否する
 
 ## CLIの設計判断
 
 ### サブコマンドとargparse
 
-subparsersを`required=True`で必須化し、引数なし実行時のフォールバック挙動は持たない。
-サブコマンド別の既定値は`apply_subcommand_defaults()`で手動注入する。
-`set_defaults()`を避けたのは、共通親パーサーを継承したサブパーサーに対して
-他サブパーサーのdefaultが書き換わる既知挙動を回避するため。
-
-サブコマンド一覧と用途は[CLIコマンド](../guide/usage.md)を参照。
+サブコマンド別の既定値は、argparseの`set_defaults()`を使わず`apply_subcommand_defaults()`で設定する。
+共通親パーサーを継承したサブパーサーでは、他のサブパーサーの既定値が書き換わる既知の挙動があるためである。
 
 ### `--from-run`
 
-`--only-failed`の参照対象runをアーカイブの前方一致・`latest`エイリアスで明示指定する。
+`--only-failed`が参照するrunを指定する。
 
-- `--from-run <RUN_ID>`は`--only-failed`との併用のみを受け付け、単独指定はargparseエラーで拒否する
-- `<RUN_ID>`の解決は`pyfltr/state/runs.py`の`resolve_run_id()`を再利用する
-- 指定`<RUN_ID>`が存在しない場合は`source="only-failed"`の警告を出力してrc=0で早期終了する
-- 値および`--only-failed`フラグは`retry_command`へ伝播させない
-
-`--from-run`値は`retry_command`へ伝播させない方針を採用する。
-アーカイブ参照フラグを引き継ぐと再実行時に古いrunを暗黙参照し続けるリスクがある。
-
-`--from-run`を`--only-failed`なしで単独利用可能にする案も却下した。
-`--from-run`単独では`diagnostic`参照は行われず意味を持たない。
+- `--only-failed`なしの単独利用を認める案は却下した。
+  単独では診断の参照が行われず、意味を持たないためである
+- `retry_command`へは引き継がない。
+  引き継ぐと、再実行時に古いrunを暗黙に参照し続ける恐れがあるためである
 
 ### `--commands`と有効化の関係
 
-`--commands`で指定されたコマンドは、起点の設定で有効化されていないものはパイプラインから除外される。
-モノレポでは`subproject_aware=True`ツールに限りサブプロジェクトいずれかで有効化されていれば実行対象に含める
-（`is_command_enabled_anywhere`）。
-除外自体は仕様どおりだが、指定したコマンドが暗黙に除外される挙動を利用者が誤解しないよう配慮する。
-`args.commands`明示指定時のみ差集合を計算する。
-`warnings_.emit_warning(source="commands", ...)`で警告発行する。
-`--commands`未指定時（暗黙全展開）はnoiseとなるため警告しない。
+`--commands`で指定しても、設定で有効化されていないコマンドは実行しない。
+指定したコマンドが暗黙に除外されたことを利用者へ知らせるために、警告する。
+`--commands`を指定しない実行では、有効化していないコマンドが常にあり、警告が雑音になるため出さない。
 
 エイリアス名で指定した場合は、展開結果に有効化済みコマンドが1件以上あれば警告しない。
 エイリアスは該当するものを実行する意味で使い、言語構成によって一部のみ有効となるのが正常な状態のためである。
 例えば推奨ガイド（`docs/guide/recommended-nonpython.md`）は監査ツールの定期実行に`--commands=audit`を案内している。
 JavaScriptのみのプロジェクトでは`uv-audit`等が未有効であり、未有効のコマンドを警告すると案内どおりの操作が必ず警告を伴う。
 展開結果が全て未有効の場合は実行対象が空になるため警告を残す。
-個別コマンド名の指定はエイリアスとの併記の有無を問わず警告対象とする。

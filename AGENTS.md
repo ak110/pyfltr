@@ -45,8 +45,8 @@ JSON Lines出力（`--output-format=jsonl`）を利用できる。
 
 ## アーキテクチャの参照先
 
-サブパッケージ・モジュールごとの構成詳細とサブパッケージ間の依存方向、
-format別のlogger stream/level切替の詳細は[docs/development/architecture.md](docs/development/architecture.md)を参照する。
+サブパッケージの構成と依存方向、設計判断の理由・制約・公開契約は[docs/development/architecture.md](docs/development/architecture.md)を参照する。
+個々の動作は実装とテストで確かめる。
 
 ## 解析変更のコミット条件
 
