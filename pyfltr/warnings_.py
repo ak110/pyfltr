@@ -25,7 +25,7 @@ _delivery_lock = threading.RLock()
 
 @dataclasses.dataclass
 class _DeliveryState:
-    depth: int = 0
+    sources: list[str | None] = dataclasses.field(default_factory=list)
     deferred: list[dict[str, typing.Any]] = dataclasses.field(default_factory=list)
     delivered_ids: set[int] = dataclasses.field(default_factory=set)
 
@@ -59,16 +59,16 @@ def adopt_suppression_state(state: DuplicateSuppressionState | None) -> None:
 
 
 @contextlib.contextmanager
-def defer_stderr() -> collections.abc.Generator[None, None, None]:
+def defer_stderr(*, source: str | None = None) -> collections.abc.Generator[None, None, None]:
     with _delivery_lock:
-        _delivery_state.depth += 1
+        _delivery_state.sources.append(source)
     try:
         yield
     finally:
         pending: list[dict[str, typing.Any]] = []
         with _delivery_lock:
-            _delivery_state.depth -= 1
-            if _delivery_state.depth == 0:
+            _delivery_state.sources.remove(source)
+            if not _delivery_state.sources:
                 pending = [entry for entry in _delivery_state.deferred if id(entry) not in _delivery_state.delivered_ids]
                 _delivery_state.deferred.clear()
                 _delivery_state.delivered_ids.clear()
@@ -78,7 +78,7 @@ def defer_stderr() -> collections.abc.Generator[None, None, None]:
 
 def mark_delivered(entries: collections.abc.Iterable[dict[str, typing.Any]]) -> None:
     with _delivery_lock:
-        if _delivery_state.depth == 0:
+        if not _delivery_state.sources:
             return
         _delivery_state.delivered_ids.update(id(entry) for entry in entries)
 
@@ -101,7 +101,7 @@ def emit_warning(source: str, message: str, *, hint: str, exc_info: bool = False
     entry: dict[str, typing.Any] = {"source": source, "message": stored, "hint": hint}
     with _delivery_lock:
         _warnings.append(entry)
-        if _delivery_state.depth > 0:
+        if None in _delivery_state.sources or source in _delivery_state.sources:
             _delivery_state.deferred.append(entry)
             return
     logger.warning(format_warning_text({"message": message, "hint": hint}), exc_info=exc_info)

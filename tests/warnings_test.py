@@ -165,3 +165,12 @@ def test_emit_warning_rejects_blank_hint(hint: str) -> None:
     with pytest.raises(ValueError, match="hint"):
         pyfltr.warnings_.emit_warning(source="config", message="対処が必要", hint=hint)
     assert not pyfltr.warnings_.collected_warnings()
+
+
+def test_deferring_config_keeps_slot_progress_visible(caplog: pytest.LogCaptureFixture) -> None:
+    with pyfltr.warnings_.defer_stderr(source="config"):
+        pyfltr.warnings_.emit_warning(source="config", message="config deferred", hint="対応不要です。")
+        pyfltr.warnings_.emit_warning(source="execution-slot", message="waiting now", hint="対応不要です。")
+        assert "waiting now" in caplog.text
+        assert "config deferred" not in caplog.text
+    assert "config deferred" in caplog.text

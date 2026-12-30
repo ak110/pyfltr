@@ -686,7 +686,7 @@ def _show_static_plan(
     return 0
 
 
-@pyfltr.warnings_.defer_stderr()
+@pyfltr.warnings_.defer_stderr(source="config")
 def run_impl(
     parser: argparse.ArgumentParser,
     args: argparse.Namespace,
