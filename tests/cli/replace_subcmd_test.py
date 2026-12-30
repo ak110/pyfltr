@@ -13,16 +13,6 @@ import pyfltr.grep_.types
 import pyfltr.warnings_
 
 
-@pytest.fixture(autouse=True)
-def _isolated_replace_cache(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
-) -> pathlib.Path:
-    cache_root = tmp_path_factory.mktemp("replace_cache")
-    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(cache_root))
-    return cache_root
-
-
 def test_replace_dry_run_does_not_write(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -71,11 +61,13 @@ def test_replace_writes_and_emits_replace_id(
     assert any("--undo" in g for g in summary["guidance"])
 
 
-def test_replace_undo_round_trip(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+type _SavedReplace = tuple[pathlib.Path, str]
+
+
+@pytest.fixture(name="absolute_replace")
+def _absolute_replace(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> _SavedReplace:
     target = tmp_path / "a.txt"
     target.write_text("foo bar\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
@@ -84,6 +76,14 @@ def test_replace_undo_round_trip(
     assert target.read_text(encoding="utf-8") == "baz bar\n"
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     replace_id = lines[-1]["replace_id"]
+    return target, replace_id
+
+
+def test_replace_undo_round_trip(
+    absolute_replace: _SavedReplace,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    target, replace_id = absolute_replace
     assert pyfltr.cli.main.run(["replace", "--show-history", replace_id, "--output-format=jsonl"]) == 0
     assert replace_id in capsys.readouterr().out
 
@@ -538,17 +538,10 @@ def test_replace_and_undo_json_warnings(
 
 
 def test_replace_undo_warns_when_manually_edited(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
+    absolute_replace: _SavedReplace,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    target = tmp_path / "a.txt"
-    target.write_text("foo bar\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    rc = pyfltr.cli.main.run(["replace", "foo", "baz", "--output-format=jsonl", str(target)])
-    assert rc == 0
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
-    replace_id = lines[-1]["replace_id"]
+    target, replace_id = absolute_replace
 
     target.write_text("manually edited\n", encoding="utf-8")
 
@@ -755,17 +748,10 @@ def test_replace_text_dry_run_summary(
 
 
 def test_replace_list_history_returns_saved_id(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
+    absolute_replace: _SavedReplace,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    target = tmp_path / "a.txt"
-    target.write_text("foo bar\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    rc = pyfltr.cli.main.run(["replace", "foo", "baz", "--output-format=jsonl", str(target)])
-    assert rc == 0
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
-    saved_id = lines[-1]["replace_id"]
+    _, saved_id = absolute_replace
 
     rc = pyfltr.cli.main.run(["replace", "--list-history", "--output-format=jsonl"])
     assert rc == 0
@@ -826,16 +812,10 @@ def test_replace_unreadable_history_reports_directory(
     filename: str,
     data: bytes | None,
     tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
+    absolute_replace: _SavedReplace,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    target = tmp_path / "a.txt"
-    target.write_text("foo bar\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    rc = pyfltr.cli.main.run(["replace", "foo", "baz", "--output-format=jsonl", str(target)])
-    assert rc == 0
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
-    saved_id = lines[-1]["replace_id"]
+    target, saved_id = absolute_replace
     history_dir = pyfltr.grep_.history.ReplaceHistoryStore().history_root / saved_id
     path = next(history_dir.rglob(filename))
     if data is None:
@@ -854,17 +834,10 @@ def test_replace_unreadable_history_reports_directory(
 
 
 def test_replace_show_history_returns_meta(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
+    absolute_replace: _SavedReplace,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    target = tmp_path / "a.txt"
-    target.write_text("foo bar\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    rc = pyfltr.cli.main.run(["replace", "foo", "baz", "--output-format=jsonl", str(target)])
-    assert rc == 0
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
-    saved_id = lines[-1]["replace_id"]
+    _, saved_id = absolute_replace
 
     rc = pyfltr.cli.main.run(["replace", "--show-history", saved_id, "--output-format=jsonl"])
     assert rc == 0
@@ -1071,11 +1044,10 @@ def test_replace_within_show_changes_limits_to_region(
     assert [c["line"] for c in changes] == [2]
 
 
-def test_replace_undo_json_normalizes_restored_file(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+@pytest.fixture(name="nested_replace")
+def _nested_replace(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> _SavedReplace:
     target = tmp_path / "sub" / "a.txt"
     target.parent.mkdir()
     target.write_text("foo\n", encoding="utf-8")
@@ -1083,6 +1055,15 @@ def test_replace_undo_json_normalizes_restored_file(
     rc = pyfltr.cli.main.run(["replace", "foo", "X", "--output-format=json", str(target)])
     assert rc == 0
     replace_id = json.loads(capsys.readouterr().out)["summary"]["replace_id"]
+    return target, replace_id
+
+
+def test_replace_undo_json_normalizes_restored_file(
+    tmp_path: pathlib.Path,
+    nested_replace: _SavedReplace,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    target, replace_id = nested_replace
 
     rc = pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=json"])
 
@@ -1094,16 +1075,10 @@ def test_replace_undo_json_normalizes_restored_file(
 
 def test_replace_undo_json_normalizes_skipped_file(
     tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
+    nested_replace: _SavedReplace,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    target = tmp_path / "sub" / "a.txt"
-    target.parent.mkdir()
-    target.write_text("foo\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    rc = pyfltr.cli.main.run(["replace", "foo", "X", "--output-format=json", str(target)])
-    assert rc == 0
-    replace_id = json.loads(capsys.readouterr().out)["summary"]["replace_id"]
+    target, replace_id = nested_replace
     target.write_text("手動編集\n", encoding="utf-8")
 
     rc = pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=json"])
@@ -1257,6 +1232,17 @@ def test_replace_undo_from_another_directory(
     assert not list((other / "a").iterdir())
 
 
+def _replace_relative_pair(
+    source: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> tuple[list[pathlib.Path], str]:
+    files = [source / "a.txt", source / "b.txt"]
+    for path in files:
+        path.write_bytes(b"foo\n")
+    monkeypatch.chdir(source)
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--output-format=jsonl", *(path.name for path in files)]) == 0
+    return files, json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+
+
 @pytest.mark.parametrize("edited", [False, True])
 def test_replace_undo_reports_missing_file_without_force(
     tmp_path: pathlib.Path,
@@ -1269,11 +1255,7 @@ def test_replace_undo_reports_missing_file_without_force(
     other = tmp_path / "other"
     source.mkdir()
     other.mkdir()
-    for name in ("a.txt", "b.txt"):
-        (source / name).write_bytes(b"foo\n")
-    monkeypatch.chdir(source)
-    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--output-format=jsonl", "a.txt", "b.txt"]) == 0
-    replace_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    _, replace_id = _replace_relative_pair(source, monkeypatch, capsys)
     meta_path = pyfltr.grep_.history.default_history_root() / replace_id / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     del meta["cwd"]
@@ -1298,12 +1280,7 @@ def test_replace_undo_reports_missing_file_without_force(
 def test_replace_undo_after_deleted_file_is_put_back(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    files = [tmp_path / "a.txt", tmp_path / "b.txt"]
-    for path in files:
-        path.write_bytes(b"foo\n")
-    monkeypatch.chdir(tmp_path)
-    assert pyfltr.cli.main.run(["replace", "foo", "bar", "--output-format=jsonl", "a.txt", "b.txt"]) == 0
-    replace_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    files, replace_id = _replace_relative_pair(tmp_path, monkeypatch, capsys)
     files[0].unlink()
 
     assert pyfltr.cli.main.run(["replace", "--undo", replace_id, "--output-format=jsonl"]) == 1
@@ -1410,6 +1387,15 @@ def test_replace_skips_undecodable_file_like_grep(
         assert cp932_file.read_bytes() == "ANCHOR 日本語 bar\r\n".encode("cp932")
 
 
+def _replace_relative_file(
+    target: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> _SavedReplace:
+    monkeypatch.chdir(target.parent)
+    target.write_bytes(b"foo")
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", target.name, "--output-format=jsonl"]) == 0
+    return target, json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+
+
 @pytest.mark.parametrize(
     "options",
     [
@@ -1433,11 +1419,7 @@ def test_replace_skips_undecodable_file_like_grep(
 def test_replace_rejects_conflicting_modes(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], options: list[str]
 ) -> None:
-    monkeypatch.chdir(tmp_path)
-    target = tmp_path / "test.txt"
-    target.write_bytes(b"foo")
-    assert pyfltr.cli.main.run(["replace", "foo", "bar", "test.txt", "--output-format=jsonl"]) == 0
-    saved_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    target, saved_id = _replace_relative_file(tmp_path / "test.txt", monkeypatch, capsys)
     with pytest.raises(SystemExit) as exc:
         pyfltr.cli.main.run(["replace", *(saved_id if option == "ID" else option for option in options)])
     assert exc.value.code == 2
@@ -1453,10 +1435,7 @@ def test_replace_rejects_conflicting_modes(
 def test_replace_history_output(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], output_format: str
 ) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "test.txt").write_bytes(b"foo")
-    assert pyfltr.cli.main.run(["replace", "foo", "bar", "test.txt", "--output-format=jsonl"]) == 0
-    saved_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    _, saved_id = _replace_relative_file(tmp_path / "test.txt", monkeypatch, capsys)
     for mode in (["--list-history"], ["--show-history", saved_id]):
         args = ["replace", *mode, f"--output-format={output_format}"]
         assert pyfltr.cli.main.run(args) == 0
@@ -1473,11 +1452,7 @@ def test_replace_history_output(
 def test_replace_rejects_damaged_history_before_output_or_restore(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], damage: str
 ) -> None:
-    monkeypatch.chdir(tmp_path)
-    target = tmp_path / "a.txt"
-    target.write_bytes(b"foo")
-    assert pyfltr.cli.main.run(["replace", "foo", "bar", "a.txt", "--output-format=jsonl"]) == 0
-    saved_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    target, saved_id = _replace_relative_file(tmp_path / "a.txt", monkeypatch, capsys)
     root = pyfltr.grep_.history.default_history_root() / saved_id
     path = next(root.rglob("changes.json")) if damage == "record" else root / "meta.json"
     data = json.loads(path.read_text(encoding="utf-8"))

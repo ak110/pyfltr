@@ -15,7 +15,6 @@ import pyfltr.grep_.transaction
 @pytest.fixture(autouse=True)
 def _workspace(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(tmp_path / "cache"))
 
 
 def _replace(files: list[pathlib.Path], capsys: pytest.CaptureFixture[str]) -> tuple[int, str | None, str]:
