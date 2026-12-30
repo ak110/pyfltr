@@ -2281,3 +2281,45 @@ def test_registered_command_uses_settings_despite_removed_prefix(tmp_path: pathl
     assert config[f"{name}-args"] == ["--check"]
     assert config.commands[name].target_globs() == ["*.pyi"]
     assert _find_config_warning("削除") is None
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+@pytest.mark.parametrize("suffix", ["args", "targets", "extend-targets", "exclude", "extend-args"])
+def test_custom_command_keeps_derived_settings(tmp_path: pathlib.Path, reverse: bool, suffix: str) -> None:
+    conflict = f"auditlocal-{suffix}"
+    definitions = [
+        '[tool.pyfltr.custom-commands.auditlocal]\ntype="linter"\nargs=["--check"]\ntargets="*.py"\n',
+        f'[tool.pyfltr.custom-commands.{conflict}]\ntype="linter"\n',
+    ]
+    if reverse:
+        definitions.reverse()
+    (tmp_path / "pyproject.toml").write_text("".join(definitions), encoding="utf-8")
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert conflict not in config.commands
+    assert config["auditlocal"] is True
+    assert config["auditlocal-args"] == ["--check"]
+    assert config.commands["auditlocal"].target_globs() == ["*.py"]
+    assert "登録をスキップ" in (_find_config_warning(conflict) or "")
+
+
+def test_custom_command_keeps_builtin_derived_setting(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pyfltr.custom-commands.ruff-format-check]\ntype="linter"\nargs=["other"]\n', encoding="utf-8"
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert "ruff-format-check" not in config.commands
+    assert config["ruff-format-check-args"] == pyfltr.config.model.DEFAULT_CONFIG["ruff-format-check-args"]
+    assert _find_config_warning("ruff-format-check-args")
+
+
+@pytest.mark.parametrize("key", ["ruff-check-targets", "ruff-check-extend-targets"])
+def test_globs_with_comma_round_trip(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], key: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pyproject.toml").write_text(f'[tool.pyfltr]\n{key} = ["*,draft.py", "*.pyi"]\n', encoding="utf-8")
+    assert pyfltr.cli.main.run(["config", "get", key]) == 0
+    raw = capsys.readouterr().out.strip()
+    assert raw == '"*,draft.py",*.pyi'
+    assert pyfltr.cli.main.run(["config", "set", key, raw]) == 0
+    assert pyfltr.config.config.load_config(config_dir=tmp_path)[key] == ["*,draft.py", "*.pyi"]

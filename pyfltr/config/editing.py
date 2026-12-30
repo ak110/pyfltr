@@ -1,3 +1,5 @@
+import csv
+import io
 import pathlib
 import typing
 
@@ -94,6 +96,12 @@ def _write_document(path: pathlib.Path, doc: tomlkit.TOMLDocument, *, original: 
         file.write(text)
 
 
+def format_targets(value: str | list[str]) -> str:
+    buffer = io.StringIO()
+    csv.writer(buffer).writerow([value] if isinstance(value, str) else value)
+    return buffer.getvalue().removesuffix("\r\n")
+
+
 def parse_config_value(key: str, raw: str) -> typing.Any:
     if key not in DEFAULT_CONFIG:
         raise ValueError(format_unknown_key_message(key, DEFAULT_CONFIG.keys()))
@@ -110,7 +118,13 @@ def parse_config_value(key: str, raw: str) -> typing.Any:
             return int(raw)
         except ValueError as e:
             raise ValueError(f"`{key}` には整数を指定してください: 実値 {raw!r}") from e
-    if isinstance(default, list) or (key.endswith("-targets") and "," in raw):
+    if key.endswith("-targets") and ("," in raw or raw.startswith('"')):
+        try:
+            patterns = next(csv.reader([raw], strict=True))
+        except csv.Error as exc:
+            raise ValueError(f"`{key}` のパターンはCSV形式で指定してください: {exc}") from exc
+        return patterns[0] if len(patterns) == 1 and isinstance(default, str) else patterns
+    if isinstance(default, list):
         return raw.split(",") if raw else []
     if isinstance(default, str):
         choices = allowed_values(key)

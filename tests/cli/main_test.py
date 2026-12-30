@@ -1453,3 +1453,26 @@ def test_run_for_agent_quiet_applies_to_early_run_ctx(tmp_path, mocker, capsys):
     assert returncode == 1
     header = next(r for r in _parse_jsonl(capsys.readouterr().out) if r["kind"] == "header")
     assert set(header.keys()) <= _QUIET_HEADER_FIELDS
+
+
+@pytest.mark.parametrize("fmt", ["jsonl", "text"])
+def test_run_delivers_config_collision_once(
+    _isolated_target: pathlib.Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture, fmt: str
+) -> None:
+    (_isolated_target / "pyproject.toml").write_text('[tool.pyfltr.custom-commands.jobs]\ntype="linter"\n', encoding="utf-8")
+    pyfltr.cli.main.run(
+        [
+            "run",
+            f"--output-format={fmt}",
+            "--no-archive",
+            "--commands=ruff-format",
+            "--work-dir",
+            str(_isolated_target),
+            str(_isolated_target / "sample.py"),
+        ]
+    )
+    message = "カスタムコマンド `jobs`"
+    captured = capsys.readouterr()
+    assert captured.out.count(message) == 1
+    assert "custom-commands.jobs" in captured.out
+    assert message not in caplog.text + captured.err

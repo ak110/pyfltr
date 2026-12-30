@@ -321,7 +321,7 @@ ConfigWarningEntry = tuple[str, str]
 
 
 class ConfigWarningEmitter(typing.Protocol):
-    def __call__(self, key: str, *, message: str) -> None:
+    def __call__(self, key: str, *, message: str, hint: str | None = None) -> None:
         pass
 
 

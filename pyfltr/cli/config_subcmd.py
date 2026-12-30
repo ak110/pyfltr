@@ -32,7 +32,9 @@ def _config_target_path(args: argparse.Namespace) -> pathlib.Path:
     return pathlib.Path("pyproject.toml").absolute()
 
 
-def _format_config_value_text(value: typing.Any) -> str:
+def _format_config_value_text(key: str, value: typing.Any) -> str:
+    if pyfltr.config.config.normalize_key(key).endswith("-targets") and isinstance(value, (str, list)):
+        return pyfltr.config.editing.format_targets(value)
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, list):
@@ -44,7 +46,7 @@ def _config_get(args: argparse.Namespace) -> int:
     result = _operate(args, "get")
     if result.error is not None:
         return _print_operation_error(result)
-    print(_format_config_value_text(result.value))
+    print(_format_config_value_text(args.key, result.value))
     return 0
 
 
@@ -52,7 +54,7 @@ def _config_set(args: argparse.Namespace) -> int:
     result = _operate(args, "set")
     if result.error is not None:
         return _print_operation_error(result)
-    print(f"{args.key} = {_format_config_value_text(result.value)} を {_config_target_path(args)} に書き込みました")
+    print(f"{args.key} = {_format_config_value_text(args.key, result.value)} を {_config_target_path(args)} に書き込みました")
     return 0
 
 
@@ -88,7 +90,7 @@ def _config_list(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
 def _print_explicit_config_values(fmt: str, values: dict[str, typing.Any]) -> int:
     if fmt == "text":
         for key, value in values.items():
-            print(f"{key} = {_format_config_value_text(value)}")
+            print(f"{key} = {_format_config_value_text(key, value)}")
         return 0
     if fmt == "json":
         pyfltr.output.auxiliary.print_json({"values": values})
@@ -104,7 +106,7 @@ def _print_all_config_values(fmt: str, values: dict[str, typing.Any]) -> int:
     if fmt == "text":
         for key, entry in values.items():
             suffix = " (default)" if entry["default"] else ""
-            print(f"{key} = {_format_config_value_text(entry['value'])}{suffix}")
+            print(f"{key} = {_format_config_value_text(key, entry['value'])}{suffix}")
         return 0
     if fmt == "json":
         pyfltr.output.auxiliary.print_json({"values": values})

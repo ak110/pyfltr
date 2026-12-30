@@ -140,7 +140,7 @@ def make_config_warning_emitter(
     warned_entries: set[ConfigWarningEntry],
 ) -> ConfigWarningEmitter:
 
-    def emit(key: str, *, message: str) -> None:
+    def emit(key: str, *, message: str, hint: str | None = None) -> None:
         entry = (key, message)
         if entry in suppressed_warning_entries:
             return
@@ -148,7 +148,7 @@ def make_config_warning_emitter(
         pyfltr.warnings_.emit_warning(
             source="config",
             message=message,
-            hint=f"設定ファイルの `{key}` を警告に示した形式へ修正するか削除し、再実行してください。",
+            hint=hint or f"設定ファイルの `{key}` を警告に示した形式へ修正するか削除し、再実行してください。",
         )
 
     return emit

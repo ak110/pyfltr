@@ -25,12 +25,16 @@ def register_custom_commands(
             message="`custom-commands` はテーブルで指定してください: 例 [tool.pyfltr.custom-commands.svelte-check]",
         )
         return
-    custom_names = {name.replace("_", "-") for name in custom_commands}
-    for name, definition in custom_commands.items():
-        name = name.replace("_", "-")
+    custom_names = {name.replace("_", "-"): value for name, value in custom_commands.items()}
+    start = len(config.command_names)
+    # 短い名前の派生キーを先に確保し、表示・実行順は定義順に戻す。 pyfltr: allow-comment
+    for name in sorted(custom_names, key=len):
+        definition = custom_names[name]
         key = f"{name}-timeout"
         reserved = key in DEFAULT_CONFIG or key in custom_names
         register_custom_command(config, name, definition, emit_config_warning, timeout_reserved=reserved)
+    registered = set(config.command_names[start:])
+    config.command_names[start:] = [name for name in custom_names if name in registered]
 
 
 def _matches_type(value: typing.Any, default: typing.Any) -> bool:
@@ -286,10 +290,6 @@ def register_custom_command(
         )
         return
 
-    if name in DEFAULT_CONFIG or name in ("custom-commands", "overrides"):
-        _skip_registration(f"カスタムコマンド `{name}` は設定キーと重複します。別の名前を指定してください")
-        return
-
     if not isinstance(definition, dict):
         _skip_registration(f"カスタムコマンド `{name}` はテーブルで指定してください: 例 [tool.pyfltr.custom-commands.{name}]")
         return
@@ -422,7 +422,7 @@ def register_custom_command(
         return
     hints: list[str] = [str(item) for item in raw_hints]
 
-    config.commands[name] = pyfltr.tool_types.CommandInfo(
+    info = pyfltr.tool_types.CommandInfo(
         type=cmd_type,
         builtin=False,
         targets=targets,
@@ -430,22 +430,36 @@ def register_custom_command(
         config_files=config_files,
         short_static=short_static,
     )
-    config.command_names.append(name)
-
-    config.values[name] = True
-    config.values[f"{name}-path"] = path
-    config.values[f"{name}-args"] = args
-    config.values[f"{name}-extend-args"] = [str(item) for item in extend_args]
-    config.values[f"{name}-fast"] = fast
-    config.values[f"{name}-pass-filenames"] = pass_filenames
-    config.values[f"{name}-short-static"] = short_static
-    config.values[f"{name}-severity"] = severity
+    settings = {
+        name: True,
+        f"{name}-path": path,
+        f"{name}-args": args,
+        f"{name}-extend-args": [str(item) for item in extend_args],
+        f"{name}-fast": fast,
+        f"{name}-pass-filenames": pass_filenames,
+        f"{name}-short-static": short_static,
+        f"{name}-severity": severity,
+        f"{name}-hints": hints,
+        f"{name}-subproject-aware": info.subproject_aware,
+    }
     if not timeout_reserved:
-        config.values[timeout_key] = timeout
-    config.values[f"{name}-hints"] = hints
-    config.values[f"{name}-subproject-aware"] = config.commands[name].subproject_aware
+        settings[timeout_key] = timeout
     if fix_args is not None:
-        config.values[f"{name}-fix-args"] = fix_args
+        settings[f"{name}-fix-args"] = fix_args
+    reserved = config.values.keys() | {"custom-commands", "overrides"}
+    for command in config.commands:
+        reserved.update(f"{command}-{suffix}" for suffix in ("targets", "extend-targets", "exclude", "slot-ticket"))
+    conflicts = reserved.intersection(settings)
+    if conflicts:
+        emit_config_warning(
+            "custom-commands",
+            message=f"カスタムコマンド `{name}` が設定キー `{min(conflicts, key=len)}` と重複するため、登録をスキップしました。",
+            hint=f"`custom-commands.{name}` を別名に変更して再実行してください。",
+        )
+        return
+    config.commands[name] = info
+    config.command_names.append(name)
+    config.values.update(settings)
 
 
 def extract_removed_command(key: str) -> str | None:
