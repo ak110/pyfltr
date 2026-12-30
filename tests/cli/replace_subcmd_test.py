@@ -1460,3 +1460,40 @@ def test_replace_history_output(
             dest.write_bytes(b"old")
             assert pyfltr.cli.main.run([*args, "--output-file", str(dest)]) == 0
             assert json.loads(dest.read_text(encoding="utf-8")) == json.loads(stdout)
+
+
+@pytest.mark.parametrize("damage", ["number", "empty", "relative", "pattern", "record"])
+def test_replace_rejects_damaged_history_before_output_or_restore(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], damage: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "a.txt"
+    target.write_bytes(b"foo")
+    assert pyfltr.cli.main.run(["replace", "foo", "bar", "a.txt", "--output-format=jsonl"]) == 0
+    saved_id = json.loads(capsys.readouterr().out.splitlines()[-1])["replace_id"]
+    root = pyfltr.grep_.history.default_history_root() / saved_id
+    path = next(root.rglob("changes.json")) if damage == "record" else root / "meta.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if damage == "record":
+        data[0]["before_text"] = "\ud800"
+    elif damage == "pattern":
+        data["command"]["pattern"] = "\ud800"
+    else:
+        data["cwd"] = {"number": 123, "empty": "", "relative": "."}[damage]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.chdir(other)
+    second = other / target.name
+    second.write_bytes(b"bar")
+    output = other / "result"
+    output.write_bytes(b"keep")
+    for options in (["--show-history", saved_id], ["--undo", saved_id], ["--undo", saved_id, "--force"]):
+        assert pyfltr.cli.main.run(["replace", *options, "--output-format=jsonl", "--output-file", str(output)]) == 1
+        err = capsys.readouterr().err
+        assert ("UTF-8" if damage in {"pattern", "record"} else "cwd") in err
+        assert "確認してください" in err
+        assert output.read_bytes() == b"keep"
+        assert target.read_bytes() == second.read_bytes() == b"bar"
+    assert pyfltr.cli.main.run(["replace", "--list-history", "--output-format=jsonl"]) == 0
+    assert "Traceback" not in capsys.readouterr().err

@@ -119,8 +119,7 @@ def register_subparsers(subparsers: typing.Any) -> None:
         metavar="PATH",
         help="grep出力JSONLを読み込み、`kind=match`のファイル集合に対象を限定する。",
     )
-    modes = parser.add_mutually_exclusive_group()
-    modes.add_argument(
+    parser.add_argument(
         "--undo",
         action="store_true",
         help="保存済み履歴IDを指定してreplaceを取り消す。`pattern`位置に履歴IDを渡す。",
@@ -130,12 +129,12 @@ def register_subparsers(subparsers: typing.Any) -> None:
         action="store_true",
         help="`--undo`時、対象ファイルが手動編集されていても強制復元する。",
     )
-    modes.add_argument(
+    parser.add_argument(
         "--list-history",
         action="store_true",
         help="保存済みreplace履歴の一覧を表示する。",
     )
-    modes.add_argument(
+    parser.add_argument(
         "--show-history",
         default=None,
         metavar="ID",
@@ -146,17 +145,36 @@ def register_subparsers(subparsers: typing.Any) -> None:
 
 
 def _check_mode(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    modes = [
+        name
+        for name, active in (
+            ("--undo", args.undo),
+            ("--list-history", args.list_history),
+            ("--show-history", args.show_history is not None),
+        )
+        if active
+    ]
+    if len(modes) > 1:
+        parser.exit(2, f"エラー: {' と '.join(modes)} は併用できません。操作を1つだけ指定してください。\n")
     if args.force and not args.undo:
-        parser.error("`--force` は `--undo` と併用してください。")
-    if not (args.undo or args.list_history or args.show_history is not None):
+        parser.exit(2, "エラー: `--force` は取り消し専用です。`--force` を外してください。\n")
+    if not modes:
         args.before_context = args.before_context or 0
         args.after_context = args.after_context or 0
         if args.encoding is None:
             args.encoding = "utf-8"
         return
-    mode = "--undo" if args.undo else "--list-history" if args.list_history else "--show-history"
+    mode = modes[0]
     if args.replacement is not None or args.paths or (not args.undo and args.pattern is not None):
-        parser.error(f"`{mode}` と通常置換の位置引数は併用できません。置換パターン・置換式・対象パスを外してください。")
+        parser.exit(
+            2, f"エラー: `{mode}` と通常置換の位置引数は併用できません。置換パターン・置換式・対象パスを外してください。\n"
+        )
+    if args.undo and args.dry_run:
+        parser.exit(
+            2,
+            "エラー: `--undo` と `--dry-run` は併用できません。取り消しの試行には対応していません。"
+            f"置換式と対象ファイルは `pyfltr replace --show-history {args.pattern or '<ID>'}` で確認してください。\n",
+        )
     for name in (
         "dry_run",
         "show_changes",
@@ -181,7 +199,8 @@ def _check_mode(parser: argparse.ArgumentParser, args: argparse.Namespace) -> No
     ):
         value = getattr(args, name)
         if value is not None and value is not False and value != []:
-            parser.error(f"`{mode}` と `--{name.replace('_', '-')}` は併用できません。操作を分けてください。")
+            option = "--" + name.replace("_", "-")
+            parser.exit(2, f"エラー: `{mode}` と `{option}` は併用できません。`{option}` を外してください。\n")
 
 
 def execute_replace(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -465,7 +484,7 @@ def _history_error(store: pyfltr.grep_.history.ReplaceHistoryStore, replace_id: 
     if isinstance(exc, FileNotFoundError) and exc.args == (replace_id,):
         message = pyfltr.grep_.history.format_replace_id_not_found(replace_id, list_history="`pyfltr replace --list-history`")
     else:
-        message = pyfltr.grep_.history.format_history_unreadable(replace_id, store.history_root / replace_id, exc)
+        message = pyfltr.grep_.history.format_history_unreadable(store.history_root / replace_id, exc)
     sys.stderr.write(f"エラー: {message}\n")
     return 1
 

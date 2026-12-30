@@ -82,11 +82,11 @@ def describe_undo_skipped(result: UndoResult, *, force: str) -> dict[str, str]:
     }
 
 
-def format_history_unreadable(replace_id: str, history_dir: pathlib.Path, exc: Exception) -> str:
+def format_history_unreadable(history_dir: pathlib.Path, exc: Exception) -> str:
     return (
-        f"履歴を読み込めません: {replace_id}: {exc}。"
+        f"履歴を読み込めません: {exc}。"
         f"履歴ディレクトリ {history_dir} の権限と内容を確認してください。"
-        "読み込めない状態が続く場合、この履歴は取り消しに使えないため、対象ファイルは手動で戻してください。"
+        "読み込めない履歴は取り消しに使えないため、置換を取り消す場合は手動で戻してください。"
     )
 
 
@@ -118,6 +118,13 @@ def policy_from_config(config: pyfltr.config.model.Config) -> ReplaceHistoryPoli
     )
 
 
+def _check_utf8(data: object, path: pathlib.Path) -> None:
+    try:
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"{path} にUTF-8で出力できない文字が含まれています") from exc
+
+
 def _check_fields(record: object, path: pathlib.Path, **fields: type) -> None:
     if not isinstance(record, dict):
         raise ValueError(f"{path} の項目がJSONオブジェクトではありません")
@@ -128,6 +135,11 @@ def _check_fields(record: object, path: pathlib.Path, **fields: type) -> None:
 
 def _read_meta(path: pathlib.Path) -> dict[str, typing.Any]:
     meta = pyfltr.state.json_file.read_json_object(path)
+    _check_utf8(meta, path)
+    if "cwd" in meta:
+        cwd = meta["cwd"]
+        if not isinstance(cwd, str) or "\0" in cwd or not pathlib.Path(cwd).is_absolute():
+            raise ValueError(f"{path} の `cwd` が絶対パスではありません")
     _check_fields(meta, path, replace_id=str, saved_at=str, command=dict, files=list)
     _check_fields(meta["command"], path, encoding=str, pattern=str, replacement=str, dry_run=bool, fixed_strings=bool)
     for entry in meta["files"]:
@@ -216,6 +228,7 @@ class ReplaceHistoryStore:
                 entry["before_content"] = (file_dir / _BEFORE_FILENAME).read_text(encoding="utf-8")
             changes = file_dir / _CHANGES_FILENAME
             records = json.loads(changes.read_text(encoding="utf-8"))
+            _check_utf8(records, changes)
             if not isinstance(records, list) or len(records) != entry["records_count"]:
                 raise ValueError(f"{changes} の変更一覧が不正か、履歴の件数と一致しません")
             for record in records:
