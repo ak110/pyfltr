@@ -1,10 +1,12 @@
 import asyncio
 import inspect
+import pathlib
 import time
 import typing
 import unittest.mock
 
 import pytest
+import textual.widgets
 
 import pyfltr.command.core_
 import pyfltr.command.process
@@ -362,8 +364,13 @@ async def test_completion_does_not_block_screen_while_it_reads_state(monkeypatch
 
     monkeypatch.setattr(app, "_update_summary", update_while_reading)
     async with app.run_test():
-        await asyncio.to_thread(app._execute_command, "pylint")  # pylint: disable=protected-access  # 上と同じ理由。
+        await _run_until_finished(app)
     assert held == [False, False]
+
+
+async def _run_until_finished(app: pyfltr.output.ui.UIApp) -> None:
+    # 完了表示までの処理を画面のスレッドとは別に動かし、終了を待つ。 pyfltr: allow-comment
+    await asyncio.to_thread(app._run_in_background)  # pylint: disable=protected-access
 
 
 def test_elapsed_update_tolerates_tools_starting_and_finishing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -383,3 +390,68 @@ def test_elapsed_update_tolerates_tools_starting_and_finishing(monkeypatch: pyte
     monkeypatch.setattr(app, "query_one", lambda *_args: unittest.mock.Mock(update_cell=update_cell))
     app._update_elapsed_times()  # pylint: disable=protected-access  # 上と同じ理由。
     assert updated == ["pylint", "mypy"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("only_violations", "normal_fails", "fail_fast", "failed"),
+    [
+        (True, True, False, True),
+        (True, False, False, False),
+        (False, False, False, True),
+        (True, False, True, True),
+    ],
+)
+async def test_fix_stage_displays_final_result(
+    monkeypatch: pytest.MonkeyPatch, only_violations: bool, normal_fails: bool, fail_fast: bool, failed: bool
+) -> None:
+    config = pyfltr.config.config.create_default_config()
+    command = "ruff-check"
+    config.values[command] = True
+    base = pyfltr.command.core_.ExecutionBaseContext(
+        config=config, all_files=[pathlib.Path("sample.py")], cache_store=None, cache_run_id=None
+    )
+    args = pyfltr.run_options.RunOptions.from_values({"keep_ui": True, "include_fix_stage": True})
+    reported: list[pyfltr.command.core_.CommandResult] = []
+    app = pyfltr.output.ui.UIApp([command], args, base, fail_fast=fail_fast, on_result=reported.append)
+    stages: list[bool] = []
+
+    def execute(
+        name: str, _args: pyfltr.run_options.RunOptions, ctx: pyfltr.command.core_.ExecutionContext
+    ) -> pyfltr.command.core_.CommandResult:
+        stages.append(ctx.fix_stage)
+        error = pyfltr.diagnostics.ErrorLocation("sample.py", 1, 7, name, "F821 Undefined name")
+        has_error = ctx.fix_stage or normal_fails
+        return pyfltr.command.core_.CommandResult(
+            command=name,
+            command_type="linter",
+            commandline=["ruff", "check"],
+            returncode=int(has_error),
+            files=1,
+            elapsed=0.1,
+            output="",
+            errors=[error] if has_error else [],
+            only_violations_left=only_violations and has_error,
+        )
+
+    monkeypatch.setattr("pyfltr.command.dispatcher.execute_command", execute)
+    monkeypatch.setattr(app, "_run_commands", lambda: None)
+    monkeypatch.setattr(pyfltr.command.process, "terminate_active_processes", lambda: None)
+    async with app.run_test() as pilot:
+        await _run_until_finished(app)
+        await pilot.pause()
+        assert stages == ([True] if fail_fast else [True, False])
+        assert reported == app.results
+        assert len(reported) == 1
+        assert reported[0].failed is failed
+        table = app.query_one(textual.widgets.DataTable)
+        assert ("failed" if failed else "done") in table.get_cell(command, "status")
+        assert table.get_cell(command, "errors") == str(int(failed))
+        tabs = app.query_one(textual.widgets.TabbedContent)
+        assert str(tabs.get_tab(f"tab-{command}").label) == (f"{command} *" if failed else command)
+        if failed:
+            assert str(tabs.get_tab("tab-errors").label) == "Errors (1)"
+            lines = app.query_one("#errors-log", textual.widgets.Log).lines
+            assert len(lines) == 1 and "F821" in lines[0]
+        else:
+            assert not app.query("#errors-log")

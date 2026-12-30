@@ -150,12 +150,9 @@ class UIApp(App):
         self.results: list[pyfltr.command.core_.CommandResult] = []
         self.lock = threading.Lock()
         """画面側も取得する状態のロック。保持したまま`call_from_thread`を呼ぶとデッドロックする。 pyfltr: allow-comment"""
-        self._completion_lock = threading.Lock()
-        """ツールの完了表示を1件ずつ画面へ送るロック。ワーカーだけが取得する。 pyfltr: allow-comment"""
         self.ctrl_c_timeout: float = 1.0
         self._start_times: dict[str, float] = {}
         self._phase: _Running | _Stopping | _Exited = _Running()
-        self._all_errors: list[pyfltr.diagnostics.ErrorLocation] = []
         self._errors_tab_exists = False
 
     def _enabled_commands(self) -> list[str]:
@@ -326,11 +323,11 @@ class UIApp(App):
                 callbacks=pyfltr.command.stage_runner.StageCallbacks(
                     archive=self._archive_hook,
                     on_slot_wait=self._slot_wait_hook,
-                    on_result=self._on_result,
+                    on_result=self._show_result,
                     is_interrupted=self._is_interrupted,
                     on_interrupted=self._record_interrupted,
                     replace_result=self._replace_interrupted_result,
-                    on_skipped=self._show_skipped,
+                    on_skipped=self._record_interrupted,
                 ),
                 results=self.results,
             )
@@ -414,53 +411,56 @@ class UIApp(App):
                 self._record_interrupted(command)
                 result = pyfltr.command.stage_runner.make_skipped_result(command, self.config, interrupted=True)
 
-        with self._completion_lock:
-            with self.lock:
-                self._start_times.pop(command, None)
-
-            self._safe_call_from_thread(
-                self._update_summary,
-                command,
-                result.status,
-                len(result.errors),
-                result.elapsed,
-            )
-
-            if has_custom_parser:
-                self._safe_call_from_thread(self._clear_log, f"#output-{command}")
-                if result.errors:
-                    lines = [pyfltr.output.diagnostics.format_error(e) for e in result.errors]
-                    self._safe_call_from_thread(self._write_log, f"#output-{command}", "\n".join(lines))
-                    # TUIはGitHub Actions注釈記法を使わないためstop-commands保護は不要。
-                    if result.command_type == "tester" and result.alerted:
-                        self._safe_call_from_thread(self._write_log, f"#output-{command}", result.output)
-                elif result.alerted:
-                    self._safe_call_from_thread(self._write_log, f"#output-{command}", result.output)
-                else:
-                    summary = pyfltr.parsing.entry.parse_summary(command, result.output)
-                    if summary:
-                        self._safe_call_from_thread(self._write_log, f"#output-{command}", summary)
-                slow_lines = pyfltr.command.slow_tests.format_slow_tests(result.slow_tests)
-                if slow_lines:
-                    self._safe_call_from_thread(self._write_log, f"#output-{command}", "\n".join(slow_lines))
-
-            footer = f"{'-' * 40}\n終了コード: {result.returncode}\nステータス: {result.get_status_text()}\n"
-            self._safe_call_from_thread(
-                self._write_log,
-                f"#output-{result.command}",
-                footer,
-            )
-            if result.failed:
-                self._safe_call_from_thread(self._update_tab_title, result.command)
-
-            if result.errors:
-                self._all_errors.extend(result.errors)
-            sorted_errors = pyfltr.parsing.entry.sort_errors(self._all_errors, self.config.command_names)
-            current_warnings = pyfltr.warnings_.collected_warnings()
-            if sorted_errors or current_warnings:
-                self._safe_call_from_thread(self._update_errors_tab, sorted_errors, current_warnings)
-
+        with self.lock:
+            self._start_times.pop(command, None)
+        if fix_stage:
+            self._safe_call_from_thread(self._update_summary, command, "waiting")
         return result
+
+    def _show_result(self, result: pyfltr.command.core_.CommandResult) -> None:
+        if self._on_result is not None:
+            self._on_result(result)
+        command = result.command
+        self._safe_call_from_thread(
+            self._update_summary,
+            command,
+            result.status,
+            len(result.errors),
+            result.elapsed,
+        )
+
+        if command in pyfltr.parsing.entry.get_custom_parser_commands():
+            self._safe_call_from_thread(self._clear_log, f"#output-{command}")
+            if result.errors:
+                lines = [pyfltr.output.diagnostics.format_error(e) for e in result.errors]
+                self._safe_call_from_thread(self._write_log, f"#output-{command}", "\n".join(lines))
+                # TUIはGitHub Actions注釈記法を使わないためstop-commands保護は不要。
+                if result.command_type == "tester" and result.alerted:
+                    self._safe_call_from_thread(self._write_log, f"#output-{command}", result.output)
+            elif result.alerted:
+                self._safe_call_from_thread(self._write_log, f"#output-{command}", result.output)
+            else:
+                summary = pyfltr.parsing.entry.parse_summary(command, result.output)
+                if summary:
+                    self._safe_call_from_thread(self._write_log, f"#output-{command}", summary)
+            slow_lines = pyfltr.command.slow_tests.format_slow_tests(result.slow_tests)
+            if slow_lines:
+                self._safe_call_from_thread(self._write_log, f"#output-{command}", "\n".join(slow_lines))
+
+        footer = f"{'-' * 40}\n終了コード: {result.returncode}\nステータス: {result.get_status_text()}\n"
+        self._safe_call_from_thread(
+            self._write_log,
+            f"#output-{result.command}",
+            footer,
+        )
+        if result.failed:
+            self._safe_call_from_thread(self._update_tab_title, result.command)
+
+        errors = [error for completed in self.results for error in completed.errors]
+        warnings = pyfltr.warnings_.collected_warnings()
+        if errors or warnings:
+            sorted_errors = pyfltr.parsing.entry.sort_errors(errors, self.config.command_names)
+            self._safe_call_from_thread(self._update_errors_tab, sorted_errors, warnings)
 
     async def _update_errors_tab(
         self,
@@ -526,11 +526,6 @@ class UIApp(App):
             if not isinstance(phase, _Running):
                 phase.results.commands[command] = None
 
-    def _show_skipped(self, command: str) -> None:
-        if self._is_interrupted():
-            self._record_interrupted(command)
-        self._safe_call_from_thread(self._update_summary, command, "skipped", 0, 0.0)
-
     def _replace_interrupted_result(
         self,
         result: pyfltr.command.core_.CommandResult,
@@ -543,7 +538,6 @@ class UIApp(App):
             result.output = phase.results.reason
         if stage in {"formatter", "parallel"} and (result.command in phase.results.snapshot or result.skipped):
             self._record_interrupted(result.command)
-            self._safe_call_from_thread(self._update_summary, result.command, "skipped", 0, 0.0)
             skipped = pyfltr.command.stage_runner.make_skipped_result(
                 result.command,
                 self.config,
