@@ -9,7 +9,7 @@ import pyfltr.parsing.common
 import pyfltr.tool_types
 import pyfltr.tools
 import pyfltr.warnings_
-from pyfltr.config.model import DEFAULT_CONFIG, SEVERITY_VALUES, Config, ConfigWarningEmitter
+from pyfltr.config.model import DEFAULT_CONFIG, SEVERITY_VALUES, CommandSettingKey, Config, ConfigWarningEmitter
 from pyfltr.config.selection import build_fast_alias
 
 
@@ -280,14 +280,15 @@ def register_custom_command(
     def _skip_registration(message: str) -> None:
         emit_config_warning("custom-commands", message=f"{message}。このカスタムコマンドの登録をスキップしました")
 
-    if name in pyfltr.tools.BUILTIN_COMMANDS:
+    def _skip_collision(reason: str) -> None:
         emit_config_warning(
             "custom-commands",
-            message=(
-                f"カスタムコマンド `{name}` がビルトインコマンドと衝突するため、登録をスキップしました。"
-                f"別名へ変更するか、ビルトインの `{name}-args` などでビルトイン側の設定を上書きしてください"
-            ),
+            message=f"カスタムコマンド `{name}` が{reason}と衝突するため、登録をスキップしました。",
+            hint=f"`custom-commands.{name}` を別名に変更して再実行してください。",
         )
+
+    if name in pyfltr.tools.BUILTIN_COMMANDS:
+        _skip_collision("ビルトインコマンド")
         return
 
     if not isinstance(definition, dict):
@@ -411,7 +412,7 @@ def register_custom_command(
         return
     timeout_key = f"{name}-timeout"
     if timeout_reserved and "timeout" in definition:
-        _skip_registration(f"既存の設定 `{timeout_key}` と衝突するため、カスタムコマンド `{name}` を別名に変更してください")
+        _skip_collision(f"設定キー `{timeout_key}` ")
         return
 
     raw_hints: typing.Any = definition.get("hints", [])
@@ -446,16 +447,15 @@ def register_custom_command(
         settings[timeout_key] = timeout
     if fix_args is not None:
         settings[f"{name}-fix-args"] = fix_args
+    # 未設定のまま実行時に読むキーも含める。timeoutだけは同名コマンドの予約を優先する。 pyfltr: allow-comment
+    suffixes = set(typing.get_args(CommandSettingKey)) | {"targets", "extend-targets", "slot-ticket"}
+    suffixes.remove("timeout")
     reserved = config.values.keys() | {"custom-commands", "overrides"}
     for command in config.commands:
-        reserved.update(f"{command}-{suffix}" for suffix in ("targets", "extend-targets", "exclude", "slot-ticket"))
-    conflicts = reserved.intersection(settings)
+        reserved.update(f"{command}-{suffix}" for suffix in suffixes)
+    conflicts = reserved.intersection(settings.keys() | {f"{name}-{suffix}" for suffix in suffixes})
     if conflicts:
-        emit_config_warning(
-            "custom-commands",
-            message=f"カスタムコマンド `{name}` が設定キー `{min(conflicts, key=len)}` と重複するため、登録をスキップしました。",
-            hint=f"`custom-commands.{name}` を別名に変更して再実行してください。",
-        )
+        _skip_collision(f"設定キー `{min(conflicts, key=len)}` ")
         return
     config.commands[name] = info
     config.command_names.append(name)

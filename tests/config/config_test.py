@@ -2115,7 +2115,8 @@ class TestErrorMessages:
         message = _find_config_warning("カスタムコマンド `mypy`")
         assert message is not None
         assert "登録をスキップしました" in message
-        assert "`mypy-args`" in message
+        assert "ビルトインコマンド" in message
+        assert any("`custom-commands.mypy` を別名に変更" in w["hint"] for w in pyfltr.warnings_.collected_warnings())
         assert config.commands["mypy"].builtin is True
 
     def test_custom_command_invalid_definition_reports_skip(self, tmp_path: pathlib.Path) -> None:
@@ -2284,7 +2285,24 @@ def test_registered_command_uses_settings_despite_removed_prefix(tmp_path: pathl
 
 
 @pytest.mark.parametrize("reverse", [True, False])
-@pytest.mark.parametrize("suffix", ["args", "targets", "extend-targets", "exclude", "extend-args"])
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "args",
+        "targets",
+        "extend-targets",
+        "exclude",
+        "extend-args",
+        "fix-args",
+        "lint-args",
+        "lint",
+        "fix",
+        "version",
+        "runner",
+        "devmode",
+        "packages",
+    ],
+)
 def test_custom_command_keeps_derived_settings(tmp_path: pathlib.Path, reverse: bool, suffix: str) -> None:
     conflict = f"auditlocal-{suffix}"
     definitions = [
@@ -2298,6 +2316,11 @@ def test_custom_command_keeps_derived_settings(tmp_path: pathlib.Path, reverse: 
     assert conflict not in config.commands
     assert config["auditlocal"] is True
     assert config["auditlocal-args"] == ["--check"]
+    assert not pyfltr.config.selection.filter_fix_commands(["auditlocal"], config)
+    assert pyfltr.command.invocation.build_invocation_argv("auditlocal", config, ["tool"], [], fix_stage=False) == [
+        "tool",
+        "--check",
+    ]
     assert config.commands["auditlocal"].target_globs() == ["*.py"]
     assert "登録をスキップ" in (_find_config_warning(conflict) or "")
 

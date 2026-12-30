@@ -348,7 +348,30 @@ def default_global_config_path() -> pathlib.Path:
     return pathlib.Path(platformdirs.user_config_dir("pyfltr", appauthor=False)) / "config.toml"
 
 
-def command_setting[SettingT](values: typing.Mapping[str, typing.Any], command: str, key: str, default: SettingT) -> SettingT:
+CommandSettingKey = typing.Literal[
+    "args",
+    "devmode",
+    "exclude",
+    "extend-args",
+    "fast",
+    "fix-args",
+    "hints",
+    "lint-args",
+    "packages",
+    "pass-filenames",
+    "path",
+    "runner",
+    "severity",
+    "short-static",
+    "subproject-aware",
+    "timeout",
+    "version",
+]
+
+
+def command_setting[SettingT](
+    values: typing.Mapping[str, typing.Any], command: str, key: CommandSettingKey, default: SettingT
+) -> SettingT:
     setting = f"{command}-{key}"
     value = values.get(setting, default)
     if (
