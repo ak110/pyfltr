@@ -31,22 +31,6 @@ def register_custom_commands(
         key = f"{name}-timeout"
         reserved = key in DEFAULT_CONFIG or key in custom_names
         register_custom_command(config, name, definition, emit_config_warning, timeout_reserved=reserved)
-        if reserved or key not in config.values or key not in tool_pyfltr:
-            continue
-        value = tool_pyfltr[key]
-        if extract_removed_command(key) is None:
-            continue
-        del tool_pyfltr[key]
-        if _matches_type(value, config.values[key]):
-            config.values[key] = value
-            continue
-        emit_config_warning(
-            key,
-            message=(
-                f"設定値 `{key}` の型が不正です: 期待 整数、実値 {japanese_type_label(value)}。"
-                "このキーは無視し、既定値で続行しました"
-            ),
-        )
 
 
 def _matches_type(value: typing.Any, default: typing.Any) -> bool:
@@ -66,17 +50,6 @@ def normalize_config_values(
 
     for key, value in tool_pyfltr.items():
         if key in skip_keys:
-            continue
-        removed_owner = extract_removed_command(key)
-        if removed_owner is not None:
-            emit_config_warning(
-                key,
-                message=(
-                    f'"{key}" は v3.0.0 で削除されたツール "{removed_owner}" 向けの設定である。'
-                    "5 ツール (pyupgrade / autoflake / isort / black / pflake8) は ruff への統合により削除された。"
-                    "該当設定をすべて pyproject.toml から除去すること"
-                ),
-            )
             continue
         if key.endswith("-slot-ticket") and key.removesuffix("-slot-ticket") in config.commands:
             emit_config_warning(
@@ -130,6 +103,17 @@ def normalize_config_values(
                     config.values[key] = validated
                     targets_overrides[cmd_name] = validated
                 continue
+        removed_owner = extract_removed_command(key)
+        if removed_owner is not None and key not in config.values:
+            emit_config_warning(
+                key,
+                message=(
+                    f'"{key}" は v3.0.0 で削除されたツール "{removed_owner}" 向けの設定である。'
+                    "5 ツール (pyupgrade / autoflake / isort / black / pflake8) は ruff への統合により削除された。"
+                    "該当設定をすべて pyproject.toml から除去すること"
+                ),
+            )
+            continue
         if key not in config.values:
             emit_config_warning(
                 key,
@@ -300,6 +284,10 @@ def register_custom_command(
                 f"別名へ変更するか、ビルトインの `{name}-args` などでビルトイン側の設定を上書きしてください"
             ),
         )
+        return
+
+    if name in DEFAULT_CONFIG or name in ("custom-commands", "overrides"):
+        _skip_registration(f"カスタムコマンド `{name}` は設定キーと重複します。別の名前を指定してください")
         return
 
     if not isinstance(definition, dict):

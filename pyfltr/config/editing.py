@@ -110,13 +110,13 @@ def parse_config_value(key: str, raw: str) -> typing.Any:
             return int(raw)
         except ValueError as e:
             raise ValueError(f"`{key}` には整数を指定してください: 実値 {raw!r}") from e
+    if isinstance(default, list) or (key.endswith("-targets") and "," in raw):
+        return raw.split(",") if raw else []
     if isinstance(default, str):
         choices = allowed_values(key)
         if choices is not None and raw not in choices:
             raise ValueError(f"`{key}` の値が不正です: {raw!r}（許容値: {', '.join(repr(choice) for choice in choices)}）")
         return raw
-    if isinstance(default, list):
-        return raw.split(",") if raw else []
     if isinstance(default, dict):
         raise ValueError(f"`{key}` は辞書型のためCLIから直接設定できません。pyproject.tomlを直接編集してください")
     raise ValueError(

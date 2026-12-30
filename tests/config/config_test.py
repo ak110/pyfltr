@@ -2224,3 +2224,60 @@ def test_aliases_extend_builtin_and_ignore_invalid_values(tmp_path: pathlib.Path
     assert "mypy" in pyfltr.config.selection.resolve_aliases(["lint"], config)
     assert "text" not in config["aliases"] and "number" not in config["aliases"]
     assert _find_config_warning("`text`") is not None and _find_config_warning("`number`") is not None
+
+
+@pytest.mark.parametrize("name", ["aliases", "exclude", "jobs", "overrides", "custom-commands", "mypy-args"])
+def test_custom_command_preserves_reserved_settings(tmp_path: pathlib.Path, name: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pyfltr]\njobs = 3\nexclude = ["build"]\n[tool.pyfltr.custom-commands.{name}]\ntype = "linter"\n',
+        encoding="utf-8",
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert name not in config.commands
+    assert config["jobs"] == 3
+    assert config["exclude"] == ["build"]
+    assert "fast" in config["aliases"]
+    assert "登録をスキップ" in (_find_config_warning(f"カスタムコマンド `{name}`") or "")
+
+
+@pytest.mark.parametrize(("base", "extra"), [('"*.a"', '"*.b"'), ('["*.a"]', '"*.b"'), ('"*.a"', '["*.b"]')])
+def test_override_extends_single_globs(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, base: str, extra: str) -> None:
+    monkeypatch.setenv("ADD_GLOBS", "1")
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pyfltr]\nruff-check-extend-targets = {base}\n[[tool.pyfltr.overrides]]\nwhen = "ADD_GLOBS"\nruff-check-extend-targets = {extra}\n',
+        encoding="utf-8",
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert config.commands["ruff-check"].target_globs()[-2:] == ["*.a", "*.b"]
+
+
+@pytest.mark.parametrize("key", ["ruff-check-targets", "ruff-check-extend-targets"])
+def test_config_round_trips_multiple_globs(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], key: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pyproject.toml").write_text("[tool.pyfltr]\n", encoding="utf-8")
+    assert pyfltr.cli.main.run(["config", "set", key, "*.py,*.pyi"]) == 0
+    capsys.readouterr()
+    assert pyfltr.cli.main.run(["config", "get", key]) == 0
+    value = capsys.readouterr().out.strip()
+    assert value == "*.py,*.pyi"
+    assert pyfltr.cli.main.run(["config", "set", key, value]) == 0
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert config[key] == ["*.py", "*.pyi"]
+    files = [pathlib.Path("a.py"), pathlib.Path("b.pyi")]
+    assert pyfltr.command.targets.filter_by_globs(files, config.commands["ruff-check"].target_globs()) == files
+
+
+@pytest.mark.parametrize("name", ["black", "black-check"])
+def test_registered_command_uses_settings_despite_removed_prefix(tmp_path: pathlib.Path, name: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pyfltr]\n{name} = false\n{name}-args = ["--check"]\n{name}-targets = "*.pyi"\n'
+        f'[tool.pyfltr.custom-commands.{name}]\ntype = "linter"\n',
+        encoding="utf-8",
+    )
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    assert config[name] is False
+    assert config[f"{name}-args"] == ["--check"]
+    assert config.commands[name].target_globs() == ["*.pyi"]
+    assert _find_config_warning("削除") is None

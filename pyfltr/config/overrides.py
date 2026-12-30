@@ -215,6 +215,11 @@ def apply_overrides(
                 )
                 continue
             base = result.get(key)
+            if key.endswith("-extend-targets") and base is not None:
+                if isinstance(base, str):
+                    base = [base]
+                if isinstance(value, str):
+                    value = [value]
             if _is_extend_key(key) and isinstance(base, list) and isinstance(value, list):
                 result[key] = [*base, *value]
             else:
