@@ -68,8 +68,8 @@ description: >
   使えないツールは保存先をサブプロジェクトごとに分けるか、
   `pyfltr/command/mypy_cache.py`のように保存先ごとの排他で同時利用を防ぐ
 - subprocess・git・mise・ファイル走査などcwd依存処理はプロセスのcwdに依存しない実装にする。
-  `subprocess.Popen(cwd=...)`の引数、または`start_cwd`・`base_cwd`・`cwd`等の
-  明示引数でcwdを渡す。
+  `start_cwd`・`base_cwd`・`cwd`等の引数でcwdを明示する。
+  外部コマンドを追加する前に`.claude/rules/subprocess.md`で起動方法を確認する。
   並行処理の起点まで変わるため`os.chdir()`でグローバル状態を変更しない
 - `pyfltr/command/core_.py`の`ExecutionParams.targets`と`CommandResult.target_files`は
   実際に処理対象となったファイル集合を表すフィールドである。
