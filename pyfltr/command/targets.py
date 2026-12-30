@@ -7,8 +7,10 @@ import typing
 
 import pyfltr.config.config
 import pyfltr.config.model
+import pyfltr.config.selection
 import pyfltr.executable
 import pyfltr.paths
+import pyfltr.run_options
 import pyfltr.warnings_
 
 if typing.TYPE_CHECKING:
@@ -441,6 +443,56 @@ def _filter_by_gitignore(paths: list[pathlib.Path], *, cwd: pathlib.Path | None 
         ignored_set = {s for s in result.stdout.split("\0") if s}
     not_ignored_in_repo = [p for p, rel in in_repo if rel not in ignored_set]
     return not_ignored_in_repo + out_repo
+
+
+def collect_targets(
+    command: str,
+    args: pyfltr.run_options.RunOptions,
+    config: pyfltr.config.model.Config,
+    all_files: list[pathlib.Path],
+    *,
+    start_cwd: pathlib.Path | None,
+    only_failed_targets: "pyfltr.command.only_failed.ToolTargets | None" = None,
+    pytest_fast_targets_active: bool = False,
+    pytest_always_targets_active: bool = False,
+) -> list[pathlib.Path]:
+    source_files = only_failed_targets.resolve_files(all_files) if only_failed_targets is not None else all_files
+    command_info = config.commands[command]
+    globs = command_info.target_globs()
+    if pytest_fast_targets_active and command == "pytest":
+        globs = pyfltr.config.selection.pytest_fast_target_globs(config.values) or globs
+    targets: list[pathlib.Path] = filter_by_globs(source_files, globs)
+    if pytest_always_targets_active and command == "pytest":
+        always_globs = pyfltr.config.selection.pytest_always_target_globs(config.values)
+        selected = set(targets)
+        targets.extend(f for f in filter_by_globs(source_files, always_globs) if f not in selected)
+
+    if not args.no_exclude:
+        tool_excludes: list[str] = pyfltr.config.model.command_setting(config.values, command, "exclude", [])
+        if tool_excludes:
+            start_for_exclude = start_cwd if start_cwd is not None else pathlib.Path.cwd()
+            targets = [
+                t
+                for t in targets
+                if not matches_exclude_patterns(
+                    t,
+                    tool_excludes,
+                    base_dir=exclude_base_dir(t, targets=args.targets, start_cwd=start_for_exclude),
+                )
+            ]
+
+    if not command_info.allows_external_paths and not args.allow_external_paths:
+        start_for_filter = start_cwd if start_cwd is not None else pathlib.Path.cwd()
+        kept: list[pathlib.Path] = []
+        for t in targets:
+            if pyfltr.paths.is_external_path(t, start_cwd=start_for_filter):
+                normalized_target = pyfltr.paths.normalize_separators(t)
+                emit_external_path_warning(command, normalized_target)
+            else:
+                kept.append(t)
+        targets = kept
+
+    return targets
 
 
 def filter_by_globs(all_files: list[pathlib.Path], globs: list[str]) -> list[pathlib.Path]:

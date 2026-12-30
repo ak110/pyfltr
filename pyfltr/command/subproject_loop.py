@@ -8,7 +8,6 @@ import pyfltr.command.targets
 import pyfltr.command.tool_parallelism
 import pyfltr.config.config
 import pyfltr.config.model
-import pyfltr.paths
 import pyfltr.run_options
 import pyfltr.warnings_
 from pyfltr.command.core_ import CommandResult, ExecutionContext
@@ -123,15 +122,20 @@ def split_contexts(
     projects.sort(key=lambda item: item[0])
 
     external: ExecutionContext | None = None
-    info = ctx.config.commands[command]
     if base.external_files and start_enabled:
-        relevant = pyfltr.command.targets.filter_by_globs(base.external_files, info.target_globs())
-        if relevant and (info.allows_external_paths or args.allow_external_paths):
+        relevant = pyfltr.command.targets.collect_targets(
+            command,
+            args,
+            ctx.config,
+            base.external_files,
+            start_cwd=base.start_cwd,
+            only_failed_targets=ctx.only_failed_targets,
+            pytest_fast_targets_active=base.pytest_fast_targets_active,
+            pytest_always_targets_active=base.pytest_always_targets_active,
+        )
+        if relevant:
             ext_base = dataclasses.replace(base, all_files=relevant, subprojects=[], subproject_files={}, external_files=[])
             external = dataclasses.replace(ctx, base=ext_base, subproject_cwd=None)
-        else:
-            for target in relevant:
-                pyfltr.command.targets.emit_external_path_warning(command, pyfltr.paths.normalize_separators(target))
 
     empty: ExecutionContext | None = None
     if not projects and external is None and not skipped_by_config and start_enabled:

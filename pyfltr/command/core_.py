@@ -517,6 +517,7 @@ class CommandResult:
         any_formatter_failed = any(r.formatter_failed for r in results)
         any_timeout = any(r.timeout_exceeded for r in results)
         any_archived = any(r.archived for r in results)
+        same_cache = bool(head.cached_from) and all(r.cached and r.cached_from == head.cached_from for r in results)
         unsuccessful = [r for r in results if r.needs_rerun]
 
         return cls(
@@ -532,8 +533,8 @@ class CommandResult:
             target_files=merged_target_files,
             archived=any_archived,
             retry_command=head.retry_command,
-            cached=all(r.cached for r in results),
-            cached_from=head.cached_from,
+            cached=same_cache,
+            cached_from=head.cached_from if same_cache else None,
             fixed_files=merged_fixed_files,
             partial_evaluation=worst.resolution_failed and any(r.partial_evaluation or r.evaluation_completed for r in results),
             resolution_failed=worst.resolution_failed,

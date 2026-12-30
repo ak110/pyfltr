@@ -44,7 +44,6 @@ import pyfltr.command.verification_evidence
 import pyfltr.command.vitest
 import pyfltr.config.config
 import pyfltr.config.model
-import pyfltr.config.selection
 import pyfltr.parsing.pytest
 import pyfltr.parsing.pytest_config
 import pyfltr.paths
@@ -132,54 +131,6 @@ def _user_overrides_config(config_flag: str, *arg_lists: list[str]) -> bool:
     return False
 
 
-def _collect_targets(
-    command: str,
-    args: pyfltr.run_options.RunOptions,
-    config: pyfltr.config.model.Config,
-    source_files: list[pathlib.Path],
-    *,
-    start_cwd: pathlib.Path | None,
-    pytest_fast_targets_active: bool,
-    pytest_always_targets_active: bool,
-) -> list[pathlib.Path]:
-    command_info = config.commands[command]
-    globs = command_info.target_globs()
-    if pytest_fast_targets_active and command == "pytest":
-        globs = pyfltr.config.selection.pytest_fast_target_globs(config.values) or globs
-    targets: list[pathlib.Path] = pyfltr.command.targets.filter_by_globs(source_files, globs)
-    if pytest_always_targets_active and command == "pytest":
-        always_globs = pyfltr.config.selection.pytest_always_target_globs(config.values)
-        selected = set(targets)
-        targets.extend(f for f in pyfltr.command.targets.filter_by_globs(source_files, always_globs) if f not in selected)
-
-    if not args.no_exclude:
-        tool_excludes: list[str] = pyfltr.config.model.command_setting(config.values, command, "exclude", [])
-        if tool_excludes:
-            start_for_exclude = start_cwd if start_cwd is not None else pathlib.Path.cwd()
-            targets = [
-                t
-                for t in targets
-                if not pyfltr.command.targets.matches_exclude_patterns(
-                    t,
-                    tool_excludes,
-                    base_dir=pyfltr.command.targets.exclude_base_dir(t, targets=args.targets, start_cwd=start_for_exclude),
-                )
-            ]
-
-    if not command_info.allows_external_paths and not args.allow_external_paths:
-        start_for_filter = start_cwd if start_cwd is not None else pathlib.Path.cwd()
-        kept: list[pathlib.Path] = []
-        for t in targets:
-            if pyfltr.paths.is_external_path(t, start_cwd=start_for_filter):
-                normalized_target = pyfltr.paths.normalize_separators(t)
-                pyfltr.command.targets.emit_external_path_warning(command, normalized_target)
-            else:
-                kept.append(t)
-        targets = kept
-
-    return targets
-
-
 def _non_file_invocation(
     command: str,
     config: pyfltr.config.model.Config,
@@ -203,29 +154,6 @@ def _non_file_invocation(
     return arguments, [token.format(path=str(selected)) for token in info.config_arg_template], selected
 
 
-def _select_tool_targets(
-    command: str,
-    args: pyfltr.run_options.RunOptions,
-    config: pyfltr.config.model.Config,
-    all_files: list[pathlib.Path],
-    *,
-    start_cwd: pathlib.Path | None,
-    only_failed_targets: pyfltr.command.only_failed.ToolTargets | None,
-    pytest_fast_targets_active: bool = False,
-    pytest_always_targets_active: bool = False,
-) -> list[pathlib.Path]:
-    source_files = only_failed_targets.resolve_files(all_files) if only_failed_targets is not None else all_files
-    return _collect_targets(
-        command,
-        args,
-        config,
-        source_files,
-        start_cwd=start_cwd,
-        pytest_fast_targets_active=pytest_fast_targets_active,
-        pytest_always_targets_active=pytest_always_targets_active,
-    )
-
-
 def plan_static_checks(command: str, args: pyfltr.run_options.RunOptions, ctx: ExecutionContext) -> list[PlannedUnit]:
     if pyfltr.command.subproject_loop.should_run_subproject_loop(command, ctx):
         projects, external, empty = pyfltr.command.subproject_loop.split_contexts(command, args, ctx)
@@ -238,7 +166,7 @@ def plan_static_checks(command: str, args: pyfltr.run_options.RunOptions, ctx: E
         stage = pyfltr.command.execution_details.static_stage(command, sub_ctx)
         if stage is None:
             continue
-        targets = _select_tool_targets(
+        targets = pyfltr.command.targets.collect_targets(
             command,
             args,
             sub_ctx.config,
@@ -271,7 +199,7 @@ def _prepare_execution_params(
     pytest_always_targets_active: bool = False,
 ) -> "ExecutionParams | CommandResult":
     command_info = config.commands[command]
-    targets = _select_tool_targets(
+    targets = pyfltr.command.targets.collect_targets(
         command,
         args,
         config,
@@ -750,7 +678,9 @@ def _run_in_context(
     all_files = ctx.all_files
 
     impact_scope, mandatory = (
-        pyfltr.command.pytest_impact.selection_scope(args, ctx, _collect_targets) if command == "pytest" else (None, [])
+        pyfltr.command.pytest_impact.selection_scope(args, ctx, pyfltr.command.targets.collect_targets)
+        if command == "pytest"
+        else (None, [])
     )
 
     params_or_error = _prepare_execution_params(

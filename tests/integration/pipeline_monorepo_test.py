@@ -8,8 +8,14 @@ import subprocess
 import pytest
 
 import pyfltr.cli.main
+import pyfltr.cli.run_storage
+import pyfltr.command.core_
+import pyfltr.command.stage_runner
+import pyfltr.config.config
+import pyfltr.output.jsonl_records
 import pyfltr.state.archive
 import pyfltr.warnings_
+from tests.conftest import make_command_result, make_execution_context
 from tests.conftest import make_error_location as _make_error
 from tests.conftest import seed_archive_run as _seed_run
 
@@ -527,10 +533,12 @@ def test_monorepo_only_failed_targets_are_limited_to_subproject(
     assert mypy_calls[0].args[0][-1] == pathlib.Path("a.py").as_posix()
 
 
+@pytest.mark.parametrize("excluded", [False, True])
 def test_monorepo_external_only_warning_and_record_are_emitted_once(
     tmp_path: pathlib.Path,
+    excluded: bool,
 ) -> None:
-    _write_pyproject(tmp_path, "root", pytest_on=True)
+    _write_pyproject(tmp_path, "root", pytest_on=True, extra='pytest-exclude = ["external_test.py"]' if excluded else "")
     _write_pyproject(tmp_path / "pkg_a", "pkg_a", pytest_on=True)
     external_dir = tmp_path.parent / f"external-{tmp_path.name}"
     external_dir.mkdir()
@@ -557,8 +565,8 @@ def test_monorepo_external_only_warning_and_record_are_emitted_once(
         for warning in pyfltr.warnings_.collected_warnings()
         if warning["source"] == "external-path" and normalized_external in warning["message"]
     ]
-    assert pyfltr.warnings_.filtered_direct_files(reason="external") == [normalized_external]
-    assert len(messages) == 1
+    assert pyfltr.warnings_.filtered_direct_files(reason="external") == ([] if excluded else [normalized_external])
+    assert len(messages) == (0 if excluded else 1)
 
 
 @pytest.mark.parametrize("target_root_file", [False, True])
@@ -726,3 +734,61 @@ def test_monorepo_member_uses_uv_lock_of_workspace_root(tmp_path: pathlib.Path, 
 
     assert _pytest_cwds(mock_run) == {tmp_path / "pkg_a", tmp_path / "pkg_b"}
     assert {tuple(call.args[0][:4]) for call in mock_run.call_args_list} == {("uv", "run", "--frozen", "pytest")}
+
+
+@pytest.mark.parametrize(("mode", "setting"), [("fast", "pytest-fast-targets"), ("run", "pytest-always-targets")])
+def test_monorepo_selects_extra_external_pytest_files(tmp_path: pathlib.Path, mocker, mode: str, setting: str) -> None:
+    root = tmp_path / "root"
+    _write_pyproject(root, "root", pytest_on=True, extra=f'{setting} = ["check_*.py"]')
+    _write_pyproject(root / "pkg", "pkg", pytest_on=True)
+    external = tmp_path / "check_extra.py"
+    external.write_text("def test_extra(): pass\n", encoding="utf-8")
+    proc = subprocess.CompletedProcess(["pytest"], returncode=0, stdout="")
+    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
+    assert (
+        pyfltr.cli.main.run(
+            [mode, "--work-dir", str(root), "--allow-external-paths", "--no-cache", "--no-gitignore", str(external)]
+        )
+        == 0
+    )
+    assert _pytest_call_count(mock_run) == 1
+    assert any(external.as_posix() in call.args[0] for call in mock_run.call_args_list)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected"), [("A", "A", "A"), ("A", "B", None), ("A", None, None), ("", "", None)]
+)
+def test_merged_cache_reference_and_archive(
+    tmp_path: pathlib.Path, first: str, second: str | None, expected: str | None
+) -> None:
+    _write_pyproject(tmp_path, "root", extra="mypy = true")
+    config = pyfltr.config.config.load_config(config_dir=tmp_path)
+    base = make_execution_context(config, [pathlib.Path("a.py"), pathlib.Path("b.py")], start_cwd=tmp_path).base
+    store = pyfltr.state.archive.ArchiveStore()
+    run_id = store.start_run()
+
+    def execute(command: str, _fix: bool) -> pyfltr.command.core_.CommandResult:
+        return pyfltr.command.core_.CommandResult.merge(
+            [
+                make_command_result(
+                    command, returncode=0, output=label, archived=False, cached=source is not None, cached_from=source
+                )
+                for label, source in (("pkg_a", first), ("pkg_b", second))
+            ]
+        )
+
+    try:
+        callbacks = pyfltr.command.stage_runner.StageCallbacks(archive=pyfltr.cli.run_storage.make_archive_hook(store, run_id))
+        (result,) = pyfltr.command.stage_runner.run_stages(["mypy"], base, execute, callbacks=callbacks)
+    finally:
+        store.release_run(run_id)
+    assert result.cached is (expected is not None)
+    assert result.cached_from == expected
+    record = pyfltr.output.jsonl_records.build_command_record(result, diagnostics=0)
+    if expected is None:
+        assert "cached_from" not in record
+        assert store.read_tool_output(run_id, "mypy") == "pkg_a\npkg_b"
+    else:
+        assert record["cached_from"] == expected
+        with pytest.raises(FileNotFoundError):
+            store.read_tool_output(run_id, "mypy")

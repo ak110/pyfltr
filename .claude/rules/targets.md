@@ -43,11 +43,8 @@ paths:
 ## 外部パス（起点cwd配下にない絶対パス）の分類方針
 
 `pyfltr/tool_types.py`の`CommandInfo`の3フィールドで分類を表現する。
-分類ロジックの集約先は2つに分かれる。
-
-- 非モノレポ構成: `pyfltr/command/dispatcher.py`の`_prepare_execution_params`で外部パスフィルタと
-  `--config`注入を担う
-- モノレポ構成: `subproject_loop.run_subproject_loop`で注入対象・素通し対象の追加実行と、除外対象ツールの警告発行を行う
+モノレポでも通常の実行でも、`pyfltr/command/targets.py`の`collect_targets`で対象の選定と除外を済ませてから外部パスを判定する。
+`--config`の注入は`dispatcher._prepare_execution_params`が担う。
 
 - `--config`明示注入: `config_arg_template`と`config_inject_candidates`を指定するツールが対象である。
   対象のツールと注入するオプションの形式は`pyfltr/tool_defs/`の定義で確かめる。
@@ -82,7 +79,5 @@ paths:
 
 CLIの`--allow-external-paths`（`args.allow_external_paths`）を指定した場合、上記の分類にかかわらず
 外部パスを除外せず警告も発行しない。
-判定を参照するのは`dispatcher._prepare_execution_params`の
-外部パス除外ブロックと`subproject_loop.run_subproject_loop`の外部パス追加実行分岐の2箇所である。
 専用のヘルパー関数は設けず`args`を直接参照する（`args.no_exclude`と同じ流儀）。
 `--config`明示注入は外部パスにも適用されるため、起点cwd直下の設定ファイルが起点外ファイルへも渡る。
