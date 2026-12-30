@@ -24,8 +24,9 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
 - 新しい実行方式が必要な場合は`docs/development/architecture.md`の「専用実行方式の追加」に従い、
   `pyfltr/command/dispatcher.py`と担当実行モジュールを更新する
 - `pyfltr/parsing/tools.py`: 既存の解析方式で扱えない場合にツール固有パーサーを実装し、
-  `tool_defs/`の`CommandInfo.parser`へ登録する。
-  regexだけの場合は定義内の`diagnostic_pattern`へ置く
+  `pyfltr/parsing/entry.py`の`parse_errors`が渡す引数に合わせて`CommandInfo`の登録先を選ぶ。
+  `parser`と`context_parser`の登録例は`pyfltr/tool_defs/testers.py`を参照する。
+  正規表現だけで解析できる場合は`diagnostic_pattern`に指定する
 - `tests/`: 実装と同じ相対位置の`config/`・`command/`・`parsing/`に対応するテストを追加
 - `tests/integration/smoke_test.py`: 新ツールのスモークテストケースを追加
 - `tests/smoke_data/<tool>_workspace/`: 最小の実行対象と設定を含むスモークテスト用workspace一式を追加
@@ -45,7 +46,6 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
 - `aliases` の `format` / `lint` / `test` への登録を忘れると、`--commands=lint` 等で対象から漏れる
 - bin-runner対応ツール（miseバックエンド経由のネイティブバイナリ）は、通常の4キーに加えて
   `-version` キーを必須とし、`-path` の既定値は空文字列にする
-- カスタム関数パーサーは`CommandInfo.parser`へ登録しないと有効化されない
 - 終了位置を出力するツールでは、終了行が範囲の最終行を指すか範囲末尾の次の位置を指すかを公式仕様で確認する
   - `ErrorLocation.end_line`は最終行を含む値として扱う
   - `parsing/common.py`の`to_inclusive_end_position`へ開始行・終了行・終了列を渡し、返る組をそのまま格納する
@@ -63,7 +63,7 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
   - 上記以外は既定値（素通し）のままとする
   - `allows_external_paths=False` を新規指定した場合は、対象のツール名と境界確認用の対象パターンを1件、試験の対象一覧へ追加する。
     追加先は`tests/integration/external_paths_test.py::test_external_path_filtered_with_warning`とする
-- `error_parser` の正規表現には英単語を完全な形で書く
+- エラー解析の正規表現には英単語を完全な形で書く
   - 単語の一部だけの文字列はtyposが既知の誤記と判定しpre-commitがブロックする
   - 前方一致が必要でも `(?:vulnerability|vulnerabilities)` のように単語を完結させる
 - 新ツールの並び順は `.claude/rules/order.md` の「並び順を揃える箇所」「領域別の末尾追加方針」に従う
