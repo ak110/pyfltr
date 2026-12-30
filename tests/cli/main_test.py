@@ -1455,7 +1455,7 @@ def test_run_for_agent_quiet_applies_to_early_run_ctx(tmp_path, mocker, capsys):
     assert set(header.keys()) <= _QUIET_HEADER_FIELDS
 
 
-@pytest.mark.parametrize("fmt", ["jsonl", "text"])
+@pytest.mark.parametrize("fmt", ["jsonl", "text", "github-annotations", "sarif", "code-quality"])
 def test_run_delivers_config_collision_once(
     _isolated_target: pathlib.Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture, fmt: str
 ) -> None:
@@ -1473,6 +1473,7 @@ def test_run_delivers_config_collision_once(
     )
     message = "カスタムコマンド `jobs`"
     captured = capsys.readouterr()
-    assert captured.out.count(message) == 1
-    assert "custom-commands.jobs" in captured.out
-    assert message not in caplog.text + captured.err
+    output = captured.err if fmt in {"sarif", "code-quality"} else captured.out
+    assert output.count(message) == 1
+    assert "custom-commands.jobs" in output
+    assert (captured.out + captured.err + caplog.text).count(message) == 1

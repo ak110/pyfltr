@@ -78,6 +78,8 @@ def _finish_text_output(
         subcommand=ctx.subcommand,
         warnings=warnings,
     )
+    if output_format != "jsonl":
+        pyfltr.warnings_.mark_delivered(entry for entry in warnings if entry["source"] == "config")
 
 
 class TextFormatter:

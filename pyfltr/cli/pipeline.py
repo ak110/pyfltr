@@ -518,8 +518,6 @@ def _finish_output(
     error = pyfltr.output.logging_.finish_output_file()
     if error is None and isinstance(formatter, pyfltr.output.formatters.JSONLFormatter):
         pyfltr.warnings_.mark_delivered(warnings)
-    elif error is None and isinstance(formatter, pyfltr.output.formatters.TextFormatter):
-        pyfltr.warnings_.mark_delivered(entry for entry in warnings if entry["source"] == "config")
     return error
 
 
