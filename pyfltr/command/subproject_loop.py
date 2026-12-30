@@ -3,6 +3,7 @@ import dataclasses
 import pathlib
 import typing
 
+import pyfltr.command.process
 import pyfltr.command.subprojects
 import pyfltr.command.targets
 import pyfltr.command.tool_parallelism
@@ -79,11 +80,19 @@ def run_subproject_loop(
                     initializer=pyfltr.warnings_.adopt_suppression_state,
                     initargs=(pyfltr.warnings_.current_suppression_state(),),
                 ) as executor:
-                    futures = [
-                        executor.submit(_run_one, command, args, sub_ctx, relative, dispatch_fn=dispatch_fn)
-                        for relative, sub_ctx in projects
-                    ]
-                    subproject_results.extend(future.result() for future in futures)
+                    futures = []
+                    try:
+                        with pyfltr.command.process.defer_interrupts():
+                            for relative, sub_ctx in projects:
+                                futures.append(
+                                    executor.submit(_run_one, command, args, sub_ctx, relative, dispatch_fn=dispatch_fn)
+                                )
+                        subproject_results.extend(future.result() for future in futures)
+                    except (KeyboardInterrupt, SystemExit):
+                        for future in futures:
+                            future.cancel()
+                        pyfltr.command.process.terminate_active_processes()
+                        raise
 
         if external is not None:
             ext_result = dispatch_fn(command, args, external)

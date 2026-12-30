@@ -325,15 +325,15 @@ def test_ignored_generated_files_do_not_reach_git_file_filter(tmp_path: pathlib.
     (tmp_path / "ordinary" / "keep.tmp").touch()
     (tmp_path / "ordinary" / "gone.tmp").touch()
     (tmp_path / "main.py").touch()
-    real_run = subprocess.run
+    real_run = pyfltr.command.process.run_probe
     inputs: list[str] = []
 
     def run(args: list[str], **kwargs: typing.Any) -> typing.Any:
-        if args[1:2] == ["check-ignore"] and isinstance(value := kwargs.get("input"), str):
+        if args[1:2] == ["check-ignore"] and isinstance(value := kwargs.get("stdin_data"), str):
             inputs.extend(pathlib.Path(path).as_posix() for path in value.split("\0") if path)
-        return real_run(args, check=kwargs.pop("check", False), **kwargs)
+        return real_run(args, **kwargs)
 
-    monkeypatch.setattr(pyfltr.command.targets.subprocess, "run", run)
+    monkeypatch.setattr(pyfltr.command.process, "run_probe", run)
     config = pyfltr.config.config.create_default_config()
     result = pyfltr.command.targets.expand_all_files([], config, start_cwd=tmp_path)
 
@@ -531,7 +531,7 @@ def test_work_tree_state_classifies_successful_git_result(
         stdout=stdout,
         stderr="",
     )
-    monkeypatch.setattr("pyfltr.command.targets.subprocess.run", lambda *args, **kwargs: result)
+    monkeypatch.setattr("pyfltr.command.process.run_probe", lambda *args, **kwargs: result)
 
     assert pyfltr.command.targets._work_tree_state(tmp_path) == expected  # pylint: disable=protected-access  # 分類境界を直接検証する
 
@@ -544,7 +544,7 @@ def test_work_tree_state_returns_unknown_on_timeout(
     def timeout_run(args: list[str], **kwargs: typing.Any) -> typing.NoReturn:
         raise subprocess.TimeoutExpired(cmd=args, timeout=kwargs["timeout"])
 
-    monkeypatch.setattr("pyfltr.command.targets.subprocess.run", timeout_run)
+    monkeypatch.setattr("pyfltr.command.process.run_probe", timeout_run)
 
     assert pyfltr.command.targets._work_tree_state(tmp_path) == "unknown"  # pylint: disable=protected-access  # タイムアウト時の分類を直接検証する
 
@@ -568,7 +568,7 @@ def test_work_tree_state_returns_unknown_on_git_dir_probe_timeout(
             return main_result
         raise subprocess.TimeoutExpired(cmd=args, timeout=kwargs["timeout"])
 
-    monkeypatch.setattr("pyfltr.command.targets.subprocess.run", timeout_probe)
+    monkeypatch.setattr("pyfltr.command.process.run_probe", timeout_probe)
 
     assert pyfltr.command.targets._work_tree_state(tmp_path) == "unknown"  # pylint: disable=protected-access  # 解決確認のタイムアウト分類を直接検証する
 
@@ -584,14 +584,14 @@ def test_expand_all_files_warns_on_check_ignore_failure(tmp_path: pathlib.Path, 
         stdout="ignored.py\0",
         stderr="fatal: pathspec '...' is beyond a symbolic link\n",
     )
-    original_run = subprocess.run
+    original_run = pyfltr.command.process.run_probe
 
     def fake_run(args, **kwargs):  # type: ignore[no-untyped-def]
         if isinstance(args, list) and args[1:2] == ["check-ignore"] and "--stdin" in args:
             return fake_result
-        return original_run(args, **kwargs)  # pylint: disable=subprocess-run-check  # 呼び出し元のkwargsを転送
+        return original_run(args, **kwargs)
 
-    monkeypatch.setattr("pyfltr.command.targets.subprocess.run", fake_run)
+    monkeypatch.setattr("pyfltr.command.process.run_probe", fake_run)
 
     original_cwd = pathlib.Path.cwd()
     try:
@@ -640,15 +640,14 @@ def test_expand_all_files_warns_on_unexpected_check_ignore_failure_outside_workt
         stdout="ignored.py\0",
         stderr="fatal: unexpected failure\n",
     )
-    original_run = subprocess.run
+    original_run = pyfltr.command.process.run_probe
 
     def fake_run(args: list[str], **kwargs: typing.Any) -> typing.Any:
         if args[1:2] == ["check-ignore"] and "--stdin" in args:
             return fake_result
-        kwargs.pop("check", None)
-        return original_run(args, check=False, **kwargs)
+        return original_run(args, **kwargs)
 
-    monkeypatch.setattr("pyfltr.command.targets.subprocess.run", fake_run)
+    monkeypatch.setattr("pyfltr.command.process.run_probe", fake_run)
 
     original_cwd = pathlib.Path.cwd()
     try:
@@ -673,17 +672,16 @@ def _mock_git_ignore_failure(monkeypatch: pytest.MonkeyPatch, stderr: str) -> No
     rev_parse_result = subprocess.CompletedProcess(
         args=["git", "rev-parse", "--is-inside-work-tree"], returncode=128, stdout="", stderr=stderr
     )
-    original_run = subprocess.run
+    original_run = pyfltr.command.process.run_probe
 
     def fake_run(args: list[str], **kwargs: typing.Any) -> typing.Any:
         if args[1:2] == ["check-ignore"] and "--stdin" in args:
             return check_ignore_result
         if args[1:] == ["rev-parse", "--is-inside-work-tree"]:
             return rev_parse_result
-        kwargs.pop("check", None)
-        return original_run(args, check=False, **kwargs)
+        return original_run(args, **kwargs)
 
-    monkeypatch.setattr("pyfltr.command.targets.subprocess.run", fake_run)
+    monkeypatch.setattr("pyfltr.command.process.run_probe", fake_run)
 
 
 def _expand_python_names(cwd: pathlib.Path) -> tuple[set[str], list[dict[str, typing.Any]]]:
@@ -745,17 +743,16 @@ def test_expand_all_files_warns_when_git_env_overrides_worktree_state(
         stdout="",
         stderr="fatal: bad config\n",
     )
-    original_run = subprocess.run
+    original_run = pyfltr.command.process.run_probe
 
     def fake_run(args: list[str], **kwargs: typing.Any) -> typing.Any:
         if args[1:2] == ["check-ignore"] and "--stdin" in args:
             return check_ignore_result
         if args[1:] == ["rev-parse", "--is-inside-work-tree"]:
             return rev_parse_result
-        kwargs.pop("check", None)
-        return original_run(args, check=False, **kwargs)
+        return original_run(args, **kwargs)
 
-    monkeypatch.setattr("pyfltr.command.targets.subprocess.run", fake_run)
+    monkeypatch.setattr("pyfltr.command.process.run_probe", fake_run)
 
     original_cwd = pathlib.Path.cwd()
     try:
@@ -962,3 +959,23 @@ def test_pick_targets_returns_none_for_missing_command() -> None:
     targets: dict[str, pyfltr.command.only_failed.ToolTargets] = {}
     result = pyfltr.command.targets.pick_targets(targets, "mypy")
     assert result is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIXの非UTF-8パスをGitと照合する")
+def test_git_paths_preserve_non_utf8_bytes(tmp_path: pathlib.Path) -> None:
+    repo = tmp_path / os.fsdecode(b"repo-\xff")
+    repo.mkdir()
+    changed = pathlib.Path(os.fsdecode(b"changed-\xfe.py"))
+    (repo / changed).touch()
+    (repo / "other.py").touch()
+    subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "initial"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    (repo / changed).write_text("x = 1\n")
+    files = pyfltr.command.targets.expand_all_files([], pyfltr.config.config.create_default_config(), start_cwd=repo)
+    assert pyfltr.command.targets.filter_by_changed_since(files, "HEAD", cwd=repo) == [changed]

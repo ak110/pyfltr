@@ -720,7 +720,7 @@ def _setup_python_tool_runner(monkeypatch: pytest.MonkeyPatch, *, uv_available: 
     if not uv_available:
         monkeypatch.setattr(
             "shutil.which",
-            lambda name: f"/fake/bin/{name}" if name in pyfltr.command.runner.PYTHON_TOOL_BIN.values() else None,
+            lambda name, **_kwargs: f"/fake/bin/{name}" if name in pyfltr.command.runner.PYTHON_TOOL_BIN.values() else None,
         )
 
 

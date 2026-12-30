@@ -24,7 +24,9 @@ paths:
   実行ホストの既定文字コードへ委ねると、CP932環境ではreader thread内の`UnicodeDecodeError`が
   ツールの実行が成功したときに表面化する。
   指定は`encoding="utf-8"` / `errors="backslashreplace"`で揃え、
-  実装は`pyfltr/command/process.py`の`run_subprocess`に集約する
+  `pyfltr/command/process.py`の通常ツール用`run_subprocess`と補助コマンド用`run_probe`で共用する。
+  Gitとファイル名をやりとりする場合は、元のバイト列を保つために`errors="surrogateescape"`を使う。
+  厳密なJSON検証など、不正な文字列を拒否する場合は`run_probe`に`errors="strict"`を指定し、呼び出し側でデコード失敗を扱う
 - subprocess経過時間ベースのタイムアウト監視は`threading.Timer`分離方式で組む。
   本体ループの非ブロック化は不要、停止後はEOF到達で解放される標準パターンに揃える。
   実装パターンは`pyfltr/command/process.py`の`run_subprocess` / `_on_timeout` / `_kill_process_tree`を参照する

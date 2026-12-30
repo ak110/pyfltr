@@ -600,3 +600,70 @@ def test_timeout_reports_remaining_processes_with_action(
     assert "424242" in caplog.text
     assert "Get-Process -Id <PID>" in caplog.text
     assert "kill -KILL <PID>" in caplog.text
+
+
+def test_run_probe_decodes_both_streams(tmp_path: pathlib.Path) -> None:
+    command = [
+        sys.executable,
+        "-c",
+        r"import sys; sys.stdout.buffer.write(sys.stdin.buffer.read()+b'\xff'); sys.stderr.buffer.write(b'\xfe')",
+    ]
+    result = pyfltr.command.process.run_probe(command, stdin_data="例", cwd=tmp_path, timeout=10)
+    assert result.returncode == 0
+    assert result.stdout == r"例\xff"
+    assert result.stderr == r"\xfe"
+    with pytest.raises(UnicodeDecodeError):
+        pyfltr.command.process.run_probe(command, stdin_data="", cwd=tmp_path, timeout=10, errors="strict")
+
+
+@pytest.mark.parametrize("interrupt", [True, False])
+def test_probe_stops_descendants(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, *, interrupt: bool) -> None:
+    script = """
+import pathlib, subprocess, sys
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+pathlib.Path("starting").write_text(str(child.pid))
+pathlib.Path("starting").rename("ready")
+child.wait()
+"""
+    release = threading.Event()
+    run_timer = threading.Timer.run
+
+    def start_when_ready(timer: threading.Timer) -> None:
+        release.wait(timeout=10)
+        run_timer(timer)
+
+    monkeypatch.setattr(threading.Timer, "run", start_when_ready)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(
+            pyfltr.command.process.run_probe, [sys.executable, "-c", script], cwd=tmp_path, timeout=15 if interrupt else 0.01
+        )
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                pid = int((tmp_path / "ready").read_text())
+                break
+            except OSError:
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+        try:
+            if interrupt:
+                pyfltr.command.process.terminate_active_processes()
+            release.set()
+            with pytest.raises(pyfltr.command.process.InterruptedExecution if interrupt else subprocess.TimeoutExpired):
+                future.result(timeout=15)
+            assert not _wait_gone([pid], timeout=3)
+        finally:
+            release.set()
+            if not future.done():
+                pyfltr.command.process.terminate_active_processes()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIXの起動中に保留したシグナルを再送する")
+def test_interrupt_during_failed_probe_launch(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
+    def fail_launch(*_args: typing.Any, **_kwargs: typing.Any) -> typing.NoReturn:
+        signal.raise_signal(signal.SIGINT)
+        raise FileNotFoundError
+
+    monkeypatch.setattr(subprocess, "Popen", fail_launch)
+    with pytest.raises(KeyboardInterrupt):
+        pyfltr.command.process.run_probe([sys.executable], cwd=tmp_path, timeout=10)

@@ -7,6 +7,7 @@ import pytest
 
 import pyfltr.command.core_
 import pyfltr.command.execution_slot
+import pyfltr.command.process
 import pyfltr.command.subproject_loop
 import pyfltr.command.subprojects
 import pyfltr.config.config
@@ -269,3 +270,33 @@ def test_merge_prefers_executed_subproject_result(tmp_path: pathlib.Path) -> Non
     )
     assert merged.status == "succeeded"
     assert merged.returncode == 0
+
+
+def test_interrupt_before_waiting_for_subproject_workers(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _make_context(tmp_path, ["a", "b", "c"], values={"jobs": 2})
+    started = threading.Barrier(3, timeout=10)
+    stopped = threading.Event()
+    outcomes: list[bool] = []
+
+    def dispatch(
+        command: str, args: pyfltr.run_options.RunOptions, sub: pyfltr.command.core_.ExecutionContext
+    ) -> pyfltr.command.core_.CommandResult:
+        del args
+        if sub.subproject_cwd == tmp_path / "c":
+            outcomes.append(False)
+        else:
+            started.wait()
+            outcomes.append(stopped.wait(timeout=5))
+        return _testconf.make_succeeded_result(command=command)
+
+    def interrupt(_future: concurrent.futures.Future) -> typing.NoReturn:
+        started.wait()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(concurrent.futures.Future, "result", interrupt)
+    monkeypatch.setattr(pyfltr.command.process, "terminate_active_processes", stopped.set)
+    with pytest.raises(KeyboardInterrupt):
+        pyfltr.command.subproject_loop.run_subproject_loop(
+            "ruff-check", _testconf.make_args(), ctx, dispatch_fn=dispatch, disabled_skip_fn=_disabled_skip
+        )
+    assert outcomes == [True, True]

@@ -6,6 +6,7 @@ import importlib.metadata
 import logging
 import os
 import pathlib
+import signal
 import sys
 import typing
 
@@ -18,6 +19,7 @@ import pyfltr.cli.replace_subcmd
 import pyfltr.cli.runs
 import pyfltr.cli.shell_completion
 import pyfltr.command.env
+import pyfltr.command.process
 import pyfltr.output.logging_
 import pyfltr.state.runs
 
@@ -36,6 +38,14 @@ def _reconfigure_stdio_to_utf8() -> None:
             reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
+class _TerminationRequested(SystemExit):
+    pass
+
+
+def _request_termination(_number: int, _frame: object) -> typing.NoReturn:
+    raise _TerminationRequested
+
+
 def main() -> typing.NoReturn:
     """エントリポイント。
 
@@ -44,12 +54,23 @@ def main() -> typing.NoReturn:
     """
     _reconfigure_stdio_to_utf8()
     pyfltr.command.env.dedupe_environ_path(os.environ)
+    handle_term = os.name == "posix" and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+    if handle_term:
+        signal.signal(signal.SIGTERM, _request_termination)
     try:
         exit_code = run()
+    except _TerminationRequested:
+        pyfltr.command.process.terminate_active_processes()
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        signal.raise_signal(signal.SIGTERM)
+        raise
     except pyfltr.output.logging_.OutputPipeClosed as exc:
         with open(os.devnull, "wb") as sink:
             os.dup2(sink.fileno(), exc.stream.fileno())
         sys.exit(1)
+    finally:
+        if handle_term:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
     logger.debug(f"{exit_code=}")
     sys.exit(exit_code)
 

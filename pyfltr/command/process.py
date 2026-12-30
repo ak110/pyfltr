@@ -196,15 +196,17 @@ def defer_interrupts() -> typing.Generator[None]:
         yield
         return
     pending: list[int] = []
-    with contextlib.ExitStack() as handlers:
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            previous = signal.getsignal(sig)
-            if callable(previous):
-                handlers.callback(signal.signal, sig, previous)
-                signal.signal(sig, lambda number, _: pending.append(number))
-        yield
-    for number in pending:
-        signal.raise_signal(number)
+    try:
+        with contextlib.ExitStack() as handlers:
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                previous = signal.getsignal(sig)
+                if callable(previous):
+                    handlers.callback(signal.signal, sig, previous)
+                    signal.signal(sig, lambda number, _: pending.append(number))
+            yield
+    finally:
+        for number in pending:
+            signal.raise_signal(number)
 
 
 _stage_start = contextvars.ContextVar[int | None]("stage_start", default=None)
@@ -272,6 +274,86 @@ def _on_timeout(proc: subprocess.Popen[str], fired: threading.Event) -> None:
         _kill_process_tree(proc, timeout=5.0)
 
 
+def _process_group_options() -> dict[str, typing.Any]:
+    popen_extra: dict[str, typing.Any] = {}
+    if os.name == "nt":
+        # CREATE_NEW_PROCESS_GROUPはWindows専用の定数。getattrの3引数形式を使うと
+        # ruff B009のgetattr→属性アクセス変換対象外になるため、型チェッカー誤検知を回避できる。
+        popen_extra["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        popen_extra["start_new_session"] = True
+    return popen_extra
+
+
+@typing.overload
+def run_probe(
+    commandline: list[str], *, cwd: pathlib.Path | None, timeout: float, stdin_data: bytes
+) -> subprocess.CompletedProcess[bytes]: ...
+
+
+@typing.overload
+def run_probe(
+    commandline: list[str],
+    *,
+    cwd: pathlib.Path | None,
+    timeout: float,
+    stdin_data: str | None = None,
+    env: dict[str, str] | None = None,
+    errors: str = "backslashreplace",
+) -> subprocess.CompletedProcess[str]: ...
+
+
+def run_probe(
+    commandline: list[str],
+    *,
+    cwd: pathlib.Path | None,
+    timeout: float,
+    stdin_data: str | bytes | None = None,
+    env: dict[str, str] | None = None,
+    errors: str = "backslashreplace",
+) -> subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]:
+    with contextlib.ExitStack() as stack:
+        source = None
+        if stdin_data is not None:
+            source = stack.enter_context(tempfile.TemporaryFile())
+            source.write(stdin_data.encode("utf-8", errors) if isinstance(stdin_data, str) else stdin_data)
+            source.seek(0)
+        out = stack.enter_context(tempfile.TemporaryFile())
+        err = stack.enter_context(tempfile.TemporaryFile())
+        with tracked_process_tree(
+            commandline,
+            os.environ.copy() if env is None else env,
+            cwd=cwd,
+            stdin=source,
+            stdout=out,
+            stderr=err,
+            **_process_group_options(),
+        ) as proc:
+            fired = threading.Event()
+            timer = threading.Timer(timeout, _on_timeout, args=(proc, fired))
+            timer.daemon = True
+            timer.start()
+            try:
+                proc.wait()
+            finally:
+                timer.cancel()
+                timer.join()
+        out.seek(0)
+        err.seek(0)
+        stdout = out.read()
+        stderr = err.read()
+    if fired.is_set():
+        raise subprocess.TimeoutExpired(commandline, timeout, output=stdout, stderr=stderr)
+    if isinstance(stdin_data, bytes):
+        return subprocess.CompletedProcess(commandline, proc.returncode, stdout, stderr)
+    return subprocess.CompletedProcess(
+        commandline,
+        proc.returncode,
+        stdout.decode("utf-8", errors),
+        stderr.decode("utf-8", "strict" if errors == "strict" else "backslashreplace"),
+    )
+
+
 def run_subprocess(
     commandline: list[str],
     env: dict[str, str],
@@ -286,13 +368,6 @@ def run_subprocess(
 ) -> subprocess.CompletedProcess[str]:
     if is_interrupted is not None and is_interrupted():
         raise InterruptedExecution
-    popen_extra: dict[str, typing.Any] = {}
-    if os.name == "nt":
-        # CREATE_NEW_PROCESS_GROUPはWindows専用の定数。getattrの3引数形式を使うと
-        # ruff B009のgetattr→属性アクセス変換対象外になるため、型チェッカー誤検知を回避できる。
-        popen_extra["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    else:
-        popen_extra["start_new_session"] = True
     timeout_active = timeout is not None and timeout > 0
     timeout_fired = threading.Event()
     timer: threading.Timer | None = None
@@ -312,7 +387,7 @@ def run_subprocess(
                     encoding="utf-8",
                     errors="backslashreplace",
                     cwd=str(cwd) if cwd is not None else None,
-                    **popen_extra,
+                    **_process_group_options(),
                 )
             )
             subprocess_started = False

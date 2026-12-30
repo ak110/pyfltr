@@ -7,8 +7,8 @@ import typing
 
 import pyfltr.command.core_
 import pyfltr.command.invocation
+import pyfltr.command.process
 import pyfltr.config.model
-import pyfltr.executable
 
 _EXTERNAL_REF_ARGS: frozenset[str] = frozenset({"--config", "--ignore-path"})
 
@@ -266,18 +266,13 @@ def _resolved_package_versions(
 ) -> tuple[tuple[str, str], ...] | None:
     payload = {"base": str(base), "configPath": str(config_path), "explicitBase": explicit_base}
     try:
-        proc = subprocess.run(
-            pyfltr.executable.launch_arguments(
-                ["node", "--experimental-import-meta-resolve", "--input-type=module", "-e", _NODE_PACKAGE_PROBE], request.env
-            ),
-            input=json.dumps(payload),
-            capture_output=True,
-            encoding="utf-8",
+        proc = pyfltr.command.process.run_probe(
+            ["node", "--experimental-import-meta-resolve", "--input-type=module", "-e", _NODE_PACKAGE_PROBE],
+            stdin_data=json.dumps(payload),
             errors="strict",
             cwd=request.cwd,
             env=request.env,
             timeout=5,
-            check=False,
         )
         if proc.returncode == 0:
             versions = json.loads(proc.stdout)

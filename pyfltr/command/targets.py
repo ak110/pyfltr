@@ -5,10 +5,10 @@ import pathlib
 import subprocess
 import typing
 
+import pyfltr.command.process
 import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.config.selection
-import pyfltr.executable
 import pyfltr.paths
 import pyfltr.run_options
 import pyfltr.warnings_
@@ -232,13 +232,8 @@ def _prunable_git_dirs(directories: set[pathlib.Path], *, cwd: pathlib.Path) -> 
     # インデックスを使うcheck-ignoreは、追跡済みの子を持つディレクトリを無視しない。 pyfltr: allow-comment
     paths = {os.fsencode(path.as_posix() + "/") for path in directories}
     try:
-        confirmed = subprocess.run(
-            pyfltr.executable.launch_arguments(["git", "check-ignore", "--stdin", "-z"]),
-            input=b"\0".join(sorted(paths)) + b"\0",
-            capture_output=True,
-            timeout=5,
-            check=False,
-            cwd=cwd,
+        confirmed = pyfltr.command.process.run_probe(
+            ["git", "check-ignore", "--stdin", "-z"], stdin_data=b"\0".join(sorted(paths)) + b"\0", timeout=5, cwd=cwd
         )
     except (OSError, subprocess.TimeoutExpired):
         return set()
@@ -295,13 +290,7 @@ def _dedup_selection_key(path: pathlib.Path, *, cwd_base: pathlib.Path) -> tuple
 
 def _is_ignored_single_path(path: pathlib.Path, *, cwd: pathlib.Path | None = None) -> bool:
     try:
-        result = subprocess.run(
-            pyfltr.executable.launch_arguments(["git", "check-ignore", "--quiet", str(path)]),
-            capture_output=True,
-            timeout=10,
-            check=False,
-            cwd=str(cwd) if cwd is not None else None,
-        )
+        result = pyfltr.command.process.run_probe(["git", "check-ignore", "--quiet", str(path)], timeout=10, cwd=cwd)
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
     return result.returncode == 0
@@ -309,15 +298,7 @@ def _is_ignored_single_path(path: pathlib.Path, *, cwd: pathlib.Path | None = No
 
 def _work_tree_state(cwd: pathlib.Path) -> typing.Literal["inside", "outside", "unknown"]:
     try:
-        result = subprocess.run(
-            pyfltr.executable.launch_arguments(["git", "rev-parse", "--is-inside-work-tree"]),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=10,
-            check=False,
-            cwd=str(cwd),
-        )
+        result = pyfltr.command.process.run_probe(["git", "rev-parse", "--is-inside-work-tree"], timeout=10, cwd=cwd)
     except subprocess.TimeoutExpired:
         return "unknown"
     if result.returncode == 0:
@@ -333,15 +314,8 @@ def _work_tree_state(cwd: pathlib.Path) -> typing.Literal["inside", "outside", "
         probe_env["GIT_CONFIG_NOSYSTEM"] = "1"
         probe_env["GIT_CONFIG_GLOBAL"] = os.devnull
         try:
-            resolve_result = subprocess.run(
-                pyfltr.executable.launch_arguments(["git", "rev-parse", "--resolve-git-dir", str(git_dir_path)]),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=10,
-                check=False,
-                cwd=str(cwd),
-                env=probe_env,
+            resolve_result = pyfltr.command.process.run_probe(
+                ["git", "rev-parse", "--resolve-git-dir", str(git_dir_path)], timeout=10, cwd=cwd, env=probe_env
             )
         except subprocess.TimeoutExpired:
             return "unknown"
@@ -400,15 +374,12 @@ def _filter_by_gitignore(paths: list[pathlib.Path], *, cwd: pathlib.Path | None 
 
     rel_strs = [rel for _, rel in in_repo]
     try:
-        result = subprocess.run(
-            pyfltr.executable.launch_arguments(["git", "check-ignore", "--stdin", "-z"]),
-            input="\0".join(rel_strs),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
+        result = pyfltr.command.process.run_probe(
+            ["git", "check-ignore", "--stdin", "-z"],
+            errors="surrogateescape",
+            stdin_data="\0".join(rel_strs),
             timeout=30,
-            check=False,
-            cwd=str(cwd_base),
+            cwd=cwd_base,
         )
     except FileNotFoundError:
         pyfltr.warnings_.emit_warning(
@@ -514,14 +485,8 @@ def filter_by_changed_since(all_files: list[pathlib.Path], ref: str, *, cwd: pat
 
 def _get_git_toplevel(cwd: pathlib.Path) -> pathlib.Path | None:
     try:
-        result = subprocess.run(
-            pyfltr.executable.launch_arguments(["git", "rev-parse", "--show-toplevel"]),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=30,
-            check=False,
-            cwd=str(cwd),
+        result = pyfltr.command.process.run_probe(
+            ["git", "rev-parse", "--show-toplevel"], errors="surrogateescape", timeout=30, cwd=cwd
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
@@ -533,14 +498,8 @@ def _get_git_toplevel(cwd: pathlib.Path) -> pathlib.Path | None:
 
 def _get_changed_files(ref: str, *, cwd: pathlib.Path | None = None) -> list[str] | None:
     try:
-        result = subprocess.run(
-            pyfltr.executable.launch_arguments(["git", "diff", "--name-only", "-z", ref]),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=30,
-            check=False,
-            cwd=str(cwd) if cwd is not None else None,
+        result = pyfltr.command.process.run_probe(
+            ["git", "diff", "--name-only", "-z", ref], errors="surrogateescape", timeout=30, cwd=cwd
         )
     except FileNotFoundError:
         pyfltr.warnings_.emit_warning(

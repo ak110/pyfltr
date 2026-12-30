@@ -20,7 +20,6 @@ import tomlkit.exceptions
 
 import pyfltr.command.core_
 import pyfltr.command.process
-import pyfltr.executable
 import pyfltr.file_lock
 import pyfltr.timestamps
 import pyfltr.user_cache
@@ -79,22 +78,17 @@ def _default_cache(cwd: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path | None
 
 
 def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(value.encode("utf-8", "surrogateescape")).hexdigest()[:16]
 
 
 def _repository_key(cwd: pathlib.Path) -> tuple[str, pathlib.Path] | None:
     env = {name: value for name, value in os.environ.items() if name not in _GIT_ENV_OVERRIDES}
     try:
-        result = subprocess.run(
-            pyfltr.executable.launch_arguments(
-                ["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "--show-prefix"]
-            ),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
+        result = pyfltr.command.process.run_probe(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "--show-prefix"],
+            errors="surrogateescape",
             timeout=30,
-            check=False,
-            cwd=str(cwd),
+            cwd=cwd,
             env=env,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -173,15 +167,7 @@ def _dependency_fingerprint(request: pyfltr.command.core_.ExecutionRequest) -> s
     else:
         return None
     try:
-        observed = subprocess.run(
-            pyfltr.executable.launch_arguments([*probe, "-c", _DISTRIBUTIONS], request.env),
-            capture_output=True,
-            encoding="utf-8",
-            timeout=15,
-            check=False,
-            cwd=cwd,
-            env=request.env,
-        )
+        observed = pyfltr.command.process.run_probe([*probe, "-c", _DISTRIBUTIONS], timeout=15, cwd=cwd, env=request.env)
         if observed.returncode == 0 and observed.stdout.strip():
             return _digest(observed.stdout.strip())
     except (OSError, UnicodeError, subprocess.TimeoutExpired):
@@ -207,7 +193,7 @@ def _read_metadata(candidate: pathlib.Path) -> CacheMetadata | None:
 
 
 def _write_metadata(path: pathlib.Path, meta: CacheMetadata) -> None:
-    payload = json.dumps(dataclasses.asdict(meta), ensure_ascii=False)
+    payload = json.dumps(dataclasses.asdict(meta))
     with tempfile.TemporaryDirectory(dir=path.parent) as directory:
         temp = pathlib.Path(directory) / _METADATA
         temp.write_text(payload, encoding="utf-8")
