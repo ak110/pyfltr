@@ -106,9 +106,7 @@ bin-runner経由（既定はmise）で起動する。
 - `bandit`: Python製のsource-level SAST。
   既定は無効（opt-in）。
   検出された違反は`test_id`（B101等）とseverity（LOW/MEDIUM/HIGH）で識別する。
-  起点cwd直下の設定ファイルを`--configfile <絶対パス>`形式でbanditへ渡す（bandit本体は自動読み込みしない）。
-  探索対象は`pyproject.toml`・`.bandit.yaml`・`.bandit.toml`。
-  `.bandit`（INI形式）はbandit本体の`--recursive`時自動探索に委ねる
+  設定ファイルの渡し方は[banditの設定](configuration-tools.md#bandit)を参照
 - `glab-ci-lint`: `glab ci lint`経由でGitLab CI設定を構文検証する。
   GitLab API認証とネットワーク接続が必須なため、CIや初学者環境で誤って失敗しないよう既定値で無効化している
 - `uv-audit` / `pnpm-audit` / `npm-audit` / `yarn-audit`: 依存パッケージの脆弱性を監査する。

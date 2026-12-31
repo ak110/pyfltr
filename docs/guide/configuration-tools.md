@@ -85,10 +85,11 @@ cwdのuvプロジェクトに対象ツールが登録されていない場合、
 
 `uvx`指定は他の指定と異なり、`uv.lock`を参照せず`{command}-version`設定とも連動しない。
 `uvx`の特性（PyPI最新バージョンの都度取得）に合わせた仕様で、利用者プロジェクトの依存固定とは独立に動作する。
-バージョン固定が必要な場合は既定のまま（`{command}-runner = "python-runner"`×グローバル`python-runner = "uv"`）で
-利用者プロジェクトの`uv.lock`管理に乗せることができる。
-個別ツールだけ別の指定へ切り替えたい場合は`{command}-runner`に直接指定値を書くか、
-`{command}-path`で明示パスを指定する方法を使う。
+
+目的に応じて次のように指定する。
+
+- バージョンを固定する: 既定のまま（`{command}-runner = "python-runner"`×グローバル`python-runner = "uv"`）使い、利用者プロジェクトの`uv.lock`管理に乗せる
+- 個別ツールだけ別の指定へ切り替える: `{command}-runner`に直接指定値を書くか、`{command}-path`で明示パスを指定する
 
 ### ruff-format の 2 段階実行
 
@@ -142,12 +143,17 @@ skips = ["B101"]
 ```
 
 bandit本体はYAML/TOML形式の設定ファイルを自動読み込みしない。
-pyfltrが起点cwd直下の`pyproject.toml`・`.bandit.yaml`・`.bandit.toml`を順に探索し、
+このためpyfltrが起点cwd直下の`pyproject.toml`・`.bandit.yaml`・`.bandit.toml`を順に探索し、
 最初に見つかったファイルを`--configfile <絶対パス>`形式でbanditへ自動注入する。
-利用者が`bandit-args`で`--configfile`を指定済みの場合は注入をスキップする。
-INI形式の`.bandit`はbandit本体の`--recursive`時自動探索に委ねるため、pyfltr側からの注入対象外とする。
+次の場合は注入しない。
+
+- 利用者が`bandit-args`で`--configfile`を指定済みの場合
+- INI形式の`.bandit`を使う場合（bandit本体の`--recursive`時自動探索に委ねる）
+
 pyfltr既定の`bandit-args = ["--quiet", "--recursive", "--format=json"]`は出力パースのため必須引数を含む。
-`--format=json`はJSON出力指定、`--quiet`は非JSONノイズ抑制、`--recursive`はディレクトリ指定時の再帰探索を行う。
+
+- 出力形式: `--format=json`でJSON形式にし、`--quiet`でJSON以外の出力を抑える
+- 探索: `--recursive`でディレクトリ指定時に再帰探索する
 
 ### arid
 
@@ -190,16 +196,19 @@ semgrep / sqlfluffの既定値は無効（opt-in）で、`{command}-runner`の�
 ### semgrep
 
 `semgrep`は多言語SAST。
+ルールセット指定が必須のため既定は無効（opt-in）。
+
 他の依存へ厳密ピンを課すためpyfltr本体依存には同梱せず、
 `semgrep-runner = "uvx"`の既定値により実行時に別環境へ解決する。
 `uvx`が利用できる環境なら`uvx --from pyfltr2 pyfltr`単発でも利用できる。
-`uv tool install semgrep`で導入済みの環境がある場合は`uvx`がその環境を再利用するため、
-実行のたびの解決は発生しない。
-公式Dockerイメージはこの手順で導入済みである。
-導入済み環境が無い場合は実行のたびに依存を解決するため、バージョンを固定したい場合や
-解決コストを避けたい場合は`uv tool install semgrep`で導入するか、
-`semgrep-path`または`semgrep-runner`で上書きする。
-ルールセット指定が必須のため既定は無効（opt-in）。
+
+実行のたびに依存を解決するかどうかは、`uv tool install semgrep`で導入済みの環境の有無で決まる。
+
+- 導入済みの環境がある場合: `uvx`がその環境を再利用するため、実行のたびの解決は発生しない。
+  公式Dockerイメージはこの手順で導入済みである
+- 導入済みの環境が無い場合: 実行のたびに依存を解決する。
+  バージョンを固定したい場合や解決コストを避けたい場合は、`uv tool install semgrep`で導入するか、
+  `semgrep-path`または`semgrep-runner`で上書きする
 
 ```toml
 [tool.pyfltr]
@@ -248,17 +257,20 @@ semgrepの異常終了はLinuxで確認した事象であり、Windowsでの発�
 ### sqlfluff
 
 `sqlfluff`はSQL専用linter。
+`sqlfluff lint`サブコマンドをlinterとして起動する（`sqlfluff format`サブコマンドは対象外）。
+dialect指定が必須のため、`.sqlfluff`をプロジェクトルートに配置する前提のopt-in。
+
 他の依存へ上限制約を課すためpyfltr本体依存には同梱せず、
 `sqlfluff-runner = "uvx"`の既定値により実行時に別環境へ解決する。
 `uvx`が利用できる環境なら`uvx --from pyfltr2 pyfltr`単発でも利用できる。
-`uv tool install sqlfluff`で導入済みの環境がある場合は`uvx`がその環境を再利用するため、
-実行のたびの解決は発生しない。
-公式Dockerイメージはこの手順で導入済みである。
-導入済み環境が無い場合は実行のたびに依存を解決するため、バージョンを固定したい場合や
-解決コストを避けたい場合は`uv tool install sqlfluff`で導入するか、
-`sqlfluff-path`または`sqlfluff-runner`で上書きする。
-dialect指定が必須のため、`.sqlfluff`をプロジェクトルートに配置する前提のopt-in。
-`sqlfluff lint`サブコマンドをlinterとして起動する（`sqlfluff format`サブコマンドは対象外）。
+
+実行のたびに依存を解決するかどうかは、`uv tool install sqlfluff`で導入済みの環境の有無で決まる。
+
+- 導入済みの環境がある場合: `uvx`がその環境を再利用するため、実行のたびの解決は発生しない。
+  公式Dockerイメージはこの手順で導入済みである
+- 導入済みの環境が無い場合: 実行のたびに依存を解決する。
+  バージョンを固定したい場合や解決コストを避けたい場合は、`uv tool install sqlfluff`で導入するか、
+  `sqlfluff-path`または`sqlfluff-runner`で上書きする
 
 ```toml
 [tool.pyfltr]
@@ -374,18 +386,21 @@ npm-audit = true    # JavaScript依存をnpm auditで監査する
 - `pnpm-audit-args`・`npm-audit-args`・`yarn-audit-args`はいずれも既定値`["audit", "--json"]`。
   `--json`はpyfltrが脆弱性情報を構造化して抽出するために必須
 
-`uv audit`はuv 0.10.8で追加されたサブコマンドだが、0.10.8・0.10.9は監査対象の件数を報告するのみで
-脆弱性を検出しない。
-0.10.10以降は検出するが、0.11.1までは検出時も終了コード0を返す。
-非0の終了コードを返すのは0.11.2以降であり、`uv-audit`利用時はuv 0.11.2以降が必要
+`uv-audit`の利用にはuv 0.11.2以降が必要である。
+`uv audit`の動作はuvのバージョンによって次のように異なる
 （[uv 0.11.2のリリースノート](https://github.com/astral-sh/uv/releases/tag/0.11.2)と
 [uv PR #18512](https://github.com/astral-sh/uv/pull/18512)）。
-この要件はpyfltr側でも強制する。
-`uv-audit`の起動前にuvのバージョンを取得し、0.11.2未満の場合と
-バージョンを判別できなかった場合は実行せず解決失敗として扱う。
-解決失敗は`{command}-severity = "warning"`を設定しても格下げされない。
-監査を実施しないまま成功として報告される事態を防ぐため、判定できない場合も実行しない。
+
+| uvのバージョン | `uv audit`の動作 |
+| --- | --- |
+| 0.10.8・0.10.9 | 監査対象の件数を報告するのみで、脆弱性を検出しない（0.10.8でサブコマンドを追加） |
+| 0.10.10〜0.11.1 | 脆弱性を検出するが、検出時も終了コード0を返す |
+| 0.11.2以降 | 脆弱性を検出すると非0の終了コードを返す |
+
+pyfltrは`uv-audit`の起動前にuvのバージョンを取得し、0.11.2未満の場合とバージョンを判別できなかった場合は、実行せず解決失敗として扱う。
+監査を実施しないまま成功として報告される事態を防ぐためで、解決失敗は`{command}-severity = "warning"`を設定しても格下げされない。
 要件を満たすuvが別の場所にある場合は`uv-audit-path`で実行ファイルを指定する。
+
 `uv audit`はuv側の実験的機能であり、仕様が予告なく変わる可能性がある。
 
 `yarn-audit`はyarn classic（1.x）のJSON Lines出力を前提とする。
@@ -402,8 +417,8 @@ yarn-audit-args = ["npm", "audit", "--json"]
 markdownlint-cli2 / textlint / designmd / eslint / prettier / biome / oxlint / tsc / vitestは
 `js-runner`設定で起動方式を切り替える。
 既定は`pnpx`で、グローバル/キャッシュから都度取得する挙動となる。
-`pnpx`は公開設定名であり、実行時はPATH上の`pnpm`を使って
-パッケージを取得する。
+
+`pnpx`は公開設定名であり、実行時はPATH上の`pnpm`を使ってパッケージを取得する。
 各ツールは`pnpm --package <パッケージ> dlx <コマンド>`形式へ解決される。
 `textlint-packages`などの追加パッケージも`dlx`より前の`--package`へ展開される。
 
@@ -448,15 +463,14 @@ lint段へ`--format json`を注入し、既存の`--format`指定を除去する
 compact出力を使う場合は`textlint-json = false`を設定する。
 
 textlintのfix実行 (`textlint --fix`) では `@textlint/fixer-formatter` が使われ、`compact` フォーマッタを解決できない。
-このため `--format` 指定は `textlint-args`（共通）ではなく `textlint-lint-args`（lintモード専用）に分離している。
+このため `--format` 指定は `textlint-args`（共通）ではなく `textlint-lint-args`（lintモード専用）に書くことを推奨する。
+`textlint-args` に `--format` ペアを書いた場合も、pyfltrがfixステップの起動コマンドから自動除去するためクラッシュしない。
 
-fix段では、pyfltrはtextlintのfix適用（`--fix`）を実行する。
-残存違反はfix段の後の通常のlint段で取得される。
-fix適用が非0で終わり、通常のlint段で違反が見つからなかった場合は、fix処理の失敗として報告する。
-`--fail-fast`の指定時にfix適用が非0で終わった場合は通常のlint段へ進まないため、fix段の中で続けてlintチェックを実行し、残存違反を報告する。
-`textlint-args`（共通）に `--format` ペアを書いた場合、pyfltrはfixステップの起動コマンドから
-`--format` ペアを自動除去するためクラッシュしない。
-`--format` 指定は `textlint-lint-args`（lintモード専用）に書くことを推奨する。
+fix段では、pyfltrはtextlintのfix適用（`--fix`）を実行し、残存違反はその後の通常のlint段で取得する。
+fix適用が非0で終わった場合は次のように扱う。
+
+- 通常のlint段で違反が見つからなかった場合: fix処理の失敗として報告する
+- `--fail-fast`を指定した場合: 通常のlint段へ進まないため、fix段の中で続けてlintチェックを実行し、残存違反を報告する
 
 `textlint-args`へ`--cache`を書くと、lint段と後段のlintチェックはtextlintのキャッシュを使う。
 fixステップでは、pyfltrが起動コマンドの末尾へ`--no-cache`を加えてキャッシュを無効化する。
@@ -574,15 +588,14 @@ javascript = true
       引数が完全に空の場合はヘルプ本文を表示して終了コード0を返すが、
       pyfltrは対象ファイルを必ず末尾へ付与するためその形にはならない。
       いずれもチェックは行われないため、必ずサブコマンド名を残すこと
-    - 注: biomeの診断severityは各lintルールの既定値で決まり、fixのsafe / unsafeとは独立である。
+    - biomeの診断severityは各lintルールの既定値で決まり、fixのsafe / unsafeとは独立である。
       `useLiteralKeys`と`noDoubleEquals`はいずれもunsafe fixを持つが、既定severityは前者がinfo、
-      後者がerrorとなる。
-      `--reporter=github`ではinfoの診断が`::notice`として出力され、
+      後者がerrorとなる
+    - infoの診断は`--reporter=github`で`::notice`として出力され、
       pyfltrの出力（JSONL・github-annotations等）にもinfoとして反映する。
       [biome公式ドキュメント](https://biomejs.dev/linter/)のとおり、infoは`--error-on-warnings`を
-      渡しても終了コードに影響しないためCIの失敗扱いにはならない。
-      `--diagnostic-level`は表示対象の限定のみに作用する。
-      既定severityがinfoのルールをコマンドラインから昇格させる手段は無い。
+      渡しても終了コードに影響しないためCIの失敗扱いにはならない
+    - 既定severityがinfoのルールをコマンドラインから昇格させる手段は無い（`--diagnostic-level`は表示対象の限定のみに作用する）。
       個別ルールをCIの失敗対象に変更したい場合は`biome.json`の`linter.rules.*`でseverityを上げる
 
 ### oxlint / tsc / vitest
@@ -816,6 +829,7 @@ dotnet-test = true
 cargo系・dotnet系はそれぞれ`serial_group = "cargo"` / `serial_group = "dotnet"`で自動的に直列化される
 （同一ワークスペース・solutionを操作する競合を避けるため）。
 利用者が`--jobs=1`などを指定する必要はない。
+
 mise backendの既定値は、cargo系が`rust`、cargo-denyが`aqua:EmbarkStudios/cargo-deny`、dotnet系が`dotnet`である。
 cargo-denyはmiseレジストリから消失したため本家[aqua](https://aquaproj.github.io/)レジストリ経由を既定とする。
 
@@ -929,15 +943,24 @@ lychee-extend-args = ["--exclude=github\\.com/owner/repo/actions"]
 既定対象は`*.md`・`*.html`。
 `lychee-extend-targets`で対象を追加できる。
 
-HTTP(S)リンクの5xxと接続系の失敗（`Network error`。接続拒否・名前解決の失敗など）は初回に加えて最大3回再試行し、
-応答タイムアウトはlychee自身の再試行を使う。
-lychee自身の再試行は接続系の失敗を対象にしないため、pyfltrが再実行する。
+一時的な失敗は、追加の設定なしで再試行する。
+途中で復旧したリンクは成功として扱う。
+
+| HTTP(S)リンクの失敗 | 再試行 | 最後まで残った場合 |
+| --- | --- | --- |
+| 5xx | pyfltrが初回に加えて最大3回再実行する | 警告 |
+| 応答タイムアウト | lychee自身の再試行を使う | 警告 |
+| 接続系の失敗（`Network error`。接続拒否・名前解決の失敗など） | lychee自身の再試行の対象外のため、pyfltrが初回に加えて最大3回再実行する | 失敗（恒久的に到達できないリンクと区別できないため） |
+
 最後まで残った失敗が5xxと応答タイムアウトだけなら、URLと原因を警告として表示し、pyfltrは正常終了する。
-接続系の失敗は恒久的に到達できないリンクと区別できないため、再試行後も残れば失敗として扱う。
-追加設定は不要で、途中で復旧したリンクは成功として扱う。
 警告が残ったリンクは、次回のチェックまたは`pyfltr run --commands=lychee`で再確認する。
-404等のリンク切れが混在すれば失敗として扱う。
-結果のJSONを完全に分類できない場合と、ツール起動やpyfltr側の実行時間上限に関する異常も失敗のまま保持する。
+
+次の場合は失敗として扱う。
+
+- 404等のリンク切れが混在する場合
+- 結果のJSONを完全に分類できない場合
+- ツール起動やpyfltr側の実行時間上限に関する異常が起きた場合
+
 再試行と待機は`lychee-timeout`（省略時は`command-timeout`）の時間上限に含まれる。
 
 `lychee-max-concurrency`の既定値`4`はCI環境でgithub.com宛リンクのチェックが
@@ -997,10 +1020,15 @@ markdown-structure-exclude = ["docs/legacy"]
 test-copies = true
 ```
 
-対象はPythonの`*_test.py`・`*_spec.py`、TypeScriptの`*.test.ts`・`*.test.tsx`・`*.spec.ts`・`*.spec.tsx`、
-および`#[test]`の付いたテストを含む`*.rs`である。
+対象は次のファイルである。
+
+- Python: `*_test.py`・`*_spec.py`
+- TypeScript: `*.test.ts`・`*.test.tsx`・`*.spec.ts`・`*.spec.tsx`
+- Rust: `#[test]`の付いたテストを含む`*.rs`
+
 テストは実行せず、Pythonは構文木、TS/TSXとRustはテスト宣言や比較式の部分解析で判定する。
 動的に組み立てる比較などは検出できない場合がある。
+
 TS/TSXとRustでは、テストファイル内で定義した補助関数へ渡す実引数の区切りも部分解析で求める。
 実引数に型引数のカンマを含む式（union型を経た型アサーション、関数式やクロージャの型注釈など）があると、実引数と仮引数の対応がずれ、候補を取りこぼすか誤った候補を出すことがある。
 `expect`や`assert_eq!`へ直接書いた比較は、この影響を受けない。
@@ -1033,16 +1061,18 @@ TS/TSXとRustでは`// test-copy-contract: <理由>`を使う。
 
 有効にすると`pyfltr fast`でも動く。
 コミット時のフックで`pyfltr fast`を呼ぶプロジェクトでは、許可していないコメントを含むコミットが止まる。
+`pyfltr run`や`pyfltr ci`だけでチェックする場合は、`comment-check-fast = false`を指定する。
+
 フックに`types_or`を指定している場合は、プロジェクトにある対象ファイルの種別を加える。
 例えばシェルは`shell`、PowerShellは`powershell`、CSSは`css`、HTMLは`html`である。
 種別が欠けていると、その種別だけを変更したコミットではフックが起動せず、コメントが見つからない。
-`pyfltr run`や`pyfltr ci`だけでチェックする場合は、`comment-check-fast = false`を指定する。
 
 対象の拡張子は`.py`・`.pyi`・`.ts`・`.tsx`・`.js`・`.jsx`・`.mjs`・`.cjs`・`.svelte`・`.css`・`.html`・`.rs`・`.cs`・`.sh`・`.bash`・`.ps1`・`.psm1`・`.psd1`である。
+文字列リテラルの中の`#`や`//`はコメントとして扱わない。
+
 Pythonでは`#`のコメントに加え、式文として置いた文字列リテラルを検出する。
 モジュール・クラス・関数の先頭のdocstring、属性の直後に置く属性docstring、関数の途中に置いた文字列が該当する。
 f文字列だけの式文は、埋め込んだ式の評価に副作用がありうるため検出しない。
-文字列リテラルの中の`#`や`//`はコメントとして扱わない。
 
 ruffの`D`規則（pydocstyle）やpylintの`missing-*-docstring`のように、docstringを要求するルールとは両立しない。
 併用している場合は、それらのルールを無効にする。
@@ -1118,16 +1148,22 @@ pyfltrを導入した環境では`python -m pyfltr.comment_check [オプショ�
 引数にはファイルを指定する。
 ディレクトリを指定すると続行できないエラーになる。
 ただし、ディレクトリへのシンボリックリンク、`.git`を持つディレクトリ（submoduleなど）、空のディレクトリ（未初期化のsubmoduleなど）は、対象の拡張子に当たらないファイルと同じくチェックしない。
+
 リポジトリの全ファイルを渡す場合は`git ls-files -z | xargs -0 python -m pyfltr.comment_check`のように実行する。
 `--init-baseline`と`--update-baseline`は渡されたファイルの許可だけを書き換えるため、`xargs`が複数回に分けて起動しても、全てのファイルを読み取れれば1回で渡した場合と同じ結果になる。
 読み取れないファイルや構文エラーのファイルがあると、そのファイルを含む回だけがベースラインを書き換えず、他の回は書き換える。
 
 診断は`<file>:<line>:<column>: error: <メッセージ>`の形式で標準出力へ書く。
-終了コードは、許可していないコメントが無いとき0、許可していないコメントか、読み取れないファイル・構文エラーのファイルがあるとき1、続行できないとき2である。
+終了コードは次のとおりである。
+
+| 終了コード | 条件 |
+| --- | --- |
+| 0 | 許可していないコメントが無い |
+| 1 | 許可していないコメントか、読み取れないファイル・構文エラーのファイルがある |
+| 2 | 続行できない（ベースラインがJSONとして不正、`--allow-pattern`の正規表現が不正、ディレクトリを指定したなど）。原因と直し方を標準エラーへ書く |
+
 `--init-baseline`と`--update-baseline`の指定時はベースラインを使った合否の判定をしないため、許可していないコメントがあっても0になる。
 1になるのは読み取れないファイルや構文エラーのファイルがあるときだけで、終了コード0は新しいコメントが無いことを示さない。
-続行できない場合は、ベースラインがJSONとして不正なとき、`--allow-pattern`の正規表現が不正なとき、ディレクトリを指定したときなどで、
-原因と直し方を標準エラーへ書く。
 
 ## 起動方式の確認
 

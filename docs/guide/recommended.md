@@ -6,10 +6,12 @@ Pythonプロジェクト向けの推奨構成例（pyproject.toml・prek・タ�
 ## pytestの変更影響選択
 
 pytestの実行時間を短縮したい場合は、[変更影響選択](configuration.md#pytest-impact-selection)を有効にできる。
-CIでは信頼できる既定ブランチの全件成功後に`.testscope/`を保存し、差分実行ジョブの開始前に復元する。
-キャッシュはプロジェクト、OS、Pythonのバージョン、依存のロックファイルで分ける。
-復元できなければ全件実行になる。
-マージ前や定期ジョブでは履歴にかかわらず全件を実行する。
+CIでは次のように履歴を引き継ぐ。
+
+- 信頼できる既定ブランチの全件成功後に`.testscope/`を保存し、差分実行ジョブの開始前に復元する。
+  復元できなければ全件実行になる
+- キャッシュはプロジェクト、OS、Pythonのバージョン、依存のロックファイルで分ける
+- マージ前や定期ジョブでは履歴にかかわらず全件を実行する
 
 ## pyproject.toml
 
@@ -180,13 +182,11 @@ filterwarnings = [
 ]
 ```
 
-`[tool.mypy]`のうち`ignore_missing_imports`と`allow_redefinition`はチェックを緩和する指定である。
-`ignore_missing_imports = true`は解決できないimportのエラーを抑止するため、
-型スタブの欠落や誤ったモジュール名を検出しない。
-`allow_redefinition = true`は注釈のない変数を無関係な型で再定義することを許容するため、
-変数の使い回しによる型の取り違えを検出しない。
-いずれもチェックは通過するが欠陥は残りうる。
+`[tool.mypy]`のうち次の2件はチェックを緩和する指定で、チェックを通過しても欠陥は残りうる。
 厳格さを優先する場合は`false`とする。
+
+- `ignore_missing_imports = true`: 解決できないimportのエラーを抑止するため、型スタブの欠落や誤ったモジュール名を検出しない
+- `allow_redefinition = true`: 注釈のない変数を無関係な型で再定義することを許容するため、変数の使い回しによる型の取り違えを検出しない
 
 `asyncio_default_fixture_loop_scope`・`asyncio_default_test_loop_scope`の`"session"`は
 pytest-asyncioの既定（それぞれフィクスチャスコープ・functionスコープ）より分離を弱める指定である。
@@ -194,47 +194,56 @@ pytest-asyncioの既定（それぞれフィクスチャスコープ・function�
 同一ワーカー内では割り当てられたテストが1つのevent loopを共有し、
 loopを閉じるテストや解放されない非同期資源は同じワーカーの後続テストへ波及する。
 テスト間の独立性を優先する場合は、両設定へ`"function"`を明示指定する。
-`asyncio_default_fixture_loop_scope`を未設定にすると、pytest-asyncioが非推奨警告を送出する。
+
+`asyncio_default_fixture_loop_scope`は削除せず、値を変更する。
+未設定にすると、pytest-asyncioがpytestのバージョンによらず非推奨警告を送出するためである。
 この警告が表示されるかはpytest本体のバージョンで決まり、pytest 8.3.5では表示され、8.4.0以降は表示されない。
-pytestが設定段階の警告収集コンテキストを`record=False`で開くためである。
+pytestが設定段階の警告収集コンテキストを`record=False`で開くためで、
 コマンドラインの`-W always`では復活せず、環境変数`PYTHONWARNINGS=always`を与えた場合のみ表示される。
-警告の送出自体はバージョンによらず続くため、設定を削除せず値を変更する。
 
 `-p no:cacheprovider`はpytestのcacheproviderプラグインを無効化する。
-このプラグインは`--lf`・`--ff`・`--nf`・`--lfnf`・`--cache-show`・`--cache-clear`の各オプションと、
-ini設定`cache_dir`および`cache`フィクスチャを提供する。
-stepwiseプラグインは`--sw`・`--sw-skip`・`--sw-reset`を提供する。
-pytestはcacheproviderを無効化した場合、これに依存するstepwiseも連動して無効化する。
-上記の例のように`addopts`へ書いた場合、両プラグインが提供する上記のオプションは引数として受理されるが効果を持たない。
-`--lf`を指定しても対象は全件実行となり、`--cache-show`を指定してもキャッシュ内容を表示せずテストを実行する。
-pytestは組み込みプラグインを読み込むかどうかをコマンドラインの`-p`指定だけで決めるため、
-`addopts`へ書いた無効化は読み込みより後に評価される。
-このとき無効化が取り消すのはプラグインの登録だけで、定義済みのオプションは残る。
-コマンドラインで`-p no:cacheprovider`を直接渡した場合は、読み込みより前に評価されるため
-オプションが定義されず、`--lf`等を併せて指定すると`unrecognized arguments`でエラー終了する。
-この差は組み込みプラグインに限る。
-`pytest-xdist`のように外部パッケージとして読み込むプラグインは
-`addopts`の評価より後に読み込まれるため、`addopts`へ書いた無効化でもオプションが定義されない。
-`cache`フィクスチャを要求するテストは、`addopts`へ書いた場合は`AttributeError`で、
-コマンドラインで渡した場合はフィクスチャ不存在で、いずれも失敗する。
+これに依存するstepwiseプラグインも連動して無効になり、次の機能を使えなくなる。
 これらを利用する場合は、この指定を外す。
 
-`filterwarnings`の3件はテストの資源解放の抜けを検出する指定である。
+| プラグイン | 使えなくなる機能 |
+| --- | --- |
+| cacheprovider | オプション`--lf`・`--ff`・`--nf`・`--lfnf`・`--cache-show`・`--cache-clear`、ini設定`cache_dir`、`cache`フィクスチャ |
+| stepwise | オプション`--sw`・`--sw-skip`・`--sw-reset` |
+
+無効化した機能を使った時の動作は、指定した場所によって異なる。
+
+| 使った機能 | 上記の例のように`addopts`へ書いた場合 | コマンドラインで直接渡した場合 |
+| --- | --- | --- |
+| 上記のオプション | 受理されるが効果を持たない（`--lf`でも全件を実行し、`--cache-show`でもキャッシュ内容を表示せずテストを実行する） | `unrecognized arguments`でエラー終了する |
+| `cache`フィクスチャ | `AttributeError`でテストが失敗する | フィクスチャ不存在でテストが失敗する |
+
+この差は、pytestが組み込みプラグインを読み込むかどうかをコマンドラインの`-p`指定だけで決めるために生じる。
+`addopts`へ書いた無効化は読み込みより後に評価され、プラグインの登録だけを取り消し、定義済みのオプションは残る。
+コマンドラインで渡した無効化は読み込みより前に評価されるため、オプションが定義されない。
+
+この差は組み込みプラグインに限る。
+`pytest-xdist`のように外部パッケージとして読み込むプラグインは`addopts`の評価より後に読み込まれるため、
+`addopts`へ書いた無効化でもオプションが定義されない。
+
+`filterwarnings`の3件はテストの資源解放の抜けを検出する指定で、相互に依存し、いずれを欠いても検出できない。
 ファイルやソケットを閉じないままGCされると`ResourceWarning`が、
 awaitされないまま破棄されたコルーチンでは`RuntimeWarning`が送出される。
-いずれもGC時の`__del__`内で送出されるため、エラー化した結果は例外として送出できない。
-pytestのunraisableexceptionプラグインがこれを`PytestUnraisableExceptionWarning`へ包み直す。
+いずれもGC時の`__del__`内で送出されるため、エラー化した結果は例外として送出できず、
+pytestのunraisableexceptionプラグインが`PytestUnraisableExceptionWarning`へ包み直す。
 テストの成否を決めるのは包み直した後の`PytestUnraisableExceptionWarning`であり、
 `ResourceWarning`・`RuntimeWarning`だけをエラー化しても失敗しない。
-3件は相互に依存し、いずれを欠いても検出できない。
+
 全警告をエラー化する`filterwarnings = ["error"]`でも検出できるが、
 外部ライブラリの`DeprecationWarning`まで失敗へ変えるため、除外エントリの継続的な保守を要する。
 上記の3件へ限定すると、エラー化の対象は資源解放と非同期呼び出しの取りこぼしに限られる。
+
 依存ライブラリが同じカテゴリの警告を送出する場合は、その警告が出たテストも失敗する。
-導入時はまず全件を実行し、失敗するテストの警告の発生元を確認する。
-自プロジェクトの解放の抜けはテスト側の資源解放で是正し、
-依存ライブラリ由来のものは`ignore`エントリで個別に除外する。
-pytestは`filterwarnings`を後勝ちで適用するため、`ignore`エントリは上記の3件より後ろへ置く。
+このため導入時は次の順に進める。
+
+1. 全件を実行し、失敗するテストの警告の発生元を確認する
+2. 自プロジェクトの解放の抜けは、テスト側の資源解放で是正する
+3. 依存ライブラリ由来のものは、`ignore`エントリで個別に除外する。
+   pytestは`filterwarnings`を後勝ちで適用するため、`ignore`エントリは上記の3件より後ろへ置く
 
 `--timeout=60`は`pytest-timeout`プラグインが必要。
 値60は個々のテストが1分以内に完了する前提に基づく。
@@ -244,9 +253,11 @@ pytestは`filterwarnings`を後勝ちで適用するため、`ignore`エント�
 
 `-n 4`は`pytest-xdist`プラグインが必要で、4プロセス並列でテストを実行する。
 コア数追従（`-n auto`等）は採用せず固定値とする（CI環境で逆効果になり得ることと、メモリ消費の増大を避けるため）。
+
 `--dist=worksteal`は`pytest-xdist`のwork-stealingスケジューラを有効化し、
 テストファイル間の実行時間差が大きい場合でも特定ワーカーへ偏らせない。
-ランナー別の有効条件は次の通り。
+
+`pytest-timeout`と`pytest-xdist`が有効になる条件は、ランナー別に次の通り。
 
 - `python-runner = "direct"`では、`PATH`から見つけたpytestの環境に`pytest-timeout`と`pytest-xdist`が必要になる。
   `uv`指定で`uv.lock`が見つからず`direct`に切り替わる場合も同じである
@@ -339,6 +350,7 @@ hte = "hte"
 依存パッケージの脆弱性を`pyfltr`の枠組みでまとめて監査したい場合は`uv-audit`を有効化する。
 `uv audit`（uv 0.11.2以降）が`pyproject.toml`を対象にPython依存の既知脆弱性を調べる。
 必要なバージョンの理由と起動前の確認は[依存の脆弱性監査ツール](configuration-tools.md#dependency-audit)を参照。
+
 外部脆弱性データベースへ問い合わせるためネットワーク接続が必須で結果が変動する。
 ネットワークが不安定なCIで失敗扱いを避けたい場合は`uv-audit-severity = "warning"`で警告扱いに切り替える。
 
@@ -358,19 +370,21 @@ uv-audit = true
 監査ツールのみをまとめて実行する場合は`--commands=audit`を指定する。
 GitHub Actionsでは`schedule`トリガーの専用ワークフローへ切り出し、
 通常のpush/PR用CIへ混在させない構成を推奨する。
-SARIF出力（`--output-format=sarif`）と`github/codeql-action/upload-sarif`を
+
+公開リポジトリでは、SARIF出力（`--output-format=sarif`）と`github/codeql-action/upload-sarif`を
 組み合わせると、GitHub Code Scanningにアラート管理を委ねられる。
 同一の脆弱性は1件のアラートに集約され、解消後の定期実行で自動クローズされる。
 
-この構成は公開リポジトリで利用できる。
 非公開リポジトリでCode Scanningを使うにはGitHub Code Securityライセンスを要する
 （[公式ドキュメント](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning)）。
-非公開リポジトリでは、追加費用なく有効化できるDependabot alertsを脆弱性通知の主な手段とする。
+代わりに、追加費用なく有効化できるDependabot alertsを脆弱性通知の主な手段とする。
 そのうえでSARIFはファイルへ出力し、監査ツールの実行有無と検出結果の判別に用いる。
+
 `pyfltr`はツール実行の失敗をすべて終了コード1へ正規化するため、終了コードだけでは脆弱性の検出とツールの異常を区別できない。
-SARIF内にそのツールの`runs`要素が存在するかで実行がスキップされたかを検出する。
-終了コードが非0の場合に限り、`results`が空かどうかで脆弱性の検出とツールの異常を区別する。
-脆弱性を検出した場合はワークフローを失敗させて通知する。
+SARIFの内容と合わせて次のように判別し、脆弱性を検出した場合はワークフローを失敗させて通知する。
+
+- SARIF内にそのツールの`runs`要素が存在するかで、実行がスキップされたかを検出する
+- 終了コードが非0の場合に限り、`results`が空かどうかで脆弱性の検出とツールの異常を区別する
 
 ### JS/TSを併用するプロジェクトでの推奨設定
 
@@ -402,6 +416,7 @@ colloquial-check = true
 `colloquial-check-severity`の既定は`warning`のため、有効化してもCI・pre-commitは失敗しない。
 警告を手掛かりに前後の文脈を読み、くだけた語調や曖昧な比喩を具体的な表現へ改める。
 対象と動作が明確な和語や定着した技術用語など、自然な用法はそのまま保つ。
+
 チェック対象の既定は全ファイル（`*`）であり、日本語Markdownだけでなくソースコードや設定ファイルに含まれる日本語もチェックする。
 チェック対象をファイル単位で調整する場合は`colloquial-check-exclude`、
 特定の拡張子へ限定する場合は`colloquial-check-targets`を指定する。
@@ -473,18 +488,19 @@ repos:
         language: system
 ```
 
-注意: `default_language_version`にはプロジェクトが要求するPythonバージョンを指定する。
+`default_language_version`にはプロジェクトが要求するPythonバージョンを指定する。
 `python3`は実行環境が解決するPythonを使う指定であり、バージョンを固定する場合は`python3.12`のように書く。
+例えば、PEP 695型パラメーター構文（`def f[T](): ...`）を使用するプロジェクトではPython 3.12以上が必要となる。
+
 この指定が適用されるのは`language: python`のフックに限る。
 上記の例では`pre-commit/pre-commit-hooks`側の2件が対象で、`language: system`のpyfltrは対象外である。
-PEP 695型パラメーター構文（`def f[T](): ...`）を使用するプロジェクトではPython 3.12以上が必要となる。
-指定したバージョンが古いと、`check-ast`や`debug-statements`などPythonで実装されたフックがSyntaxErrorで失敗する。
-メッセージはバージョンにより異なり、Python 3.11では`SyntaxError: expected '('`、
-3.9・3.10では`SyntaxError: invalid syntax`となる。
-いずれも終了コード1で終わる。
-指定したバージョンをprek・pre-commitのいずれも解決できない場合は、フックの実行前に
-`failed to find interpreter`で終了コード3となる。
-prekは指定したバージョンを自動取得するため、この形になるのはuv管理のPythonも見つからない場合に限る。
+
+指定したバージョンが合わない場合は、次のように失敗する。
+
+- 古い場合: `check-ast`や`debug-statements`などPythonで実装されたフックがSyntaxErrorで失敗し、終了コード1で終わる。
+  メッセージはPython 3.11では`SyntaxError: expected '('`、3.9・3.10では`SyntaxError: invalid syntax`となる
+- prek・pre-commitのいずれも解決できない場合: フックの実行前に`failed to find interpreter`で終了コード3となる。
+  prekは指定したバージョンを自動取得するため、この形になるのはuv管理のPythonも見つからない場合に限る
 
 ポイント。
 
@@ -525,13 +541,15 @@ repos:
         exclude: '(^|/)\.agents/skills$'
 ```
 
-pre-commitは`exclude`をPython正規表現の`re.search`で判定する。
-prekはRustの`fancy-regex`を検索形式で判定し、高度な正規表現機能はPythonの`re`と異なる場合がある。
-ここで示した指定は両方で利用でき、リポジトリ直下と入れ子の`.agents/skills`へ一致する。
+ここで示した指定はpre-commitとprekの両方で利用でき、リポジトリ直下と入れ子の`.agents/skills`へ一致する。
 類似名や配下のファイルには一致しない。
-詳細はpre-commit公式資料の[正規表現](https://pre-commit.com/#regular-expressions)と、
-prek公式資料の[`files`・`exclude`設定](https://github.com/j178/prek/blob/v0.4.12/docs/reference/configuration.md#files)を参照。
 実行して確認した結果、同じ通常ファイルを変更しなかった`trailing-whitespace`と`mixed-line-ending`は除外しない。
+
+`exclude`を書き換える場合は、正規表現の扱いの違いに注意する。
+
+- pre-commit: Python正規表現の`re.search`で判定する（公式資料の[正規表現](https://pre-commit.com/#regular-expressions)）
+- prek: Rustの`fancy-regex`を検索形式で判定し、高度な正規表現機能はPythonの`re`と異なる場合がある
+  （公式資料の[`files`・`exclude`設定](https://github.com/j178/prek/blob/v0.4.12/docs/reference/configuration.md#files)）
 
 pre-commit・prek統合の自動スキップなど双方向の挙動は[トラブルシューティング](troubleshooting.md)を参照。
 
@@ -544,8 +562,8 @@ pre-commit・prek統合の自動スキップなど双方向の挙動は[トラ�
 
 pyfltrを呼び出すタスクランナーの設定例。
 言語を問わず`uvx --from pyfltr2 pyfltr`を利用できる。
-pre-commit・prekはいずれもpyfltrの依存に含まれる。
-`uvx pre-commit`・`uvx prek`で利用可能になる。
+
+pre-commit・prekはいずれもpyfltrの依存に含まれ、`uvx pre-commit`・`uvx prek`でも利用できる。
 以降の例はprekを既定として示すが、`prek`関連コマンドを`pre-commit`へ置き換えても同様に動作する。
 prekはworkspace rootからサブディレクトリの設定ファイルも再帰探索するため、
 例では`--config=.pre-commit-config.yaml`で対象設定を固定している。
@@ -580,6 +598,7 @@ test:
 Python系ツールは`python-runner`の既定値`uv`により`uv run`経由でそのプロジェクトの仮想環境から起動する。
 `uv run`の自動同期は、ロックファイルが選ばなくなったパッケージを仮想環境から除かない（uv 0.13.1で確認）。
 このため検証の前に`uv sync`で仮想環境をロックファイルへ厳密に同期する。
+
 `.python-version`で基準のPythonバージョンを指定するプロジェクトでは、その値を`--python`へ渡す。
 環境変数`UV_PYTHON`などで別のバージョンが指定された環境でも、同期は基準のバージョンで仮想環境を再作成する。
 
@@ -730,9 +749,10 @@ actionlintでワークフロー内のシェルスクリプトも確かめる環�
 actionlintは`run:`ステップのシェルスクリプトを、PATH上の`shellcheck`へ子プロセスとして渡して確かめる。
 miseのshimをPATHへ加えた環境で宣言が無いと、`shellcheck`のshimがバージョン未設定のエラーで終わり、actionlintも失敗する（終了コード3）。
 宣言すると、ShellCheckの指摘がactionlintの指摘として報告される。
-この宣言はactionlintが使うコマンドを用意するもので、pyfltrの`shellcheck = true`（シェルスクリプトのファイルを
-ShellCheckへ直接渡す独立したツール）を有効にするものではない。
-両者は別に設定する。
+
+この宣言とpyfltrの`shellcheck = true`は別に設定する。
+宣言はactionlintが使うコマンドを用意するもので、シェルスクリプトのファイルをShellCheckへ直接渡す
+pyfltrの独立したツールを有効にするものではない。
 
 ```toml
 [tools]
@@ -760,13 +780,15 @@ textlintで技術文書向けの複数プリセットと誤用語チェックを
 対応する`textlint-packages`の設定例は本ページ後半の「textlint-packagesのカスタマイズ」節を参照。
 
 文脈上明確な自然な書き言葉を保つため、次のいずれかに当たるルールは該当する辞書や閾値に限定して緩和する。
-自動修正が原文の表記を書き換え、修正の往復を生むもの。
-他のルールまたは文書側の規範と同一の観点を重複して扱うもの。
-専門用語の複合語や技術文の記述量で機械的な閾値超過が頻発するもの。
-文書側で採る記法や自然な表現を誤って検出するもの。
+
+- 自動修正が原文の表記を書き換え、修正の往復を生むもの
+- 他のルールまたは文書側の規範と同一の観点を重複して扱うもの
+- 専門用語の複合語や技術文の記述量で機械的な閾値超過が頻発するもの
+- 文書側で採る記法や自然な表現を誤って検出するもの
 
 文脈ごとの判断材料として有用な指摘は、severityを`warning`へ下げて残せる。
 textlintは警告だけの場合に終了コード0で終わり、pyfltrもtextlintを`succeeded`として扱ったうえで指摘を表示する。
+
 ただし、警告では実行が失敗しないため、直した後も指摘が増えて戻ることがある。
 書き直せば0件にできる指摘は、先に全件を直してからエラーにする。
 AIが書いた日本語に出やすい語を検出する`preset-ai-words-ja`の`no-ai-words`がこれに当たる。
@@ -885,14 +907,15 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
 
 - **pyfltr**: 担当者は関連検証を済ませた変更群を`master`へ直接プッシュし、プッシュ後に全体CIが実行される。
   CIはPRでも動くが、直接プッシュでは`master`の更新前に全体CIの成功を要求しない。
-  公開担当者が必要に応じて起動するリリースワークフローは、対象SHAのCI成功を確認する。
-  その後、候補のwheelとsdistを独立環境で確かめてから、同じ配布物を公開する。
-  安定ブランチの一時的なCI失敗を許容し、配布前の確認で必要な品質を満たす場合に向く。
-  統合用ブランチの同期やリリースPRの操作が不要になる。
+    - 公開: 公開担当者が必要に応じて起動するリリースワークフローが、対象SHAのCI成功を確認する。
+      その後、候補のwheelとsdistを独立環境で確かめてから、同じ配布物を公開する
+    - 向く場合: 安定ブランチの一時的なCI失敗を許容し、配布前の確認で必要な品質を満たす場合。
+      統合用ブランチの同期やリリースPRの操作が不要になる
 - **dotfiles**: 作業レーンを`develop`へ集約し、プッシュ時の全体CIと`master`向けリリースPRの必須チェックを経てマージする。
   共通チェックは`develop`のプッシュ側が担い、リリースPRではstatuslineのバージョン番号とタグも確認する。
-  安定ブランチを更新する前にCIの成功が必要な場合に向くが、PRとブランチ同期の操作が増える。
-  マージ後も`master`でCIを実行し、その成功を契機に、対象の変更があればstatuslineのLinux・Windows向け配布物を公開する。
+    - 公開: マージ後も`master`でCIを実行し、その成功を契機に、対象の変更があればstatuslineのLinux・Windows向け配布物を公開する
+    - 向く場合: 安定ブランチを更新する前にCIの成功が必要な場合。
+      PRとブランチ同期の操作は増える
 
 必要な品質を維持できる範囲で、現状維持と次の案を比べる。
 
@@ -923,23 +946,26 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
 3. ファイルをビルドして公開に必要なチェックを済ませたら、`subject-path`で証明を付けて公開する。
    既存Releaseへの補完・再添付、手動起動、失敗後の再試行にも適用する。
    再実行で既存の添付ファイルを維持する場合は、そのファイルの証明を検証する。
-4. コンテナイメージはプッシュ直後に、タグを含まないイメージ名を`subject-name`、プッシュで確定したdigestを`subject-digest`に渡す。
-   `push-to-registry: true`で証明もレジストリに登録する。
-   ストレージレコード（イメージの公開先などを記録するGitHub上のメタデータ）は、組織が所有するリポジトリでのみ作成できる。
-   レコードを作成するジョブには`artifact-metadata: write`を付与する。
-   個人が所有するリポジトリでは`create-storage-record: false`を指定し、証明だけを登録する。
-   バージョンタグと`latest`が同じdigestを指す場合は1回だけ署名する。
-   BuildKitが付与する未署名の来歴メタデータは残し、署名付き証明を追加する。
+4. コンテナイメージはプッシュ直後に証明を付ける。
    証明に失敗したらワークフローを失敗させ、配備などの後続処理へ進めない。
-5. Release本文の先頭に変更内容を置く。
-   末尾には見出しを付けず、利用者向け文書の検証手順と証明一覧（`https://github.com/OWNER/REPO/attestations`）へのリンクを1行にまとめる。
-   配備したイメージのdigestなど、リリースごとに決まり文書にあらかじめ書けない値だけは、末尾にもう1行加えてよい。
-   検証手順は利用者向け文書の1か所にまとめる。
-   GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）と、証明のソースコミットと公開タグの関係を載せる。
-   検証コマンドは、`gh attestation verify`に`--repo OWNER/REPO`と`--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した形で載せる。
-   再利用ワークフローが署名した場合は、そのワークフローを指定する。
-   イメージの案内には`oci://`で始まるバージョンタグを使い、公開後の検収では実際にプッシュしたdigestと期待するコミット（`--source-digest`）を指定する。
-   既存Releaseを補完する際にも案内がなければ加え、過去に公開した他のバージョンのReleaseは書き換えない。
+    - 対象の指定: タグを含まないイメージ名を`subject-name`、プッシュで確定したdigestを`subject-digest`に渡す。
+      バージョンタグと`latest`が同じdigestを指す場合は1回だけ署名する
+    - 登録先: `push-to-registry: true`で証明もレジストリに登録する。
+      BuildKitが付与する未署名の来歴メタデータは残し、署名付き証明を追加する
+    - ストレージレコード（イメージの公開先などを記録するGitHub上のメタデータ）: 組織が所有するリポジトリでのみ作成でき、
+      作成するジョブには`artifact-metadata: write`を付与する。
+      個人が所有するリポジトリでは`create-storage-record: false`を指定し、証明だけを登録する
+5. Release本文と利用者向け文書で、検証手順を案内する。
+    - Release本文: 先頭に変更内容を置く。
+      末尾には見出しを付けず、利用者向け文書の検証手順と証明一覧（`https://github.com/OWNER/REPO/attestations`）へのリンクを1行にまとめる。
+      配備したイメージのdigestなど、リリースごとに決まり文書にあらかじめ書けない値だけは、末尾にもう1行加えてよい
+    - 利用者向け文書: 検証手順を1か所にまとめる。
+      GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）と、証明のソースコミットと公開タグの関係を載せる
+    - 検証コマンド: `gh attestation verify`に`--repo OWNER/REPO`と`--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した形で載せる。
+      再利用ワークフローが署名した場合は、そのワークフローを指定する
+    - イメージ: 案内には`oci://`で始まるバージョンタグを使う。
+      公開後の検収では、実際にプッシュしたdigestと期待するコミット（`--source-digest`）を指定する
+    - 既存のRelease: 補完する際にも案内がなければ加え、過去に公開した他のバージョンのReleaseは書き換えない
 
 PyPIへ公開する場合は、[Trusted Publishing](https://docs.astral.sh/uv/guides/integration/github/#publishing-to-pypi)を使う。
 PyPIに登録したGitHub Actionsのenvironmentと`id-token: write`を公開ジョブに設定する。
@@ -1022,9 +1048,8 @@ jobs:
     - イメージには`UV_FROZEN=1`と、uvの`exclude-newer = "1 day"`・pnpmの`minimum-release-age 1440`が事前設定されているため、
     CIワークフロー側で同じ環境変数や設定を再指定する必要はない
     - `container:`のジョブでは`HOME`が`/github/home`へ上書きされるため、
-      イメージは利用者設定の読込先を`XDG_CONFIG_HOME=/home/pyfltr/.config`で固定している。
-      この固定を含まないv3.33.2以前のイメージでは、`container:`のジョブでuvとpnpmの公開待機の設定が読まれない。
-      v3.33.3以降へ更新するのが望ましい。
+      イメージは利用者設定の読込先を`XDG_CONFIG_HOME=/home/pyfltr/.config`で固定している
+    - この固定を含まないv3.33.2以前のイメージでは、`container:`のジョブでuvとpnpmの公開待機の設定が読まれないため、v3.33.3以降へ更新するのが望ましい。
       固定タグでv3.33.2以前を使い続ける場合は、ジョブの`env`へ`XDG_CONFIG_HOME: /home/pyfltr/.config`を指定する。
       `UV_EXCLUDE_NEWER`などの環境変数で値を与えると、プロジェクト側で設定した公開待機より優先されるため避ける
     - ジョブで`XDG_CONFIG_HOME`を別の値へ変えると、uvとpnpmはイメージの公開待機の設定を読まない。
@@ -1107,9 +1132,11 @@ CIログのみでは失敗原因を特定できない場合（手元で再現し
 
 公式Dockerイメージの既定ユーザーは非root（sudo無し）のため、`apt`でシステムパッケージを追加するには
 `container.options`で`--user root`を指定する。
+
 ただし`--user root`実行時はチェックアウトステップが用意したワークスペースの所有者と、コンテナ実行ユーザー（root）が一致しない。
-この不一致により`pre-commit`等の`git`操作が`dubious ownership`で停止する。
+この不一致により`pre-commit`等の`git`操作が`dubious ownership`で停止するため、
 `git config --global --add safe.directory`で対象ワークスペースを信頼対象に追加して回避する。
+
 PDFを画像化する`pdf2image`が必要とする`poppler-utils`の導入と`safe.directory`設定を含めた例を次に示す。
 
 ```yaml
@@ -1166,11 +1193,13 @@ jobs:
         run: uvx --from pyfltr2 pyfltr ci --commands=pytest --output-format=github-annotations
 ```
 
-依存が全てwheelで配布されていれば、uvのキャッシュは使わない。
-GitHubが提供するランナーでは、キャッシュの復元より取り直しの方が短く済むことが多い。
-ソースからビルドする依存がある場合は、`enable-cache: true`とし、最後のステップに`uv cache prune --ci`を加える。
-ビルド済みの結果だけがキャッシュに残り、次の実行でビルドを省ける。
-PyPIからの取得が遅い自前ランナーでは、`enable-cache: true`とし、`uv cache prune --ci`は加えずにwheelもキャッシュに残す。
+uvのキャッシュを使うかどうかは、依存の配布形式とランナーで決める。
+
+- 依存が全てwheelで配布されている場合: キャッシュは使わない。
+  GitHubが提供するランナーでは、キャッシュの復元より取り直しの方が短く済むことが多い
+- ソースからビルドする依存がある場合: `enable-cache: true`とし、最後のステップに`uv cache prune --ci`を加える。
+  ビルド済みの結果だけがキャッシュに残り、次の実行でビルドを省ける
+- PyPIからの取得が遅い自前ランナーの場合: `enable-cache: true`とし、`uv cache prune --ci`は加えずにwheelもキャッシュに残す
 
 ### コンテナ実行とホスト実行を比べる場合
 

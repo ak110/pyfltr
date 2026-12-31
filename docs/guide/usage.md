@@ -27,12 +27,6 @@ CI環境やコミット前の検証に適する。
 
 ### サブコマンド: run
 
-`run`や`run-for-agent`の位置引数にテストファイルを直接指定し、pytestの設定の`addopts`にある`-m`だけですべてのテストが除外されたと確認できた場合は、pytestをスキップとして記録する。
-ディレクトリだけを指定した場合や、コマンドライン引数や環境変数でマーカー指定を上書きした場合には、この扱いを適用しない。
-この場合は除外の理由を表示し、他の失敗がなければ終了コードは0になるが、テストに合格したわけではない。
-除外されたテストを実行するには、`addopts`の`-m`を変更してやり直す。
-未収集や収集エラーはスキップに置き換えない。
-
 ```shell
 pyfltr run [files and/or directories ...]
 ```
@@ -40,6 +34,15 @@ pyfltr run [files and/or directories ...]
 全チェック実行。
 Formattersによるファイル変更があってもLinters/Testersでのエラー無しなら終了コードは0になる。
 ローカルでの全チェック実行に適する。
+
+`run`や`run-for-agent`の位置引数にテストファイルを直接指定し、pytestの設定の`addopts`にある`-m`だけですべてのテストが除外されたと確認できた場合は、pytestをスキップとして記録する。
+この場合は除外の理由を表示し、他の失敗がなければ終了コードは0になるが、テストに合格したわけではない。
+除外されたテストを実行するには、`addopts`の`-m`を変更してやり直す。
+次の場合はスキップとして扱わない。
+
+- ディレクトリだけを指定した場合
+- コマンドライン引数や環境変数でマーカー指定を上書きした場合
+- 未収集や収集エラーの場合
 
 ### サブコマンド: fast
 
@@ -67,11 +70,12 @@ pyfltr run-for-agent [files and/or directories ...]
 ```
 
 `run`と同じ動作で出力形式の既定値を`jsonl`に切り替え、`--quiet`を既定値として有効にしたサブコマンド。
+`PYFLTR_OUTPUT_FORMAT=text`で`text`へ戻すことができ、`--no-quiet`で静音モードを解除できる。
+
 互換維持のために残しており、通常は`run`を使う。
 `AI_AGENT` / `CODEX_CI` / `CLAUDECODE` / `CURSOR_AGENT`のいずれかが設定された環境では
 `run`も同じ既定値になるため、両者は等価に振る舞う。
 これらの環境変数が無い環境で明示的にJSON Lines出力と静音モードを得たい場合に指定する。
-`PYFLTR_OUTPUT_FORMAT=text`で`text`へ戻すことができ、`--no-quiet`で静音モードを解除できる。
 
 出力形式の詳細は[jsonl形式の使い方](#jsonl)を参照。
 
@@ -142,9 +146,10 @@ pyfltr config delete <key> [--global]
 ```
 
 設定ファイルから指定キーを削除する。
-該当キーがなければ正常終了（何もしない）。
-対象ファイルが存在しない場合は「削除対象がありません」と表示して正常終了する。
-未知のキーはエラー終了（終了コード1）。
+
+- 該当キーがない場合: 何もせず正常終了する
+- 対象ファイルが存在しない場合: 「削除対象がありません」と表示して正常終了する
+- 未知のキーの場合: エラー終了する（終了コード1）
 
 #### config list
 
@@ -209,13 +214,6 @@ pyfltr list-runs [--limit N] [--output-format text|json|jsonl]
 
 ### サブコマンド: show-run {#show-run}
 
-修正段（fixステージ）も実行したツールは、その後の通常のチェック（通常段）とは別に、修正段の所要時間を表示する。
-JSON・JSONLでは `fix_stage` が修正段の記録に当たる。
-古い実行の記録や修正段を実行しなかったツールにはこの項目がない。
-修正段を実行したツールで、通常段がスキップされたり結果をキャッシュから戻したりした場合、通常段の時刻は記録されず、所要時間は未計測となる。
-textでは概要に`elapsed=not measured`、`--commands`の詳細に`elapsed: not measured`と表示する。
-JSON・JSONLでは`elapsed`が`null`となる。
-
 ```shell
 pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format text|json|jsonl]
 ```
@@ -229,12 +227,14 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format
   `interruption_reason`・`files`・`commands`・`cwd`）を表示する。
   続けて、経過時間の要約（`timing`）とツール別サマリ（`status` / `diagnostics` / `elapsed`）を表示する
 - `timing`は短い検証が長く終わらない理由を、他の検証の終了を待った時間とツール本体の処理時間に分けて調べるための要約である。
-  `run_elapsed`はrun全体の経過秒数、`slot_waits`は[検証の実行枠](#execution-slot)を取得するまで待った区間
-  （最初の取得の`initial`と、他の検証へ譲った後の取り直しの`reacquire`）、`slot_wait_total`は待機の合計秒数を表す。
-  ツール別サマリの`elapsed`は保存された結果の処理秒数を示す。
-  `started_at`と`finished_at`は時刻を記録した場合だけ表示する。
-  実行中や強制終了したrunの未確定の値は`null`（textでは`unfinished`）となり、
-  待機区間を記録しない実行の履歴は`measured`が偽（textでは`not measured`）となって0秒と区別される
+  ツール別サマリの`elapsed`は保存された結果の処理秒数を示す
+    - `run_elapsed`: run全体の経過秒数
+    - `slot_waits`: [検証の実行枠](#execution-slot)を取得するまで待った区間
+      （最初の取得の`initial`と、他の検証へ譲った後の取り直しの`reacquire`）
+    - `slot_wait_total`: 待機の合計秒数
+    - `started_at`・`finished_at`: 時刻を記録した場合だけ表示する
+    - 値が無い場合: 実行中や強制終了したrunの未確定の値は`null`（textでは`unfinished`）となる。
+      待機区間を記録しない実行の履歴は`measured`が偽（textでは`not measured`）となって0秒と区別される
 - `--commands NAME[,NAME...]`: 指定ツールの`tool.json`と`diagnostics.jsonl`全件を表示。
   カンマ区切りで複数指定可（入力順で並ぶ）
 - `--commands NAME --output`: 指定ツールの生出力（`output.log`）全文を表示（単一指定のみ）
@@ -243,6 +243,13 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format
   いずれかとなる
 
 存在しないrunの指定と、通常の診断・生出力で存在しないツールを指定した場合は終了コード1となる。
+
+修正段（fixステージ）も実行したツールは、その後の通常のチェック（通常段）とは別に、修正段の所要時間を表示する。
+JSON・JSONLでは `fix_stage` が修正段の記録に当たる。
+古い実行の記録や修正段を実行しなかったツールにはこの項目がない。
+
+修正段を実行したツールで、通常段がスキップされたり結果をキャッシュから戻したりした場合、通常段の時刻は記録されず、所要時間は未計測となる。
+textでは概要に`elapsed=not measured`、`--commands`の詳細に`elapsed: not measured`と表示し、JSON・JSONLでは`elapsed`が`null`となる。
 
 通常段の結果を保存すると、同じツールの修正段の中間結果を上書きする。
 textlintの修正段が全対象を省き、通常段もキャッシュから復元した場合は、中間結果だけが残る。
@@ -253,11 +260,11 @@ textlintの修正段が全対象を省き、通常段もキャッシュから復
 ツールの生出力・診断本文と、実行直後の再試行案内は従来どおりである。
 
 - 概要の`verification_input`: 実行モード、起点から見た指定パス（省略時は空）、ツールの選択・有効化・無効化、
-  常時追加試験の有無、変更ファイルや失敗分に限定したか、追加指定を認識できたかを確認できる。
-  pytest以外への実行時の追加引数が指定されていれば`non_pytest_tool_options_supplied`は真になる。
-  空の指定や実行対象外のツールへの指定も数える。
-  以前の記録で項目がない場合は指定の有無を判定できない。
-  `pytest_options`はpyfltrに渡したpytestの専用領域・ワーカー数・最大失敗数を示し、実際に使った証拠ではない
+  常時追加試験の有無、変更ファイルや失敗分に限定したか、追加指定を認識できたかを確認できる
+    - `non_pytest_tool_options_supplied`: pytest以外への実行時の追加引数が指定されていれば真になる。
+      空の指定や実行対象外のツールへの指定も数える。
+      以前の記録で項目がない場合は指定の有無を判定できない
+    - `pytest_options`: pyfltrに渡したpytestの専用領域・ワーカー数・最大失敗数を示し、実際に使った証拠ではない
 
 ### 静的チェックの予定 {#static-check-details}
 
@@ -267,11 +274,12 @@ textlintの修正段が全対象を省き、通常段もキャッシュから復
 pyfltr run --plan --commands=ruff-check,mypy src/
 ```
 
-予定は取得時点のツール選択とファイル選択を表す。
-ツールの起動、導入、実行履歴への保存は行わない。
-自動修正によるファイルの変化や、後続ツールを実行する前の中断は予測しない。
-テスト、整形だけの段、書式差分だけの確認は含めない。
-`ruff-format`に付随する`check`と、`taplo check`によるTOMLの検証は対象となる。
+予定は取得時点のツール選択とファイル選択を表し、ツールの起動、導入、実行履歴への保存は行わない。
+
+- 含むもの: 型チェックとlintのほか、`ruff-format`に付随する`check`と、`taplo check`によるTOMLの検証
+- 含まないもの: テスト、整形だけの段、書式差分だけの確認
+- 予測しないもの: 自動修正によるファイルの変化や、後続ツールを実行する前の中断
+
 予定はJSONを標準出力へ送る。
 1行で取得するには `--output-format=jsonl`、
 ファイルに保存するには `--output-file` を指定する。
@@ -370,14 +378,17 @@ tool specを省略した`mise exec -- cargo fmt`形になり、mise設定の解�
 mise設定に`rust`記述が無い場合は`mise exec rust@latest -- cargo fmt`形になる。
 
 応答フィールドの接頭辞は値の出所を表す。
-`configured_`で始まるものは既定値・グローバル設定・プロジェクト設定を統合した
-パス・引数系の実効設定値である。
-`check_`で始まるものは`--check`指定時のみ実行して得られる値である。
-接頭辞を持たない設定由来フィールドは`enabled`・`severity`・`hints`・`version`である。
-このほかの接頭辞を持たないフィールドは解決状態または環境情報を表す。
+
+| フィールド | 値の出所 |
+| --- | --- |
+| `configured_`で始まるもの | 既定値・グローバル設定・プロジェクト設定を統合したパス・引数系の実効設定値 |
+| `check_`で始まるもの | `--check`指定時のみ実行して得られる値 |
+| `enabled`・`severity`・`hints`・`version` | 接頭辞を持たない設定由来の値 |
+| このほかの接頭辞を持たないもの | 解決状態または環境情報 |
+
 `version`は`{command}-version`設定値であり、実際にインストールされているバージョンではない。
 実行時のバージョンは`--check`指定時かつ事前確認に成功した場合の`check_installed_version`が返す。
-この値は解決済みコマンドラインへ`--version`を渡した結果である。
+この値は解決済みコマンドラインへ`--version`を渡した結果で、
 `cargo-fmt`などのサブコマンド型ツールでは基底ツールのバージョンとなる。
 
 `{command}-fix-args`が定義されているコマンド（textlint・markdownlintなど）では、
@@ -404,12 +415,12 @@ check段では`textlint-json`設定（既定`true`）により出力フォーマ
 - `--output-format=text|json|jsonl`: 出力形式を切り替える（既定`text`）。
   未指定時は環境変数`PYFLTR_OUTPUT_FORMAT`を、`AI_AGENT` / `CODEX_CI` / `CLAUDECODE` / `CURSOR_AGENT`の
   いずれかが設定されていれば`jsonl`を採用する
-- `--check`: 実行時と同じ事前チェックを行う。
-  mise経由のツールは`mise exec --version`で可用性を確認し、パッケージマネージャーは最低バージョンを確認する。
-  事前確認に成功した場合は解決済みコマンドラインへ`--version`を渡し、実行時のバージョンを`check_installed_version`として返す。
-  取得できなかった場合は`null`を返す。
-  `--check`未指定時と事前確認失敗時はそのフィールドを出力しない。
- （`mise install` / `mise trust` / `--version`の起動が発生する場合があるため、既定の動作では行わない）
+- `--check`: 実行時と同じ事前チェックを行う
+ （`mise install` / `mise trust` / `--version`の起動が発生する場合があるため、既定の動作では行わない）。
+  mise経由のツールは`mise exec --version`で可用性を確認し、パッケージマネージャーは最低バージョンを確認する
+    - 事前確認に成功した場合: 解決済みコマンドラインへ`--version`を渡し、実行時のバージョンを`check_installed_version`として返す。
+      取得できなかった場合は`null`を返す
+    - `--check`未指定時と事前確認失敗時: `check_installed_version`を出力しない
 
 未知のコマンド名や`{command}-runner = "mise"`を未登録ツールに指定した場合などは終了コード1で失敗する。
 
@@ -451,11 +462,16 @@ pyfltr generate-shell-completion powershell | Out-String | Invoke-Expression
 ### 外部パス指定時の挙動 {#external-paths}
 
 起点cwd（`--work-dir`適用後の作業ディレクトリ）配下にない絶対パスを「外部パス」と呼ぶ。
-`exclude`・`extend-exclude`・`{command}-exclude`のパターンは、外部ファイルの直接指定ではファイル名だけに適用する。
-外部ディレクトリの指定では、そのディレクトリ名と配下の相対パスに適用する。
-指定引数より上のディレクトリ名は除外の判定に含めないため、`.cache`配下の外部パスも指定できる。
+`exclude`・`extend-exclude`・`{command}-exclude`のパターンは、パスの指定方法に応じて次の範囲に適用する。
+
+| 指定したパス | パターンを適用する範囲 |
+| --- | --- |
+| 外部ファイルの直接指定 | ファイル名だけ |
+| 外部ディレクトリ | そのディレクトリ名と配下の相対パス |
+| 起点cwd配下のパスと、`..`を含む相対パス | 起点cwdからの相対パス |
+
+外部パスでは、指定引数より上のディレクトリ名を除外の判定に含めないため、`.cache`配下の外部パスも指定できる。
 指定した名前や配下の`.venv`・`*.min.js`などに一致する除外は適用される。
-起点cwd配下のパスと、`..`を含む相対パスには、従来どおり起点cwdからの相対パスにパターンを適用する。
 
 ツールの性質に応じて以下の3分類で扱う。
 
@@ -468,9 +484,11 @@ pyfltr generate-shell-completion powershell | Out-String | Invoke-Expression
 
 注入対象では起点cwd直下の設定ファイル（`.textlintrc.yaml` ・ `.markdownlint-cli2.yaml` 等）を明示注入する。
 `markdownlint`・`textlint`には`--config <絶対パス>`、`bandit`には`--configfile <絶対パス>`形式で注入する。
-起点cwd直下に設定ファイルが見つからないときは注入をスキップし、ツールの既定動作で処理する。
-利用者が `{command}-args` ・ `{command}-extend-args` ・ CLI `--{command}-args` のいずれかで
-対応する設定引数（`--config`、`bandit`では`--configfile`）を指定している場合は注入をスキップする。
+次の場合は注入をスキップする。
+
+- 起点cwd直下に設定ファイルが見つからない場合（ツールの既定動作で処理する）
+- 利用者が `{command}-args` ・ `{command}-extend-args` ・ CLI `--{command}-args` のいずれかで
+  対応する設定引数（`--config`、`bandit`では`--configfile`）を指定している場合
 
 除外対象では対象ファイル展開後の最終リストから外部パスのみを除いて内部パスは対象として実行し、
 除外時は1ファイルにつき1件の警告を発行する。
@@ -495,12 +513,12 @@ pyfltr run --allow-external-paths --commands=textlint,markdownlint ~/.claude/pla
 
 `--exclude-fence-under=<H2見出し>`オプションを指定すると、Markdownファイル内で指定H2見出し配下の
 フェンス内側行をtextlint・markdownlintのチェック対象から除外する。
-フィードバック原文の転記領域などlint違反が原文由来で不可避な区間のチェック除外を想定する。
-改行数は保存されるため診断出力の行番号は元ファイル基準となる。
-行内文字数は保存されず、フェンス内側行は空行化する（markdownlint MD013 line-lengthなど
-長さ由来ルールの発火を防ぐため）。
-改行なしEOF最終行は短い空白へ置換する。
 `[tool.pyfltr]`側でも`exclude-fence-under = ["## 背景"]`形式で指定できる。
+フィードバック原文の転記領域などlint違反が原文由来で不可避な区間のチェック除外を想定する。
+
+フェンス内側行は空行に置き換えてチェックする（markdownlint MD013 line-lengthなど長さ由来ルールの発火を防ぐため）。
+行内文字数は保存されないが、改行数は保存されるため診断出力の行番号は元ファイル基準となる。
+改行なしEOF最終行は短い空白へ置換する。
 
 ### `fast` / `run` / `ci`の動作の違いと自動修正（fixステージ）
 
@@ -527,10 +545,13 @@ pyfltr run --allow-external-paths --commands=textlint,markdownlint ~/.claude/pla
 fixステージでは`{command}-fix-args`が定義された有効なlinterを`--fix`付きで順次実行する。
 対象ツールは`ruff-check` / `textlint` / `markdownlint` / `eslint` / `biome` / `cargo-clippy`など。
 `ruff check --fix` → `ruff format` → `ruff check`のような2段階処理をpyfltrのパイプライン全体で実現する位置づけ。
-`ruff-check` / `eslint` / `markdownlint` / `markdown-structure`では、fixステージで残った違反が整形で解消すれば成功となる。
-ただし、`--fail-fast`の指定時は整形へ進まないため失敗となる。
-pyfltrが違反を読み取れない出力形式（`ruff-check-json = false`でのruffの既定の形式など）でも、fixステージの失敗を残す。
-その他のツールは違反の残りと修正処理の失敗を区別できないため、fixステージの失敗を最終結果に残す。
+
+fixステージで失敗したツールの最終結果は、次のように決まる。
+
+- `ruff-check` / `eslint` / `markdownlint` / `markdown-structure`: fixステージで残った違反が整形で解消すれば成功となる。
+  ただし、`--fail-fast`の指定時は整形へ進まないため失敗となる。
+  pyfltrが違反を読み取れない出力形式（`ruff-check-json = false`でのruffの既定の形式など）でも、fixステージの失敗を残す
+- その他のツール: 違反の残りと修正処理の失敗を区別できないため、fixステージの失敗を最終結果に残す
 
 カスタムコマンドでも`pyproject.toml`の`[tool.pyfltr.custom-commands.<name>]`に`fix-args = [...]`を定義すれば
 fixステージの対象になる。
@@ -659,12 +680,11 @@ VSCodeのターミナルからクリックして該当箇所にジャンプで�
   `--only-failed`と併用した場合は`--changed-since`フィルタを先に適用してから`--only-failed`フィルタを適用する
 - `--only-failed`: 同じ作業ディレクトリ（`--work-dir`指定時はその場所）で結果が確定した直前runの実行アーカイブから
   失敗ツール・失敗ファイルを抽出し、ツール別にその組み合わせだけを再実行する。
-  別の作業ディレクトリで行われたrunは、より新しくても参照しない。
-  直前runが無い・失敗ツールが無い・指定`targets`との交差が空の場合は
-  メッセージを出力して`rc=0`で成功終了する。
-  解決に失敗したツールや診断ファイルが取得できないツール（pytest等の`pass-filenames=False`系）は
-  既定ファイル展開にフォールバックして全体再実行する。
-  `--no-archive`とは独立に働く（参照するのは過去runのアーカイブ）
+  別の作業ディレクトリで行われたrunは、より新しくても参照しない
+    - 直前runが無い・失敗ツールが無い・指定`targets`との交差が空の場合は、メッセージを出力して`rc=0`で成功終了する
+    - 解決に失敗したツールや診断ファイルが取得できないツール（pytest等の`pass-filenames=False`系）は、
+      既定ファイル展開にフォールバックして全体再実行する
+    - `--no-archive`とは独立に働く（参照するのは過去runのアーカイブ）
 - `--from-run <RUN_ID>`: `--only-failed`の参照対象runを明示指定する（前方一致・`latest`対応）。
   未指定時と`latest`では、同じ作業ディレクトリで結果が確定した直前runを選ぶ。
   別の作業ディレクトリのrunを参照する場合はrun_idで指定する。
@@ -796,10 +816,17 @@ pyfltrは`kind:"command"`かつ`status:"running"`のheartbeatレコードを出�
     ```
 
     末尾のsummary行（`"kind":"summary"`）の`completion`を最初に読む。
-    `completed`なら指定した全対象へ到達し、適用対象のコマンドが評価を終えている（静音モードで成功したcommand行が省略されてもsummary行だけで判定できる）。
-    `incomplete`は一部のコマンドまたは対象が未完了、`not_reached`はどのコマンドも対象を評価しなかったことを示す。
-    `completion`が`completed`以外の場合は、summary行の`incomplete_commands`・`missing_targets`・
+
+    | `completion` | 意味 |
+    | --- | --- |
+    | `completed` | 指定した全対象へ到達し、適用対象のコマンドが評価を終えている（静音モードで成功したcommand行が省略されてもsummary行だけで判定できる） |
+    | `incomplete` | 一部のコマンドまたは対象が未完了 |
+    | `not_reached` | どのコマンドも対象を評価しなかった |
+
+    `completed`以外の場合は、summary行の`incomplete_commands`・`missing_targets`・
     `fully_excluded_files`と`"kind":"warning"`行から未完了の理由を確認する。
+
+    次に、対応を要する指摘の有無を読む。
     `commands_summary.needs_action`配下の`failed` / `resolution_failed`がいずれも0であれば対応を要する指摘は無く、
     `commands_summary.no_issues`配下の内訳は確認不要。
     `applied_fixes`が非空でも`summary.guidance`に注記が出るが、formatter/fix-stageによる書き換えのみで
@@ -819,6 +846,7 @@ pyfltrは`kind:"command"`かつ`status:"running"`のheartbeatレコードを出�
     `diagnostic`行から修正対象のファイル・行番号・メッセージを取得する。
     `command.retry_command`フィールドには、そのツールの再実行コマンドが入る。
     ツールの解決に失敗した場合は、導入や設定を確認して元の対象全体で再実行する。
+
     `--only-failed`は同じ作業ディレクトリで行われた直前runのアーカイブから失敗ツール・失敗ファイルを自動抽出して再実行する。
     直前runが無い・失敗ツールが無い・対象との交差が空の場合は終了コード0で成功終了する。
 
@@ -827,26 +855,39 @@ pyfltrは`kind:"command"`かつ`status:"running"`のheartbeatレコードを出�
 同じホスト・同じOSアカウントで複数のpyfltrを起動すると、ツールを実行する区間は同時に2つまで進み、3つ目以降は空きを待つ。
 ツールを実行する区間の数を管理する単位を実行枠と呼び、ツールを実行している間はその実行が実行枠の1つを所有する。
 別のworktree・リポジトリ・コミットフックから起動した実行も同じ実行枠を共有する。
-実行枠が全て埋まっているときに起動した実行は、対象ファイルの展開などを済ませてから空きを待ち、待機の開始時に`execution-slot`の警告を出力する。
-既定の設定で優先を指定しない検証どうしは受付順に進む。
-各実行は全ツールを終えるまで実行枠を保持し続ける（途中で譲らない）。
-待機が10秒を超えると、待機中であること、保持者、待機中の実行数、完了したツール数を30秒ごとに出力し、取得したときに再開を出力する。
+既定の設定で優先を指定しない検証どうしは受付順に進み、各実行は全ツールを終えるまで実行枠を保持し続ける（途中で譲らない）。
+
+実行枠が全て埋まっているときに起動した実行は、対象ファイルの展開などを済ませてから空きを待つ。
+待機時間はツールのタイムアウトに含まない。
+待機の状況は次のように出力する。
+
+- 待機の開始時: `execution-slot`の警告を出力する
+- 待機が10秒を超えた後: 待機中であること、保持者、待機中の実行数、完了したツール数を30秒ごとに出力する
+- 実行枠を取得した時: 再開を出力する
+
 保持者はPID・作業ディレクトリ・取得時刻で示す。
 保持者が実行枠へ付けた名前（label）の全文は、警告と待機の表示が示すロックディレクトリ内の保持者記録で確認できる（保持者が実行枠を解放すると記録は除去される）。
 残り時間の見込みは、保持者と先に並んだ実行の残り処理時間を観測できないため示さない。
-待機時間はツールのタイムアウトに含まない。
 
-優先指定を扱う実装どうしでは、空いた枠を取得できる検証のうち、明示して優先した検証が通常の待機より先に進む。
-`pyfltr run`や`pyfltr fast`で `--slot-priority` を指定する。
+急ぐ検証は、`pyfltr run`や`pyfltr fast`で `--slot-priority` を指定すると、通常の待機より先に空いた枠を取得できる。
 優先同士と通常同士はそれぞれ受付順で、優先待ちがいなくなれば通常の待機が先頭から進む。
 優先の指定は待機中の順序だけを変え、実行中の検証を中断しない。
 優先指定を扱わないpyfltrと実行枠を共有する場合も枠数と排他は変わらないが、優先順は保証しない。
 
-作業ディレクトリ内の通常ファイルを1〜8件明示した実行では、短い静的チェック（組み込みツールはツール定義で判定、`{command}-short-static`やカスタムコマンドの`short-static = true`で上書き可能）は共有枠の空きを待たずに最大2並列で先に進む。
+作業ディレクトリ内の通常ファイルを1〜8件明示した実行では、短い静的チェックは共有枠の空きを待たずに最大2並列で先に進む。
+短い静的チェックかどうかは、組み込みツールはツール定義で決まり、`{command}-short-static`やカスタムコマンドの`short-static = true`で上書きできる。
 試験や重い静的チェック（`pytest`・`mypy`・`pylint`・`cargo`系・`dotnet`系など）を混ぜた場合は、短い静的チェックが完了した後に残りのツールだけが共有枠を待つ。
-整形段に枠を使うツールが残る場合は、整形の後にチェックする順序を保つため全体が共有枠を使う。
-`--changed-since`・`--only-failed`・`--slot-priority`・ツール固有のCLI引数との併用、`PYFLTR_EXECUTION_SLOTS=1`の指定、9件以上のファイル・ディレクトリ指定でも全体が共有枠を使う。
+
+次の場合は全体が共有枠を使う。
+
+- 整形段に枠を使うツールが残る場合（整形の後にチェックする順序を保つため）
+- `--changed-since`・`--only-failed`・`--slot-priority`・ツール固有のCLI引数と併用する場合
+- `PYFLTR_EXECUTION_SLOTS=1`を指定した場合
+- 9件以上のファイルか、ディレクトリを指定した場合
+
 既存の呼び出しとの互換のため`--short-static=COMMANDS`も受け付け、指定したカスタムコマンドを枠の外で実行できる。
+
+待機と実行枠の扱いには、ほかに次の決まりがある。
 
 - 待機をやめる場合は実行を中断する（Ctrl+C）。
   中断した実行はツールを実行せず、成功の結果を返さない
@@ -918,14 +959,20 @@ dev依存に`pyfltr`を固定する運用では`entry: uv run --frozen pyfltr fa
 起動引数は使う実行系ごとの設定を参照: [pre-commit](configuration-tools.md#pre-commit)・[prek](configuration-tools.md#prek)。
 
 pyfltrの既定の起動引数では`--files`で対象ファイルを渡す。
-各フックが受け取るファイルは`types`・`types_or`・`files`・`exclude`で絞られる。
-`always_run: true`のフックは条件に合うファイルがなくても動く。
-`pass_filenames: false`のフックには個別ファイルを渡さないため、`gitleaks`などはリポジトリ全体を走査する。
 対象が0件ならpre-commit・prekを起動しない。
 未ステージの変更は退避・復元しない。
 
-コミット時にフックからpyfltrを呼ぶ場合、pyfltrはpre-commit・prekを呼び直さない。
-逆にpyfltrからフックを呼ぶ場合は、自動検出または手動指定で除外したフックからpyfltrを呼び直さない。
+各フックが受け取るファイルは`types`・`types_or`・`files`・`exclude`で決まる。
+次のフックは動作が異なる。
+
+- `always_run: true`のフック: 条件に合うファイルがなくても動く
+- `pass_filenames: false`のフック: 個別ファイルを渡さないため、`gitleaks`などはリポジトリ全体を走査する
+
+pyfltrとフックが互いを呼び続けないよう、呼び出しの向きに応じて次のようにスキップする。
+
+- コミット時にフックからpyfltrを呼ぶ場合: pyfltrはpre-commit・prekを呼び直さない
+- pyfltrからフックを呼ぶ場合: 自動検出または手動指定で除外したフックからpyfltrを呼び直さない
+
 間接的にpyfltrを呼び出すフックなど、自動検出されないフックのIDは手動で指定する。
 実行系に応じて`pre-commit-skip`・`prek-skip`に設定するか、環境変数`SKIP`で渡す。
 自動検出を無効にする場合の設定はpre-commitでは`pre-commit-auto-skip = false`、prekでは`prek-auto-skip = false`。
@@ -947,25 +994,29 @@ pyfltrの既定の起動引数では`--files`で対象ファイルを渡す。
 
 ## ファイルhashキャッシュ {#file-hash-cache}
 
-textlintは設定やファイルの内容に加え、導入済みの規則やプリセットと、それらが使う規則の版が同じ場合にだけ結果を再利用する。
-再利用できるのは、プロジェクトの `node_modules/.bin` にあるtextlintを直接起動し、設定と使う版を確かめられた場合に限る。
-設定ファイルで `textlint-args` と `textlint-extend-args` をこの順につなげた結果が、
-`--rules-base-directory` と実行先の `node_modules` の合計2要素だけなら、通常段の結果を再利用できる。
-たとえば `textlint-args` が空なら、`textlint-extend-args = ["--rules-base-directory", "node_modules"]` と指定する。
-同じ指定をCLIの `--textlint-args` で追加した場合は再利用しない。
-外部の導入先、その場でパッケージを取得する既定のrunner、JavaScriptの設定など、使う版を確かめられない構成では再利用しない。
-
-同じ入力に対するツール再実行をスキップし、待ち時間と再計算を削減する。
+同じ入力に対するツール再実行をスキップして前回結果を復元し、待ち時間と再計算を削減する。
 対象はファイル間依存を持たず、設定ファイルを起点cwdのみで解決するキャッシュ対応ツールに限る。
 現時点の対象はtextlintのみである。
 対象ファイル群・ツール固有設定ファイル群のハッシュとツール固有情報からキャッシュキーを構築する。
-ヒット時はツール実行をスキップして前回結果を復元する。
+
 既定は有効であり、`--no-cache`または`cache = false`設定で実行単位に無効化できる。
-textlintの修正段では、前回の修正段と通常段の両方で違反が0件と確認でき、内容・設定ファイル・実効コマンドラインが同じファイルを省く。
-`--rules-base-directory` を設定ファイルで明示した場合、通常結果を再利用できても、修正段の省略と通常段の確認記録は使わない。
-設定や版を確かめられない場合は、通常段と修正段のどちらでもpyfltrのキャッシュを読み書きしない。
-修正段の省略にはpyfltrのキャッシュを使い、textlint自身のキャッシュは使わない。
 保存期間は`cache-max-age-hours`（既定12時間）で制御する。
+
+### textlintの再利用条件
+
+textlintは設定やファイルの内容に加え、導入済みの規則やプリセットと、それらが使う規則の版が同じ場合にだけ結果を再利用する。
+再利用できるのは、プロジェクトの `node_modules/.bin` にあるtextlintを直接起動し、設定と使う版を確かめられた場合に限る。
+外部の導入先、その場でパッケージを取得する既定のrunner、JavaScriptの設定など、確かめられない構成では、通常段と修正段のどちらでもpyfltrのキャッシュを読み書きしない。
+
+`--rules-base-directory` を使う場合は、設定ファイルの指定によって再利用できるかが決まる。
+`textlint-args` と `textlint-extend-args` をこの順につなげた結果が、`--rules-base-directory` と実行先の `node_modules` の合計2要素だけなら、通常段の結果を再利用できる。
+たとえば `textlint-args` が空なら、`textlint-extend-args = ["--rules-base-directory", "node_modules"]` と指定する。
+同じ指定をCLIの `--textlint-args` で追加した場合は再利用しない。
+
+修正段では、前回の修正段と通常段の両方で違反が0件と確認でき、内容・設定ファイル・実効コマンドラインが同じファイルを省く。
+この省略にはpyfltrのキャッシュを使い、textlint自身のキャッシュは使わない。
+`--rules-base-directory` を設定ファイルで明示した場合、通常結果を再利用できても、修正段の省略と通常段の確認記録は使わない。
+
 設計判断の詳細は[アーキテクチャ概要](../development/architecture.md)を参照。
 
 ## モノレポでの動作 {#monorepo}
@@ -973,26 +1024,24 @@ textlintの修正段では、前回の修正段と通常段の両方で違反が
 起点cwd配下に複数のマーカー（`pyproject.toml`・`Cargo.toml`・`*.csproj`・`*.sln`・`*.slnx`）を検出した場合、
 サブプロジェクト単位でツールを分割実行する（モノレポモード）。
 
-- 検出: 起点cwd配下を再帰探索する。
-  マーカーを持つディレクトリをサブプロジェクトとして扱う。
-  マーカーは固定ファイル名`pyproject.toml`・`Cargo.toml`と、globパターン`*.csproj`・`*.sln`・`*.slnx`とする。
-  `[tool.pyfltr]`の有無は問わない。
-  `[tool.uv.workspace] members` glob展開は`pyproject.toml`側のみに適用する。
-  `.venv`・`node_modules`・`target`・`build`・`dist`・`.git`配下は走査しない。
-  ファイル展開の除外（`exclude`・`extend-exclude`）に一致するディレクトリと、`subproject-exclude`で指定したディレクトリの配下も走査しない
+- 検出: 起点cwd配下を再帰探索し、マーカーを持つディレクトリをサブプロジェクトとして扱う。
+  `[tool.pyfltr]`の有無は問わない
+    - マーカーは固定ファイル名`pyproject.toml`・`Cargo.toml`と、globパターン`*.csproj`・`*.sln`・`*.slnx`とする。
+      `[tool.uv.workspace] members` glob展開は`pyproject.toml`側のみに適用する
+    - `.venv`・`node_modules`・`target`・`build`・`dist`・`.git`配下は走査しない。
+      ファイル展開の除外（`exclude`・`extend-exclude`）に一致するディレクトリと、`subproject-exclude`で指定したディレクトリの配下も走査しない
 - 起点cwd自身がマーカーを持たない場合も、どのサブプロジェクトにも属さない起点cwd内のファイル
   （起点直下の`README.md`など）は起点cwdの設定で起点cwdから実行する。
   起点cwd外として扱うのは起点cwd配下にない絶対パス（[外部パス](#external-paths)）だけである
 - `pyproject.toml`を持たないサブプロジェクト（`Cargo.toml`単独・`*.csproj`単独等）は
   `[tool.pyfltr]`の記述先が無いため、最近接祖先の`pyproject.toml`（無ければ起点で解決した設定）を継承する
-- Cargo workspace root配下の登録member crateは重複実行防止のため独立サブプロジェクトとして検出しない。
-  workspace rootは`[workspace]`テーブルを持つ`Cargo.toml`で判定する。
-  `.sln`・`.slnx`所在ディレクトリ配下の登録csprojも同様に検出しない。
-  workspace root・solution所在ディレクトリで一括実行する。
-  ただし登録member・登録プロジェクトであっても、他のマーカー（`pyproject.toml`・
-  登録csproj所在ディレクトリの`Cargo.toml`）を併有するディレクトリは、
-  そのディレクトリ固有の設定を尊重するため独立サブプロジェクトとして検出する。
-  この場合はworkspace・solution側の一括実行と重複し得る
+- Cargo workspace root配下の登録member crateと、`.sln`・`.slnx`所在ディレクトリ配下の登録csprojは、
+  重複実行防止のため独立サブプロジェクトとして検出せず、workspace root・solution所在ディレクトリで一括実行する。
+  workspace rootは`[workspace]`テーブルを持つ`Cargo.toml`で判定する
+    - 例外: 登録member・登録プロジェクトであっても、他のマーカー（`pyproject.toml`・
+      登録csproj所在ディレクトリの`Cargo.toml`）を併有するディレクトリは、
+      そのディレクトリ固有の設定を尊重するため独立サブプロジェクトとして検出する。
+      この場合はworkspace・solution側の一括実行と重複し得る
 - `package.json`は汎用ファイルのため単独ではサブプロジェクトとして検出しない
 - 適用範囲: プロジェクトローカル設定・モジュール解決・ロックファイルをcwd起点で読むツール
   （`mypy`・`pylint`・`pyright`・`pytest`・`textlint`・`eslint`など）はサブプロジェクト別に起動する。

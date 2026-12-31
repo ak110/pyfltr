@@ -23,8 +23,10 @@ pip環境では`pip install pyfltr2`を使う。
 
 PyPIの配布名は`pyfltr2`である。
 import名、コマンド名、`[tool.pyfltr]`の設定、コンテナイメージ名（`ghcr.io/ak110/pyfltr`）は従来どおり`pyfltr`を使う。
+
 旧配布名`pyfltr`と`pyfltr2`は同じimport名と実行ファイルを持つため、同じ環境へ併存させない。
 片方を削除すると、もう片方が使うファイルも消える。
+
 旧配布名で動いている環境は、導入先の手段で`pyfltr2`を取得できることを確かめるまでそのまま使い続ける。
 確認のコマンドは旧配布名を外さずに実行でき、取得できない場合は失敗して環境を変えない。
 
@@ -58,8 +60,9 @@ gh attestation verify "dist/pyfltr2-$version-py3-none-any.whl" \
 ```
 
 sdist（PyPIの「Download files」から取得する`pyfltr2-X.Y.Z.tar.gz`）も同じオプションで検証できる。
-PyPIのファイル詳細には、同じワークフローによるPEP 740の証明も表示される。
 コミットの取得や検証に失敗した場合、来歴は確認できていない。
+
+PyPIのファイル詳細には、同じワークフローによるPEP 740の証明も表示される。
 証明の一覧は[来歴証明の一覧](https://github.com/ak110/pyfltr/attestations)で確認できる。
 
 ### コンテナイメージの来歴を検証する
@@ -118,8 +121,11 @@ javascript = true
 ドキュメント系（textlint / markdownlint / actionlint / pinact / typos）と統合系（prek / pre-commit）は
 言語カテゴリに属さない。
 プリセットで`true`になっているものがそのまま有効化される。
-`preset = "20260413"`を指定し続ける場合は、追加設定なしでpre-commitを利用できる。
-`preset = "latest"`のままpre-commitを使う場合は、`prek = false`と`pre-commit = true`を指定する。
+
+pre-commitを使う場合の設定はプリセットによって異なる。
+
+- `preset = "20260413"`を指定し続ける場合: 追加設定なしで利用できる
+- `preset = "latest"`のまま使う場合: `prek = false`と`pre-commit = true`を指定する
 
 プリセット・言語カテゴリによる限定の詳細は[設定項目](configuration.md)を参照。
 
