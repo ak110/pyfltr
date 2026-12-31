@@ -8,7 +8,6 @@ import pyfltr.command.core_
 import pyfltr.command.execution_slot
 import pyfltr.command.executor
 import pyfltr.command.process
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.timestamps
 import pyfltr.warnings_

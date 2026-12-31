@@ -6,7 +6,6 @@ import subprocess
 import typing
 
 import pyfltr.command.process
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.executable
 from pyfltr.command.env import build_mise_subprocess_env

@@ -7,7 +7,6 @@ import typing
 
 import pyfltr.cli.command_selection
 import pyfltr.cli.output_format
-import pyfltr.command.dispatcher
 import pyfltr.command.invocation
 import pyfltr.command.mise
 import pyfltr.command.runner

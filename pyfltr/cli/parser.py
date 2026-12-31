@@ -8,16 +8,13 @@ import typing
 
 import pyfltr.cli.command_info
 import pyfltr.cli.command_selection
-import pyfltr.cli.config_subcmd
 import pyfltr.cli.grep_subcmd
 import pyfltr.cli.output_format
 import pyfltr.cli.replace_subcmd
 import pyfltr.cli.runs
 import pyfltr.cli.shell_completion
-import pyfltr.config.config
 import pyfltr.output.auxiliary
 import pyfltr.output.formatters
-import pyfltr.state.runs
 import pyfltr.tool_types
 import pyfltr.tools
 

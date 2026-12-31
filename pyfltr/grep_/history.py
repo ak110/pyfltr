@@ -12,7 +12,6 @@ import typing
 
 import ulid
 
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.file_lock
 import pyfltr.grep_.scanner

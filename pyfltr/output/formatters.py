@@ -7,14 +7,12 @@ import typing
 
 import pyfltr.command.completion
 import pyfltr.command.core_
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.output.code_quality
 import pyfltr.output.jsonl
 import pyfltr.output.logging_
 import pyfltr.output.render
 import pyfltr.output.sarif
-import pyfltr.tools
 import pyfltr.warnings_
 
 

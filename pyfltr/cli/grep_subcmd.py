@@ -13,8 +13,6 @@ import pyfltr.grep_.adaptive
 import pyfltr.grep_.jsonl_records
 import pyfltr.grep_.matcher
 import pyfltr.grep_.operations
-import pyfltr.grep_.preview
-import pyfltr.grep_.scanner
 import pyfltr.grep_.text_render
 import pyfltr.output.logging_
 import pyfltr.paths

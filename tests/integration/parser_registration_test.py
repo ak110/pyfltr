@@ -7,7 +7,6 @@ import pytest
 
 import pyfltr.command.slow_tests
 import pyfltr.parsing.entry
-import pyfltr.parsing.pytest
 import pyfltr.parsing.pytest_config
 import pyfltr.paths
 import pyfltr.state.archive

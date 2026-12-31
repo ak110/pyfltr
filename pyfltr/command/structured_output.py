@@ -1,6 +1,5 @@
 import pathlib
 
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.tools
 from pyfltr.tool_types import StructuredOutputSpec

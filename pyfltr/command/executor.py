@@ -5,7 +5,6 @@ import threading
 
 import pyfltr.command.core_
 import pyfltr.command.targets
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.config.selection
 

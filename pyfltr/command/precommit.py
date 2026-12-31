@@ -9,9 +9,6 @@ import typing
 import pyfltr.command.core_
 import pyfltr.command.precommit_guidance
 import pyfltr.command.process
-import pyfltr.config.config
-import pyfltr.config.model
-import pyfltr.tools
 from pyfltr.command import step_result
 from pyfltr.command.core_ import CommandResult
 

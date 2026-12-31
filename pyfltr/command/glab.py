@@ -5,9 +5,6 @@ import time
 
 import pyfltr.command.core_
 import pyfltr.command.process
-import pyfltr.config.config
-import pyfltr.config.model
-import pyfltr.tools
 import pyfltr.warnings_
 from pyfltr.command.core_ import CommandResult
 

@@ -16,7 +16,6 @@ import pytest
 import pyfltr.cli.main
 import pyfltr.command.execution_slot
 import pyfltr.command.stage_runner
-import pyfltr.state.archive
 from tests.integration import concurrent_runs_helper as helper
 
 _API_HOLDER_SCRIPT = """import os

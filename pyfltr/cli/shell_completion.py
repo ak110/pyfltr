@@ -1,7 +1,6 @@
 import argparse
 import typing
 
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.tools
 

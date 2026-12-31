@@ -6,13 +6,8 @@ import subprocess
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.output_format
-import pyfltr.command.only_failed
 import pyfltr.command.runner
-import pyfltr.output.logging_
-import pyfltr.run_options
 import pyfltr.state.archive
-import pyfltr.state.only_failed
 import pyfltr.warnings_
 
 

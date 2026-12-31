@@ -1,5 +1,4 @@
 import pyfltr.cli.command_selection
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.run_options
 import pyfltr.warnings_

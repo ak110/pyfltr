@@ -3,12 +3,10 @@ import pathlib
 import typing
 
 import pyfltr.command.slow_tests
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.diagnostics
 import pyfltr.parsing.entry
 import pyfltr.tool_types
-import pyfltr.tools
 
 FAILED_STATUSES: frozenset[str] = frozenset({"failed", "resolution_failed"})
 RERUN_STATUSES: frozenset[str] = frozenset({"failed", "warning", "resolution_failed"})

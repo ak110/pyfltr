@@ -241,6 +241,10 @@ min-lines = 10
 line-length = 128
 
 [tool.ruff.lint]
+# `import pyfltr.a`と`import pyfltr.b`のように先頭が同じimportも、F401が1件ずつ判定するようにする。
+# プレビュー版だけの規則は加えない。完全修飾でimportする本リポジトリ固有の設定のため、推奨ガイドには載せない
+preview = true
+explicit-preview-rules = true
 # https://docs.astral.sh/ruff/linter/#rule-selection
 select = [
   # pycodestyle

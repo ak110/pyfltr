@@ -19,15 +19,12 @@ import pyfltr.cli.overrides
 import pyfltr.cli.parser
 import pyfltr.cli.pipeline
 import pyfltr.command.core_
-import pyfltr.command.dispatcher
-import pyfltr.command.precommit_guidance
 import pyfltr.command.slow_tests
 import pyfltr.config.config
 import pyfltr.config.editing
 import pyfltr.diagnostics
 import pyfltr.output.logging_
 import pyfltr.output.render
-import pyfltr.parsing.entry
 import pyfltr.run_options
 import pyfltr.state.archive
 import pyfltr.state.cache

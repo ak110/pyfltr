@@ -4,10 +4,7 @@ import textwrap
 import psutil
 import pytest
 
-import pyfltr.command.dispatcher
-import pyfltr.command.precommit
 import pyfltr.command.precommit_guidance
-import pyfltr.command.process
 import pyfltr.config.config
 import pyfltr.config.model
 

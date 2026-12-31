@@ -4,7 +4,6 @@ import pathlib
 import re
 import typing
 
-import pyfltr.parsing.pytest
 import pyfltr.parsing.pytest_nested
 
 SLOW_TEST_LIMIT = 5

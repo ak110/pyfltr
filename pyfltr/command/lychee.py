@@ -3,7 +3,6 @@ import time
 import typing
 
 import pyfltr.command.process
-import pyfltr.config.config
 import pyfltr.config.model
 from pyfltr.link_checks import classify_failures
 

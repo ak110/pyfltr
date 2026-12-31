@@ -4,7 +4,6 @@ import pathlib
 
 import yaml
 
-import pyfltr.cli.main
 import pyfltr.cli.parser
 import pyfltr.tools
 

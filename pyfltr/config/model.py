@@ -8,7 +8,6 @@ import platformdirs
 
 import pyfltr.tool_types
 import pyfltr.tools
-import pyfltr.warnings_
 
 # グローバル優先キーのSSOT。
 # archive/cache系の設定値はマシン単位で揃えたい性質のため、

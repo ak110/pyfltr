@@ -2,11 +2,9 @@ import importlib.metadata
 import typing
 
 import pyfltr.command.core_
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.diagnostics
 import pyfltr.output.positions
-import pyfltr.parsing.entry
 import pyfltr.tools
 
 _SARIF_VERSION = "2.1.0"

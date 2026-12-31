@@ -5,7 +5,6 @@ import uuid
 
 import pyfltr.command.core_
 import pyfltr.command.slow_tests
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.output.diagnostics
 import pyfltr.output.guidance

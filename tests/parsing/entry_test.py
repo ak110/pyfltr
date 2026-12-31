@@ -3,9 +3,7 @@ import pathlib
 import pytest
 
 import pyfltr.diagnostics
-import pyfltr.output.diagnostics
 import pyfltr.parsing.entry
-import pyfltr.parsing.pytest
 import pyfltr.paths
 import pyfltr.tools
 

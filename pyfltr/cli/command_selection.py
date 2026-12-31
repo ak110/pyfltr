@@ -2,7 +2,6 @@ import argparse
 import difflib
 
 import pyfltr.cli.output_format
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.config.selection
 import pyfltr.run_options

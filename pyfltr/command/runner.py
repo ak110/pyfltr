@@ -6,10 +6,7 @@ import platform
 import sys
 
 import pyfltr.command.mise
-import pyfltr.command.process
-import pyfltr.command.structured_output
 import pyfltr.command.subprojects
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.executable
 import pyfltr.tools

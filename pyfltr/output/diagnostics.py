@@ -1,6 +1,4 @@
 import pyfltr.output.github_annotations
-import pyfltr.paths
-import pyfltr.rule_urls
 from pyfltr.diagnostics import ErrorLocation
 
 

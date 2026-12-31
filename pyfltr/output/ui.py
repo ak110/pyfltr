@@ -19,7 +19,6 @@ import pyfltr.command.process
 import pyfltr.command.slow_tests
 import pyfltr.command.stage_runner
 import pyfltr.command.targets
-import pyfltr.config.config
 import pyfltr.config.selection
 import pyfltr.diagnostics
 import pyfltr.output.diagnostics

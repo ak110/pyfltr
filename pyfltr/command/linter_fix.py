@@ -2,8 +2,6 @@ import time
 
 import pyfltr.command.core_
 import pyfltr.command.process
-import pyfltr.config.config
-import pyfltr.config.model
 from pyfltr.command import step_result
 from pyfltr.command.core_ import CommandResult
 from pyfltr.command.snapshot import changed_files, snapshot_file_digests

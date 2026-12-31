@@ -1,12 +1,7 @@
 from __future__ import annotations
 
-import typing
-
 import pyfltr.diagnostics
 import pyfltr.output.positions
-
-if typing.TYPE_CHECKING:
-    import pyfltr.parsing.entry
 
 _SEVERITY_TO_KIND: dict[str | None, str] = {
     "error": "error",

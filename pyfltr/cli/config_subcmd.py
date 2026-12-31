@@ -8,9 +8,7 @@ import pyfltr.config.config
 import pyfltr.config.editing
 import pyfltr.config.model
 import pyfltr.config.operations
-import pyfltr.config.validation
 import pyfltr.output.auxiliary
-import pyfltr.warnings_
 
 
 def execute(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:

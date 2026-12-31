@@ -1,13 +1,6 @@
 import pathlib
 
-import pyfltr.cli.main
-import pyfltr.cli.output_format
 import pyfltr.command.only_failed
-import pyfltr.output.logging_
-import pyfltr.run_options
-import pyfltr.state.archive
-import pyfltr.state.only_failed
-import pyfltr.warnings_
 
 
 def test_tool_targets_resolve_files_fallback_returns_all_files(tmp_path: pathlib.Path) -> None:

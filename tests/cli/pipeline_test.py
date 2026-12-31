@@ -12,7 +12,6 @@ import pyfltr.cli.pipeline
 import pyfltr.command.dispatcher
 import pyfltr.command.process
 import pyfltr.config.config
-import pyfltr.output.heartbeat
 import pyfltr.output.ui
 import pyfltr.run_options
 import pyfltr.state.archive

@@ -7,10 +7,7 @@ import time
 import pyfltr.command.cache_policy
 import pyfltr.command.core_
 import pyfltr.command.process
-import pyfltr.config.config
-import pyfltr.config.model
 import pyfltr.paths
-import pyfltr.tools
 from pyfltr.command import step_result
 from pyfltr.command.core_ import CommandResult
 from pyfltr.command.invocation import build_invocation_argv

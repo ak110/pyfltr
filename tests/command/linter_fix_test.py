@@ -3,10 +3,8 @@ import pathlib
 import subprocess
 
 import pyfltr.command.dispatcher
-import pyfltr.command.process
 import pyfltr.config.config
 import pyfltr.config.model
-import pyfltr.config.selection
 from tests import conftest as _testconf
 
 

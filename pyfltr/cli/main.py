@@ -10,18 +10,11 @@ import signal
 import sys
 import typing
 
-import pyfltr.cli.command_info
-import pyfltr.cli.config_subcmd
-import pyfltr.cli.grep_subcmd
 import pyfltr.cli.parser
 import pyfltr.cli.pipeline
-import pyfltr.cli.replace_subcmd
-import pyfltr.cli.runs
-import pyfltr.cli.shell_completion
 import pyfltr.command.env
 import pyfltr.command.process
 import pyfltr.output.logging_
-import pyfltr.state.runs
 
 logger = logging.getLogger(__name__)
 

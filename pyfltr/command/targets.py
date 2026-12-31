@@ -6,7 +6,6 @@ import subprocess
 import typing
 
 import pyfltr.command.process
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.config.selection
 import pyfltr.paths

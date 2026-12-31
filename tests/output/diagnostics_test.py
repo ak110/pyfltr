@@ -2,9 +2,6 @@ import pytest
 
 import pyfltr.diagnostics
 import pyfltr.output.diagnostics
-import pyfltr.parsing.entry
-import pyfltr.parsing.pytest
-import pyfltr.tools
 
 
 def test_format_error() -> None:

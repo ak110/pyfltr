@@ -3,7 +3,6 @@ import typing
 
 import pyfltr.config.model
 import pyfltr.tools
-import pyfltr.warnings_
 from pyfltr.config.model import Config, resolve_subproject_aware
 
 

@@ -16,7 +16,6 @@ import pyfltr.grep_.jsonl_records
 import pyfltr.grep_.matcher
 import pyfltr.grep_.operations
 import pyfltr.grep_.replacer
-import pyfltr.grep_.scanner
 import pyfltr.grep_.text_render
 import pyfltr.output.auxiliary
 import pyfltr.output.logging_

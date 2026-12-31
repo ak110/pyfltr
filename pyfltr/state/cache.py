@@ -10,10 +10,8 @@ import shutil
 import typing
 
 import pyfltr.command.core_
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.diagnostics
-import pyfltr.parsing.entry
 import pyfltr.paths
 import pyfltr.state.json_file
 import pyfltr.user_cache

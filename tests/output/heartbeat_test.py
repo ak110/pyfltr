@@ -1,10 +1,6 @@
 import time
 
-import pyfltr.cli.main
-import pyfltr.cli.pipeline
-import pyfltr.config.config
 import pyfltr.output.heartbeat
-import pyfltr.run_options
 
 
 def test_heartbeat_emits_running_for_active_commands() -> None:

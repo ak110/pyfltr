@@ -20,7 +20,6 @@ import typing
 import psutil
 
 import pyfltr.command.core_
-import pyfltr.config.model
 import pyfltr.executable
 
 logger = __import__("logging").getLogger(__name__)

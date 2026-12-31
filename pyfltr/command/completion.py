@@ -2,7 +2,6 @@ import dataclasses
 import typing
 
 import pyfltr.command.core_
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.tools
 

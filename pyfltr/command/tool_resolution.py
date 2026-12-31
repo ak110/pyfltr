@@ -1,8 +1,6 @@
 import pyfltr.command.runner
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.tool_types
-import pyfltr.tools
 import pyfltr.warnings_
 from pyfltr.command.core_ import CommandResult
 

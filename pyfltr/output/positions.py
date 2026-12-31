@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-import typing
-
 import pyfltr.diagnostics
-
-if typing.TYPE_CHECKING:
-    import pyfltr.parsing.entry
 
 
 def publishable_lines(error: pyfltr.diagnostics.ErrorLocation) -> tuple[int, int | None]:

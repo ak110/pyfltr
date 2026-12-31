@@ -3,7 +3,6 @@ import pytest
 import pyfltr.cli.main
 import pyfltr.cli.parser
 import pyfltr.cli.shell_completion
-import pyfltr.config.config
 import pyfltr.config.model
 import pyfltr.tools
 

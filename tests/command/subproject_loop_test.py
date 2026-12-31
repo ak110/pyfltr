@@ -6,12 +6,10 @@ import typing
 import pytest
 
 import pyfltr.command.core_
-import pyfltr.command.execution_slot
 import pyfltr.command.process
 import pyfltr.command.subproject_loop
 import pyfltr.command.subprojects
 import pyfltr.config.config
-import pyfltr.config.model
 import pyfltr.run_options
 import pyfltr.warnings_
 import tests.conftest as _testconf

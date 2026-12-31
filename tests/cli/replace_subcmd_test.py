@@ -5,9 +5,7 @@ import pathlib
 import pytest
 
 import pyfltr.cli.main
-import pyfltr.cli.replace_subcmd
 import pyfltr.grep_.history
-import pyfltr.grep_.operations
 import pyfltr.grep_.replacer
 import pyfltr.grep_.types
 import pyfltr.warnings_

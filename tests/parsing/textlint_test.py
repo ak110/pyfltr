@@ -1,10 +1,6 @@
 import json
 
-import pyfltr.diagnostics
-import pyfltr.output.diagnostics
 import pyfltr.parsing.entry
-import pyfltr.parsing.pytest
-import pyfltr.tools
 
 
 def test_parse_textlint_json_fix_none() -> None:

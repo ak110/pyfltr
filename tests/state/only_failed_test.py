@@ -6,8 +6,6 @@ import typing
 
 import pytest
 
-import pyfltr.cli.main
-import pyfltr.cli.output_format
 import pyfltr.command.only_failed
 import pyfltr.output.logging_
 import pyfltr.parsing.entry

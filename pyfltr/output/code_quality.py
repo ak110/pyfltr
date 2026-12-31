@@ -6,7 +6,6 @@ import typing
 import pyfltr.command.core_
 import pyfltr.diagnostics
 import pyfltr.output.positions
-import pyfltr.parsing.entry
 
 _SEVERITY_MAP: dict[str | None, str] = {
     "error": "major",

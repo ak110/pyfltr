@@ -16,7 +16,6 @@ import pyfltr.config.config
 import pyfltr.diagnostics
 import pyfltr.output.render
 import pyfltr.output.ui
-import pyfltr.parsing.entry
 import pyfltr.run_options
 import pyfltr.warnings_
 

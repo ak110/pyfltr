@@ -7,8 +7,6 @@ import typing
 
 import pytest
 
-import pyfltr.command.cache_policy
-import pyfltr.command.core_
 import pyfltr.config.config
 import pyfltr.diagnostics
 import pyfltr.state.cache

@@ -16,9 +16,6 @@ import pyfltr.command.targets
 import pyfltr.config.model
 import pyfltr.paths
 
-if typing.TYPE_CHECKING:
-    import pyfltr.config.config
-
 logger = logging.getLogger(__name__)
 
 

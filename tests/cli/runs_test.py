@@ -7,7 +7,6 @@ import pyfltr.cli.main
 import pyfltr.cli.output_format
 import pyfltr.command.core_
 import pyfltr.diagnostics
-import pyfltr.parsing.entry
 import pyfltr.state.archive
 from tests.conftest import expected_local_time
 from tests.conftest import make_error_location as _make_error

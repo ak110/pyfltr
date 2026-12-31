@@ -10,7 +10,6 @@ import typing
 import psutil
 import yaml
 
-import pyfltr.config.config
 import pyfltr.config.model
 
 logger = logging.getLogger(__name__)

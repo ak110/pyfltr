@@ -4,7 +4,6 @@ import pathlib
 import subprocess
 
 import pyfltr.command.dispatcher
-import pyfltr.command.process
 import pyfltr.config.config
 import pyfltr.paths
 import pyfltr.state.cache

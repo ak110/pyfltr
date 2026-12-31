@@ -6,7 +6,6 @@ import pyfltr.command.core_
 import pyfltr.config.model
 import pyfltr.run_options
 import pyfltr.tool_types
-import pyfltr.tools
 
 
 def make_request(

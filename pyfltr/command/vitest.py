@@ -8,9 +8,7 @@ import typing
 import pyfltr.command.core_
 import pyfltr.command.process
 import pyfltr.command.slow_tests
-import pyfltr.config.config
 import pyfltr.config.model
-import pyfltr.tools
 from pyfltr.command.core_ import CommandResult
 
 logger = __import__("logging").getLogger(__name__)

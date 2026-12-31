@@ -5,11 +5,7 @@ import sys
 import typing
 
 import pyfltr.cli.output_format
-import pyfltr.command.targets
-import pyfltr.config.config
-import pyfltr.config.model
 import pyfltr.grep_.operations
-import pyfltr.grep_.scanner
 import pyfltr.output.auxiliary
 import pyfltr.output.logging_
 import pyfltr.warnings_
