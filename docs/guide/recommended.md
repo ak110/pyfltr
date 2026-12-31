@@ -6,7 +6,7 @@ Pythonプロジェクト向けの推奨構成例（pyproject.toml・prek・タ�
 ## pytestの変更影響選択
 
 pytestの実行時間を短縮したい場合は、[変更影響選択](configuration.md#pytest-impact-selection)を有効にできる。
-CIでは次のように履歴を引き継ぐ。
+CIでは次のように使う。
 
 - 信頼できる既定ブランチの全件成功後に`.testscope/`を保存し、差分実行ジョブの開始前に復元する。
   復元できなければ全件実行になる
@@ -195,7 +195,7 @@ pytest-asyncioの既定（それぞれフィクスチャスコープ・function�
 loopを閉じるテストや解放されない非同期資源は同じワーカーの後続テストへ波及する。
 テスト間の独立性を優先する場合は、両設定へ`"function"`を明示指定する。
 
-`asyncio_default_fixture_loop_scope`は削除せず、値を変更する。
+`"session"`をやめる場合も、`asyncio_default_fixture_loop_scope`は削除せず、値を変更する。
 未設定にすると、pytest-asyncioがpytestのバージョンによらず非推奨警告を送出するためである。
 この警告が表示されるかはpytest本体のバージョンで決まり、pytest 8.3.5では表示され、8.4.0以降は表示されない。
 pytestが設定段階の警告収集コンテキストを`record=False`で開くためで、
@@ -210,11 +210,11 @@ pytestが設定段階の警告収集コンテキストを`record=False`で開く
 | cacheprovider | オプション`--lf`・`--ff`・`--nf`・`--lfnf`・`--cache-show`・`--cache-clear`、ini設定`cache_dir`、`cache`フィクスチャ |
 | stepwise | オプション`--sw`・`--sw-skip`・`--sw-reset` |
 
-無効化した機能を使った時の動作は、指定した場所によって異なる。
+無効化した機能を使った時の動作は、`-p no:cacheprovider`を書いた場所によって異なる。
 
-| 使った機能 | 上記の例のように`addopts`へ書いた場合 | コマンドラインで直接渡した場合 |
+| 使った機能 | `-p no:cacheprovider`を`addopts`へ書いた場合（上記の例） | `-p no:cacheprovider`をコマンドラインで渡した場合 |
 | --- | --- | --- |
-| 上記のオプション | 受理されるが効果を持たない（`--lf`でも全件を実行し、`--cache-show`でもキャッシュ内容を表示せずテストを実行する） | `unrecognized arguments`でエラー終了する |
+| `--lf`などのオプション | 受理されるが効果を持たない（`--lf`でも全件を実行し、`--cache-show`でもキャッシュ内容を表示せずテストを実行する） | `unrecognized arguments`でエラー終了する |
 | `cache`フィクスチャ | `AttributeError`でテストが失敗する | フィクスチャ不存在でテストが失敗する |
 
 この差は、pytestが組み込みプラグインを読み込むかどうかをコマンドラインの`-p`指定だけで決めるために生じる。
@@ -267,18 +267,20 @@ pytestのunraisableexceptionプラグインが`PytestUnraisableExceptionWarning`
     （`uv add --dev pytest-timeout pytest-xdist`等）
 - `uvx`指定（per-tool直接指定でpytest用の独立環境が生成される場合）は、
   その環境側への`pytest-timeout`・`pytest-xdist`の導入が別途必要
-- pytest-xdistの並列実行下では、ポート番号・一時ファイル名・グローバル状態の競合に注意する
-    - 間欠失敗するテストは並列前提に修正する。
-      切り分けのため一時的に並列を止める場合は`-n 0`で`addopts`の並列度を上書きする
-    - `-p no:xdist`はプラグイン自体を無効化するため`-n`・`--dist`が未定義となる。
-      上記の例のように`addopts`へ両者を書いた構成では`unrecognized arguments`でエラー終了する
-    - 各ワーカーは自身へ割り当たったテストだけを実行するため、
-    1つのモジュールが複数ワーカーへまたがるとワーカーごとにモジュールスコープのフィクスチャが実行される
-    - 初期化を1回しか許さないプロセス内のグローバル状態は、
-    モジュールスコープのフィクスチャで初期化せずsessionスコープへ移す
-    - sessionスコープのフィクスチャもワーカーごとに1回実行されるため、
-    プロセス外の共有資源をワーカー間で1回だけ初期化する用途には別途排他が必要となる
-    - モジュール単位で同一ワーカーへ割り当てたい場合は`--dist=loadfile`・`--dist=loadscope`を選ぶ
+
+pytest-xdistの並列実行下では、ポート番号・一時ファイル名・グローバル状態の競合に注意する。
+
+- 間欠失敗するテストは並列前提に修正する。
+  切り分けのため一時的に並列を止める場合は`-n 0`で`addopts`の並列度を上書きする
+- `-p no:xdist`はプラグイン自体を無効化するため`-n`・`--dist`が未定義となる。
+  上記の例のように`addopts`へ両者を書いた構成では`unrecognized arguments`でエラー終了する
+- 各ワーカーは自身へ割り当たったテストだけを実行するため、
+  1つのモジュールが複数ワーカーへまたがるとワーカーごとにモジュールスコープのフィクスチャが実行される
+- 初期化を1回しか許さないプロセス内のグローバル状態は、
+  モジュールスコープのフィクスチャで初期化せずsessionスコープへ移す
+- sessionスコープのフィクスチャもワーカーごとに1回実行されるため、
+  プロセス外の共有資源をワーカー間で1回だけ初期化する用途には別途排他が必要となる
+- モジュール単位で同一ワーカーへ割り当てたい場合は`--dist=loadfile`・`--dist=loadscope`を選ぶ
 
 ### テストコードを別系統でチェックする妥協案 {#arid-split}
 
@@ -377,9 +379,10 @@ GitHub Actionsでは`schedule`トリガーの専用ワークフローへ切り�
 
 非公開リポジトリでCode Scanningを使うにはGitHub Code Securityライセンスを要する
 （[公式ドキュメント](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning)）。
-代わりに、追加費用なく有効化できるDependabot alertsを脆弱性通知の主な手段とする。
+ライセンスを使わない非公開リポジトリでは、追加費用なく有効化できるDependabot alertsを脆弱性通知の主な手段とする。
 そのうえでSARIFはファイルへ出力し、監査ツールの実行有無と検出結果の判別に用いる。
 
+Code Scanningを使わずSARIFをファイルへ出力する構成では、監査の結果をワークフローで判別する。
 `pyfltr`はツール実行の失敗をすべて終了コード1へ正規化するため、終了コードだけでは脆弱性の検出とツールの異常を区別できない。
 SARIFの内容と合わせて次のように判別し、脆弱性を検出した場合はワークフローを失敗させて通知する。
 
@@ -884,10 +887,8 @@ pyfltrはfix段の起動コマンドへ`--no-cache`を加えるため、自動�
 
 ## 呼び出し方の使い分け {#calling-style}
 
-状況に応じて`pyfltr`の呼び出し方を以下のいずれかから選ぶ。
-コンテナ外では次のいずれかをプロジェクト判断で選択する。
-「キャッシュ済みのバージョンを使う」（`uvx --from pyfltr2 pyfltr ...`）、「常に最新バージョンを使う」（`uvx --from pyfltr2@latest pyfltr ...`）、
-「dev依存にバージョンを固定する」（`uv run pyfltr ...`）の3つである。
+状況に応じて`pyfltr`の呼び出し方を次の表から選ぶ。
+コンテナ外の3つは、プロジェクトの判断で選択する。
 
 | 状況 | 呼び出し方 | 補足 |
 | --- | --- | --- |
@@ -961,10 +962,10 @@ CIは統合後の変更群を対象に、変更間の干渉や対応環境での
       配備したイメージのdigestなど、リリースごとに決まり文書にあらかじめ書けない値だけは、末尾にもう1行加えてよい
     - 利用者向け文書: 検証手順を1か所にまとめる。
       GitHub CLIの認証方法（`gh auth login`または`GH_TOKEN`）と、証明のソースコミットと公開タグの関係を載せる
-    - 検証コマンド: `gh attestation verify`に`--repo OWNER/REPO`と`--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した形で載せる。
-      再利用ワークフローが署名した場合は、そのワークフローを指定する
-    - イメージ: 案内には`oci://`で始まるバージョンタグを使う。
-      公開後の検収では、実際にプッシュしたdigestと期待するコミット（`--source-digest`）を指定する
+        - 検証コマンドは、`gh attestation verify`に`--repo OWNER/REPO`と`--signer-workflow OWNER/REPO/.github/workflows/sign.yml`を指定した形で載せる。
+          再利用ワークフローが署名した場合は、そのワークフローを指定する
+        - イメージの検証コマンドには、`oci://`で始まるバージョンタグを使う
+    - 公開後の検収: イメージでは、実際にプッシュしたdigestと期待するコミット（`--source-digest`）を指定する
     - 既存のRelease: 補完する際にも案内がなければ加え、過去に公開した他のバージョンのReleaseは書き換えない
 
 PyPIへ公開する場合は、[Trusted Publishing](https://docs.astral.sh/uv/guides/integration/github/#publishing-to-pypi)を使う。
@@ -1193,13 +1194,14 @@ jobs:
         run: uvx --from pyfltr2 pyfltr ci --commands=pytest --output-format=github-annotations
 ```
 
-uvのキャッシュを使うかどうかは、依存の配布形式とランナーで決める。
+uvのキャッシュを使うかどうかは、ランナーと依存の配布形式で決める。
 
-- 依存が全てwheelで配布されている場合: キャッシュは使わない。
-  GitHubが提供するランナーでは、キャッシュの復元より取り直しの方が短く済むことが多い
-- ソースからビルドする依存がある場合: `enable-cache: true`とし、最後のステップに`uv cache prune --ci`を加える。
-  ビルド済みの結果だけがキャッシュに残り、次の実行でビルドを省ける
-- PyPIからの取得が遅い自前ランナーの場合: `enable-cache: true`とし、`uv cache prune --ci`は加えずにwheelもキャッシュに残す
+- PyPIからの取得が遅い自前ランナー: 依存の配布形式によらず`enable-cache: true`とし、`uv cache prune --ci`は加えずにwheelもキャッシュに残す
+- それ以外のランナー
+    - 依存が全てwheelで配布されている場合: キャッシュは使わない。
+      GitHubが提供するランナーでは、キャッシュの復元より取り直しの方が短く済むことが多い
+    - ソースからビルドする依存がある場合: `enable-cache: true`とし、最後のステップに`uv cache prune --ci`を加える。
+      ビルド済みの結果だけがキャッシュに残り、次の実行でビルドを省ける
 
 ### コンテナ実行とホスト実行を比べる場合
 

@@ -145,10 +145,10 @@ skips = ["B101"]
 bandit本体はYAML/TOML形式の設定ファイルを自動読み込みしない。
 このためpyfltrが起点cwd直下の`pyproject.toml`・`.bandit.yaml`・`.bandit.toml`を順に探索し、
 最初に見つかったファイルを`--configfile <絶対パス>`形式でbanditへ自動注入する。
-次の場合は注入しない。
+利用者が`bandit-args`で`--configfile`を指定済みの場合は注入しない。
 
-- 利用者が`bandit-args`で`--configfile`を指定済みの場合
-- INI形式の`.bandit`を使う場合（bandit本体の`--recursive`時自動探索に委ねる）
+INI形式の`.bandit`は注入する候補に含めず、bandit本体の`--recursive`時自動探索に委ねる。
+`.bandit`があっても、上記の3ファイルのいずれかが見つかれば`--configfile`で渡す。
 
 pyfltr既定の`bandit-args = ["--quiet", "--recursive", "--format=json"]`は出力パースのため必須引数を含む。
 
@@ -955,7 +955,7 @@ lychee-extend-args = ["--exclude=github\\.com/owner/repo/actions"]
 最後まで残った失敗が5xxと応答タイムアウトだけなら、URLと原因を警告として表示し、pyfltrは正常終了する。
 警告が残ったリンクは、次回のチェックまたは`pyfltr run --commands=lychee`で再確認する。
 
-次の場合は失敗として扱う。
+接続系の失敗が残った場合のほか、次の場合も失敗として扱う。
 
 - 404等のリンク切れが混在する場合
 - 結果のJSONを完全に分類できない場合

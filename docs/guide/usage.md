@@ -226,15 +226,15 @@ pyfltr show-run <run_id> [--commands NAME[,NAME...]] [--output] [--output-format
 - 既定: `meta`（`run_id`・`started_at`・`finished_at`・`status`・`exit_code`・
   `interruption_reason`・`files`・`commands`・`cwd`）を表示する。
   続けて、経過時間の要約（`timing`）とツール別サマリ（`status` / `diagnostics` / `elapsed`）を表示する
-- `timing`は短い検証が長く終わらない理由を、他の検証の終了を待った時間とツール本体の処理時間に分けて調べるための要約である。
-  ツール別サマリの`elapsed`は保存された結果の処理秒数を示す
+- `timing`は短い検証が長く終わらない理由を、他の検証の終了を待った時間とツール本体の処理時間に分けて調べるための要約である
     - `run_elapsed`: run全体の経過秒数
     - `slot_waits`: [検証の実行枠](#execution-slot)を取得するまで待った区間
       （最初の取得の`initial`と、他の検証へ譲った後の取り直しの`reacquire`）
     - `slot_wait_total`: 待機の合計秒数
-    - `started_at`・`finished_at`: 時刻を記録した場合だけ表示する
     - 値が無い場合: 実行中や強制終了したrunの未確定の値は`null`（textでは`unfinished`）となる。
       待機区間を記録しない実行の履歴は`measured`が偽（textでは`not measured`）となって0秒と区別される
+- ツール別サマリの`elapsed`は、保存された結果の処理秒数を示す。
+  `started_at`と`finished_at`は、時刻を記録した場合だけツールごとに表示する
 - `--commands NAME[,NAME...]`: 指定ツールの`tool.json`と`diagnostics.jsonl`全件を表示。
   カンマ区切りで複数指定可（入力順で並ぶ）
 - `--commands NAME --output`: 指定ツールの生出力（`output.log`）全文を表示（単一指定のみ）
@@ -863,7 +863,7 @@ pyfltrは`kind:"command"`かつ`status:"running"`のheartbeatレコードを出�
 
 - 待機の開始時: `execution-slot`の警告を出力する
 - 待機が10秒を超えた後: 待機中であること、保持者、待機中の実行数、完了したツール数を30秒ごとに出力する
-- 実行枠を取得した時: 再開を出力する
+- 10秒を超えて待った後に実行枠を取得した時: 再開を出力する
 
 保持者はPID・作業ディレクトリ・取得時刻で示す。
 保持者が実行枠へ付けた名前（label）の全文は、警告と待機の表示が示すロックディレクトリ内の保持者記録で確認できる（保持者が実行枠を解放すると記録は除去される）。
