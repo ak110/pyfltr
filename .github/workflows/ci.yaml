@@ -76,7 +76,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-groups --all-extras
 
-      # 2つのツールを1つの試験関数で確かめる。関数が選択から外れると、pytestは0件の選択として失敗する。
+      # 1つの試験関数の3件（2つのツールと記号を含む名前の検査）を並列に確かめる。
+      # 関数が選択から外れると、pytestは0件の選択として失敗する。
       - name: Test markdownlint and textlint with pnpx runner
         env:
           CI: "true"
@@ -168,13 +169,16 @@ jobs:
       # 静的解析はPythonのバージョンにより結果が変わり得るが、対応バージョンごとに重複実行すると所要時間がバージョン数に比例して増える。
       # 最新の安定リリース（3.15）を基準とし、対象のバージョンだけでpytest以外の検査を実行する（part: lint）。
       # 全てのバージョンで`tokenize`・`ast`等のバージョン間の差を検証するpytestを実行する（part: pytest）。
+      # Pythonのバージョンで動作が変わらない外部ツールの実起動（python_independentマーカー）は、基準のバージョンとWindowsだけで実行する。
+      # 推奨ガイドの設定例には、対応するマーカーが利用者の試験にないため含めない。
       # 対応バージョンを追加・変更する場合は、part: lintを持つバージョンが1つだけになるようマトリクスを更新する。
       - name: Test with pyfltr (pytest)
         if: ${{ matrix.part == 'pytest' }}
         # `CI=true` を明示し、スモークテストがツール不在時にスキップせず失敗扱いとなるようにする。
         env:
           CI: "true"
-        run: uv run pyfltr ci --commands=pytest --output-format=github-annotations
+          PYTEST_ARGS: ${{ matrix.python-version != '3.15' && '-m "not python_independent"' || '' }}
+        run: uv run pyfltr ci --commands=pytest --output-format=github-annotations "--pytest-args=$PYTEST_ARGS"
 
       - name: Test with pyfltr (pytest以外)
         if: ${{ matrix.part == 'lint' }}

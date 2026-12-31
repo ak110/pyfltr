@@ -344,5 +344,6 @@ filterwarnings = [
 ]
 markers = [
   "smoke: 対応ツール群を実起動して終了確認するスモークテスト。pnpm 11のような外部ツール側の既定変更検知が目的。",
+  "python_independent: Pythonのバージョンで動作が変わらない外部ツール（Node.js・Rust・Go製など）を実起動するテスト。CIのLinuxでは基準のバージョンだけで実行する。",
   "real_mise_subprocess: mise解決経路の実挙動を検証するテスト。`tests/conftest.py`のautouseフィクスチャ`_default_mise_exec_check_success`による既定モックを外す。",
 ]

@@ -69,6 +69,9 @@ _CASES: tuple[_Case, ...] = (
 )
 
 
+_PYTHON_INDEPENDENT_BINS: frozenset[str] = frozenset({"mise", "pnpm", "prek", "shellcheck", "typos"})
+
+
 _REPO_ROOT: pathlib.Path = pathlib.Path(__file__).resolve().parents[2]
 
 
@@ -191,24 +194,37 @@ def test_extract_command_record_returns_none_without_matching_record() -> None:
 @pytest.mark.smoke
 @pytest.mark.timeout(300)
 @pytest.mark.usefixtures("_disable_faulthandler_timeout")
-@pytest.mark.parametrize("case", _CASES, ids=lambda c: c.tool)
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(
+            case,
+            id=case.tool,
+            marks=[pytest.mark.python_independent] if _PYTHON_INDEPENDENT_BINS.intersection(case.required_bins) else [],
+        )
+        for case in _CASES
+    ],
+)
 def test_tool_smoke(case: _Case, tmp_path: pathlib.Path) -> None:
     _assert_tool_runs(case, tmp_path)
 
 
 @pytest.mark.smoke
+@pytest.mark.python_independent
 @pytest.mark.timeout(300)
 @pytest.mark.usefixtures("_disable_faulthandler_timeout")
-def test_pnpx_tools_smoke(subtests: pytest.Subtests, tmp_path: pathlib.Path) -> None:
-    with subtests.test("markdownlint"):
+@pytest.mark.parametrize("target", ["markdownlint", "textlint", "markdownlint-names"])
+def test_pnpx_tools_smoke(target: str, tmp_path: pathlib.Path) -> None:
+    if target == "markdownlint":
         _assert_tool_runs(_Case("markdownlint", "basic", ("sample.md",), required_bins=("pnpm",)), tmp_path)
-    with subtests.test("textlint"):
+    elif target == "textlint":
         _assert_tool_runs(
             _Case("textlint", "textlint_workspace", ("sample.md",), required_bins=("pnpm",)),
             tmp_path,
             max_version=os.environ.get("SMOKE_TEXTLINT_MAX_VERSION"),
         )
-    with subtests.test("markdownlintが記号を含む名前を検査する"):
+    else:
+        _ensure_required_bins(_Case("markdownlint", "names", (), required_bins=("pnpm",)))
         _assert_markdownlint_checks_names(tmp_path / "names")
 
 
@@ -302,6 +318,7 @@ def _env_without_github_token() -> dict[str, str]:
 
 
 @pytest.mark.smoke
+@pytest.mark.python_independent
 @pytest.mark.timeout(300)
 @pytest.mark.usefixtures("_disable_faulthandler_timeout")
 def test_pinact_passes_pinned_workflow_without_token(tmp_path: pathlib.Path) -> None:
@@ -318,6 +335,7 @@ def test_pinact_passes_pinned_workflow_without_token(tmp_path: pathlib.Path) -> 
 
 
 @pytest.mark.smoke
+@pytest.mark.python_independent
 @pytest.mark.timeout(300)
 @pytest.mark.usefixtures("_disable_faulthandler_timeout")
 def test_pinact_reports_unpinned_actions(tmp_path: pathlib.Path) -> None:
@@ -404,6 +422,7 @@ def test_yamllint_special_path_reaches_jsonl_and_archive(tmp_path: pathlib.Path,
     assert stored[0]["file"] == filename
 
 
+@pytest.mark.python_independent
 def test_taplo_formats_unformatted_file(tmp_path: pathlib.Path) -> None:
     _ensure_required_bins(_Case("taplo", "basic", (), required_bins=("mise",)))
     (tmp_path / "pyproject.toml").write_text("[tool.pyfltr]\ntaplo = true\n", encoding="utf-8")
