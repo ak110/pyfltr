@@ -22,12 +22,17 @@ def target_request(args: argparse.Namespace) -> pyfltr.grep_.operations.TargetRe
 def pattern_arguments(args: argparse.Namespace) -> dict[str, typing.Any]:
     return {
         "targets": target_request(args),
-        **pyfltr.grep_.operations.PatternOptions.arguments(
-            (args.fixed_strings, args.ignore_case, args.smart_case, args.word_regexp, args.line_regexp, args.multiline),
-            (args.before_context, args.after_context, args.context),
-            args.encoding,
-            args.max_filesize,
-        ),
+        "fixed_strings": args.fixed_strings,
+        "ignore_case": args.ignore_case,
+        "smart_case": args.smart_case,
+        "word_regexp": args.word_regexp,
+        "line_regexp": args.line_regexp,
+        "multiline": args.multiline,
+        "before_context": args.before_context,
+        "after_context": args.after_context,
+        "context": args.context,
+        "encoding": args.encoding,
+        "max_filesize": args.max_filesize,
     }
 
 

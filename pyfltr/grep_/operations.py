@@ -73,29 +73,6 @@ class PatternOptions:
     encoding: str = "utf-8"
     max_filesize: int | None = None
 
-    @staticmethod
-    def arguments(
-        flags: tuple[bool, bool, bool, bool, bool, bool],
-        context_widths: tuple[int, int, int | None],
-        encoding: str,
-        max_filesize: int | None,
-    ) -> dict[str, typing.Any]:
-        fixed_strings, ignore_case, smart_case, word_regexp, line_regexp, multiline = flags
-        before_context, after_context, context = context_widths
-        return {
-            "fixed_strings": fixed_strings,
-            "ignore_case": ignore_case,
-            "smart_case": smart_case,
-            "word_regexp": word_regexp,
-            "line_regexp": line_regexp,
-            "multiline": multiline,
-            "before_context": before_context,
-            "after_context": after_context,
-            "context": context,
-            "encoding": encoding,
-            "max_filesize": max_filesize,
-        }
-
     def compile(self, patterns: list[str], *, multiline: bool | None = None) -> re.Pattern[str]:
         return pyfltr.grep_.matcher.compile_pattern(
             patterns,
