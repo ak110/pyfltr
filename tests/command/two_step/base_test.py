@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import pathlib
 import subprocess
@@ -103,6 +104,74 @@ def test_two_step_base_includes_extend_args(monkeypatch: pytest.MonkeyPatch, tmp
     for step in captured:
         assert "--extra" in step
         assert step.index("--extra") > step.index("--base")
+
+
+@pytest.mark.parametrize("command,check,write", [("shfmt", "-l", "-w"), ("prettier", "--check", "--write")])
+@pytest.mark.parametrize("code,timeout,status", [(0, False, "succeeded"), (-9, False, "failed"), (0, True, "failed")])
+def test_check_only_result(
+    mocker, tmp_path: pathlib.Path, command: str, check: str, write: str, code: int, timeout: bool, status: str
+) -> None:
+    target = tmp_path / ("sample.sh" if command == "shfmt" else "sample.js")
+    target.write_bytes(b"")
+    config = pyfltr.config.config.create_default_config()
+    config.commands[command] = dataclasses.replace(
+        config.commands[command], error_pattern=r"(?P<file>sample):(?P<line>3): (?P<message>issue)"
+    )
+    proc = pyfltr.command.process.CompletedProcessWithTimeoutInfo(
+        args=[],
+        returncode=code,
+        stdout="sample:3: issue\n",
+        timeout_exceeded=timeout,
+        retry_count=2,
+    )
+    run = mocker.patch("pyfltr.command.process.run_process", return_value=proc)
+    result = pyfltr.command.dispatcher.execute_command(
+        command, _testconf.make_args(), _testconf.make_execution_context(config, [target])
+    )
+    run.assert_called_once()
+    assert check in run.call_args.args[1]
+    assert write not in run.call_args.args[1]
+    assert result.commandline == run.call_args.args[1]
+    assert result.status == status
+    assert result.returncode == (1 if timeout else code)
+    assert result.formatter_failed is (status == "failed")
+    assert result.output == "sample:3: issue"
+    assert [(e.file, e.line, e.message) for e in result.errors] == ([("sample", 3, "issue")] if command == "prettier" else [])
+    assert result.files == 1
+    assert result.timeout_exceeded is timeout
+    assert result.retry_count == 2
+    assert not result.fixed_files
+
+
+@pytest.mark.parametrize("command,check,write", [("shfmt", "-l", "-w"), ("prettier", "--check", "--write")])
+@pytest.mark.parametrize("write_code", [0, 2])
+def test_write_after_check(mocker, tmp_path: pathlib.Path, command: str, check: str, write: str, write_code: int) -> None:
+    target = tmp_path / ("sample.sh" if command == "shfmt" else "sample.js")
+    target.write_bytes(b"x=1")
+    config = pyfltr.config.config.create_default_config()
+
+    def run(_request, cmdline):
+        if check in cmdline:
+            return pyfltr.command.process.CompletedProcessWithTimeoutInfo(
+                args=cmdline, returncode=1, stdout="check\n", retry_count=1
+            )
+        assert write in cmdline
+        target.write_bytes(b"x=1\n")
+        return pyfltr.command.process.CompletedProcessWithTimeoutInfo(
+            args=cmdline, returncode=write_code, stdout="write\n", retry_count=2
+        )
+
+    process = mocker.patch("pyfltr.command.process.run_process", side_effect=run)
+    result = pyfltr.command.dispatcher.execute_command(
+        command, _testconf.make_args(), _testconf.make_execution_context(config, [target])
+    )
+    assert process.call_count == 2
+    assert result.status == ("failed" if write_code else "formatted")
+    assert result.returncode == (write_code or 1)
+    assert result.formatter_failed is bool(write_code)
+    assert result.output == ("check\nwrite" if command == "prettier" else ("write" if write_code else "check"))
+    assert result.retry_count == 3
+    assert result.fixed_files == ([] if write_code else [target.as_posix()])
 
 
 @pytest.mark.parametrize(

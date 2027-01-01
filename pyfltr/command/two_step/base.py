@@ -106,36 +106,8 @@ def _run_check_then_write(
     check_rc = check_proc.returncode
     checked = step_result.classify(check_rc, timeout=check_proc.timeout_exceeded, change_codes=range(1, max(2, check_rc + 1)))
 
-    if checked.state is step_result.StepState.SUCCEEDED:
-        output = check_proc.stdout.strip()
-        elapsed = time.perf_counter() - request.start_time
-        return CommandResult.from_run(
-            command=request.command,
-            command_info=request.params.command_info,
-            commandline=check_commandline,
-            returncode=0,
-            files=len(request.params.targets),
-            output=output,
-            elapsed=elapsed,
-            timeout_exceeded=check_proc.timeout_exceeded,
-            retry_count=check_proc.retry_count,
-        )
-
-    if checked.failed:
-        output = check_proc.stdout.strip()
-        elapsed = time.perf_counter() - request.start_time
-        return CommandResult.from_run(
-            command=request.command,
-            command_info=request.params.command_info,
-            commandline=check_commandline,
-            returncode=checked.returncode,
-            formatter_failed=True,
-            files=len(request.params.targets),
-            output=output,
-            elapsed=elapsed,
-            timeout_exceeded=check_proc.timeout_exceeded,
-            retry_count=check_proc.retry_count,
-        )
+    if checked.state is not step_result.StepState.CHANGED:
+        return _check_only_result(request, check_commandline, check_proc, checked, parse_errors=False)
 
     write_proc = run_step(write_commandline)
     output = write_proc.stdout.strip()
@@ -163,6 +135,30 @@ def _run_check_then_write(
         if changed:
             result.fixed_files = changed_files(digests_before, digests_after)
     return result
+
+
+def _check_only_result(
+    request: pyfltr.command.core_.ExecutionRequest,
+    check_commandline: list[str],
+    check_proc: pyfltr.command.process.CompletedProcessWithTimeoutInfo,
+    checked: step_result.StepResult,
+    *,
+    parse_errors: bool,
+) -> CommandResult:
+    output = check_proc.stdout.strip()
+    return CommandResult.from_run(
+        command=request.command,
+        command_info=request.params.command_info,
+        commandline=check_commandline,
+        returncode=checked.returncode,
+        formatter_failed=checked.failed,
+        files=len(request.params.targets),
+        output=output,
+        elapsed=time.perf_counter() - request.start_time,
+        errors=request.parse_errors(output, request.params.command_info.error_pattern) if parse_errors else [],
+        timeout_exceeded=check_proc.timeout_exceeded,
+        retry_count=check_proc.retry_count,
+    )
 
 
 def _run_fix_mode(

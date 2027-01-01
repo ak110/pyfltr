@@ -58,61 +58,12 @@ def test_two_step_prettier_includes_extend_args(monkeypatch: pytest.MonkeyPatch,
         assert step.index("--extra") > step.index("--base")
 
 
-def test_prettier_two_step_check_clean(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.js"
-    target.write_text("x = 1;\n")
-
-    proc = subprocess.CompletedProcess(["prettier"], returncode=0, stdout="")
-    mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
-
-    config = pyfltr.config.config.create_default_config()
-    config.values["prettier"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "prettier", _testconf.make_args(), _testconf.make_execution_context(config, [target])
-    )
-
-    assert mock_run.call_count == 1
-    cmdline = mock_run.call_args_list[0][0][0]
-    assert "--check" in cmdline
-    assert "--write" not in cmdline
-    assert result.status == "succeeded"
-    assert result.formatter_failed is False
-
-
-def test_prettier_two_step_check_needs_write(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.js"
-    target.write_text("x=1;\n")
-
-    def fake_run(cmdline, env, on_output, **_kwargs):
-        del env, on_output
-        if "--check" in cmdline:
-            return subprocess.CompletedProcess(cmdline, returncode=1, stdout="[warn] sample.js")
-        return subprocess.CompletedProcess(cmdline, returncode=0, stdout="sample.js")
-
-    mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
-
-    config = pyfltr.config.config.create_default_config()
-    config.values["prettier"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "prettier", _testconf.make_args(), _testconf.make_execution_context(config, [target])
-    )
-
-    assert result.status == "formatted"
-    assert result.formatter_failed is False
-
-
 def test_prettier_two_step_check_rc2_fails_without_write(mocker, tmp_path: pathlib.Path) -> None:
     target = tmp_path / "sample.js"
     target.write_text("x = 1;\n")
 
-    calls: list[list[str]] = []
-
-    def fake_run(cmdline, env, on_output, **_kwargs):
-        del env, on_output
-        calls.append(cmdline)
-        return subprocess.CompletedProcess(cmdline, returncode=2, stdout="SyntaxError")
-
-    mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
+    proc = pyfltr.command.process.CompletedProcessWithTimeoutInfo(args=[], returncode=2, stdout="SyntaxError", retry_count=2)
+    run = mocker.patch("pyfltr.command.process.run_process", return_value=proc)
 
     config = pyfltr.config.config.create_default_config()
     config.values["prettier"] = True
@@ -122,30 +73,14 @@ def test_prettier_two_step_check_rc2_fails_without_write(mocker, tmp_path: pathl
 
     assert result.status == "failed"
     assert result.formatter_failed is True
-    assert len(calls) == 1
-    assert "--check" in calls[0]
-
-
-def test_prettier_two_step_step2_failure_marks_failed(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.js"
-    target.write_text("x=1;\n")
-
-    def fake_run(cmdline, env, on_output, **_kwargs):
-        del env, on_output
-        if "--check" in cmdline:
-            return subprocess.CompletedProcess(cmdline, returncode=1, stdout="")
-        return subprocess.CompletedProcess(cmdline, returncode=2, stdout="write failed")
-
-    mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
-
-    config = pyfltr.config.config.create_default_config()
-    config.values["prettier"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "prettier", _testconf.make_args(), _testconf.make_execution_context(config, [target])
-    )
-
-    assert result.status == "failed"
-    assert result.formatter_failed is True
+    assert result.returncode == 2
+    assert result.output == "SyntaxError"
+    assert not result.errors
+    assert result.files == 1
+    assert not result.timeout_exceeded
+    assert result.retry_count == 2
+    run.assert_called_once()
+    assert "--check" in run.call_args.args[1]
 
 
 def test_prettier_fix_mode_skips_check_step(mocker, tmp_path: pathlib.Path) -> None:

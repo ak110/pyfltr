@@ -6,7 +6,7 @@ import pyfltr.command.process
 from pyfltr.command import step_result
 from pyfltr.command.core_ import CommandResult
 from pyfltr.command.snapshot import changed_files, snapshot_file_digests
-from pyfltr.command.two_step.base import _prepare_check_write_execution, _run_fix_mode
+from pyfltr.command.two_step.base import _check_only_result, _prepare_check_write_execution, _run_fix_mode
 
 
 def execute_prettier_two_step(request: pyfltr.command.core_.ExecutionRequest) -> pyfltr.command.core_.CommandResult:
@@ -42,40 +42,8 @@ def _run_prettier_check_then_write(
     step1_rc = step1_proc.returncode
     checked = step_result.classify(step1_rc, timeout=step1_proc.timeout_exceeded, change_codes=(1,))
 
-    if checked.state is step_result.StepState.SUCCEEDED:
-        output = step1_proc.stdout.strip()
-        elapsed = time.perf_counter() - request.start_time
-        errors = request.parse_errors(output, request.params.command_info.error_pattern)
-        return CommandResult.from_run(
-            command=request.command,
-            command_info=request.params.command_info,
-            commandline=check_commandline,
-            returncode=0,
-            files=len(request.params.targets),
-            output=output,
-            elapsed=elapsed,
-            errors=errors,
-            timeout_exceeded=step1_proc.timeout_exceeded,
-            retry_count=step1_proc.retry_count,
-        )
-
-    if checked.failed:
-        output = step1_proc.stdout.strip()
-        elapsed = time.perf_counter() - request.start_time
-        errors = request.parse_errors(output, request.params.command_info.error_pattern)
-        return CommandResult.from_run(
-            command=request.command,
-            command_info=request.params.command_info,
-            commandline=check_commandline,
-            returncode=checked.returncode,
-            formatter_failed=True,
-            files=len(request.params.targets),
-            output=output,
-            elapsed=elapsed,
-            errors=errors,
-            timeout_exceeded=step1_proc.timeout_exceeded,
-            retry_count=step1_proc.retry_count,
-        )
+    if checked.state is not step_result.StepState.CHANGED:
+        return _check_only_result(request, check_commandline, step1_proc, checked, parse_errors=True)
 
     prettier_digests_before = snapshot_file_digests(request.params.targets, base_cwd=request.ctx.base.start_cwd)
     step2_proc = run_step(write_commandline)
