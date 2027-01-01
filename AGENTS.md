@@ -30,7 +30,7 @@ JSON Lines出力（`--output-format=jsonl`）を利用できる。
 作業を始める前に、該当する各スキルを `.claude/skills/<名前>/SKILL.md` から起動する。
 
 - formatter・linter・testerの追加は`.claude/skills/add-pyfltr-tool/SKILL.md`で登録から検証まで進める
-- Python実装・テスト・pre-commit設定では`implementation-test-constraints`で実行時の不変条件、テスト配置と隔離を守る
+- Python実装・テスト・pre-commit設定の変更時と、`[tool.pyfltr]`でのツール有効化や`fast`の対象変更時は`implementation-test-constraints`の制約を守る
 - ツール定義・依存・実行先の解決には`tool-resolution`、出力・ログ・CLIの案内には`output-format`を使う
 - 検索・置換には`grep-replace`、一括置換とundoの履歴保存・書込み・巻戻しの変更には`replace-undo-interleavings`も使う
 - 文書・規範・機能・設定の変更、依存やCIの更新には`ssot`で定義元と連動更新先を確認する
