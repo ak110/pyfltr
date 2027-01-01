@@ -271,10 +271,12 @@ pyfltr replace "old" "new" config.toml --within "\[section\]" -C 2
 
 ### 誤爆除外フロー
 
-1. `pyfltr grep --no-auto-summary --output-format=jsonl ... > matches.jsonl` でgrepの結果を保存
-2. matches.jsonlをエディタで開き、置換対象外のmatch行（の`file`フィールド）を確認
-3. 不要ファイルを `--exclude-file=path/to/file.py` で個別除外するか、
-   matches.jsonl自体を編集して `--from-grep=matches.jsonl` で渡す
+`>`と`--output-file`のどちらを使う場合も、検索と置換の範囲外に結果を保存する。
+範囲内に保存すると、空ファイルにも一致する`-U '^'`などで、出力先のJSONL自体が置換対象になる。
+
+1. カレントディレクトリ以下を検索する場合は、例えば`pyfltr grep --no-auto-summary --output-format=jsonl TODO > ../matches.jsonl`で親ディレクトリに保存する
+2. `../matches.jsonl`を開き、`match`レコードの`file`で置換から外すファイルを確認する
+3. `--exclude-file=path/to/file.py`で個別に除外するか、対象外のファイルの`match`レコードをすべて削除して`--from-grep=../matches.jsonl`で渡す
 
 `--from-grep`で読み込むJSONLは、grep実行時のcwd相対でファイルパスを保存している。
 このため`replace`を呼ぶときは`grep`実行時と同じcwdから呼ぶ必要がある（cwd差で対象ファイルが
