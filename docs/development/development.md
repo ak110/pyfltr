@@ -64,7 +64,8 @@ Dependabotによる自動修正PRの作成は無効とし、更新は`make updat
 
 依存のバージョン指定を変えるときは、次の順で確認する。
 
-1. `uv tree --frozen --invert --package <名前>`で逆依存を調べ、各パッケージのPyPIの`requires_dist`で制約を確認する。
+1. `uv tree --frozen --universal --invert --package <名前>`で、他のOSでのみ使う依存元も含めて逆依存を調べる。
+   各依存元の該当バージョンについて、PyPIの`requires_dist`で環境ごとに適用される制約を確認する。
    上限があるだけで更新できないと決めず、すべての制約を満たす候補を探す
 2. 指定を変えたら`uv lock`でロックファイルを更新する。
    制約を緩めるだけでは既存のバージョンは上がらないため、個別に更新するには`--upgrade-package <名前>`、全体には`--upgrade`を付ける
