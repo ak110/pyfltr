@@ -20,7 +20,7 @@ env:
   # サプライチェーン攻撃対策: uvがロックファイルを尊重する
   UV_FROZEN: "1"
   # pyfltr自身のpnpx互換性試験とlintで使う。利用者の設定例ではリポジトリ固有の時刻に固定しない。
-  PNPM_CONFIG_REFERENCE_TIME: "2026-12-27T10:30:00Z"
+  PNPM_CONFIG_REFERENCE_TIME: "2027-01-01T12:04:09Z"
   PNPM_CONFIG_MINIMUM_RELEASE_AGE: "1440"
 
 jobs:
@@ -265,7 +265,7 @@ jobs:
           key: pnpm-store-${{ runner.os }}-${{ hashFiles('pyproject.toml', 'uv.lock', 'pyfltr/config/model.py') }}
 
       - name: Setup mise
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
       - name: 実行アーカイブの保存先を設定
         # `runner`コンテキストはジョブ直下`env`から参照できないため、ステップの`run`内で
