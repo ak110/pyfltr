@@ -81,11 +81,11 @@ class WaitAborted(Exception):
 
 
 def default_lock_dir() -> pathlib.Path:
-    return (pyfltr.user_cache.default_cache_root() / "locks").resolve()
+    return pyfltr.user_cache.default_cache_root() / "locks"
 
 
 def _resolve_lock_dir(lock_dir: pathlib.Path | None) -> pathlib.Path:
-    return default_lock_dir() if lock_dir is None else lock_dir.resolve()
+    return (default_lock_dir() if lock_dir is None else lock_dir).resolve()
 
 
 def slot_count() -> int:
@@ -225,7 +225,7 @@ def _request(directory: pathlib.Path, *, priority: bool) -> collections.abc.Gene
         with tempfile.NamedTemporaryFile(
             prefix=f"execution.wait-{sequence:020d}-{marker}-", dir=directory, delete=False
         ) as file:
-            path = directory / pathlib.Path(file.name).name
+            path = pathlib.Path(file.name)
         request_lock = pyfltr.file_lock.FileLock(path)
         if not request_lock.try_acquire():
             raise RuntimeError(

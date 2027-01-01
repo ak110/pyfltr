@@ -580,8 +580,12 @@ def test_cli_runs_wait_across_different_cache_dir_spellings(tmp_path: pathlib.Pa
     (tmp_path / "link").symlink_to(other_sub, target_is_directory=True)
     (tmp_path / "cache" / "locks").mkdir(parents=True)
 
-    canonical_cache = tmp_path / "other" / "cache"
-    alias_cache = tmp_path / "link" / ".." / "cache"
+    if sys.platform == "win32":
+        canonical_cache = other_sub / "cache"
+        alias_cache = tmp_path / "link" / "cache"
+    else:
+        canonical_cache = tmp_path / "other" / "cache"
+        alias_cache = tmp_path / "link" / ".." / "cache"
 
     monkeypatch.setenv("PYFLTR_CACHE_DIR", str(canonical_cache))
     with helper.start(helper.pyfltr_argv("run"), project_a) as run_a:

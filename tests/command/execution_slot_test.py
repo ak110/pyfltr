@@ -20,7 +20,7 @@ import sys
 import pyfltr.command.execution_slot
 
 lock_dir = pathlib.Path(sys.argv[1])
-with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, label="holder"):
+with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, label="holder", should_abort=lambda: True):
     print("held", os.getpid(), flush=True)
     sys.stdin.read()
 """
@@ -67,7 +67,12 @@ def _holder(tmp_path: pathlib.Path, lock_dir: pathlib.Path) -> collections.abc.G
             assert status == "held"
             yield int(pid)
         finally:
-            process.communicate(timeout=30)
+            try:
+                process.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate(timeout=30)
+                raise
     assert process.returncode == 0
 
 
@@ -561,7 +566,7 @@ def test_child_inherits_owner_of_second_slot(
     assert completed.stdout.strip() == "entered"
 
 
-@pytest.mark.parametrize("kind", ["dotdot", "relative", "symlink-dotdot"])
+@pytest.mark.parametrize("kind", ["dotdot", "relative", "symlink", "symlink-dotdot"])
 def test_hold_accepts_non_canonical_lock_dir(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
     (tmp_path / "sub").mkdir()
     other_sub = tmp_path / "other" / "sub"
@@ -577,9 +582,14 @@ def test_hold_accepts_non_canonical_lock_dir(tmp_path: pathlib.Path, monkeypatch
         monkeypatch.chdir(tmp_path)
         lock_dir = pathlib.Path("cache") / "locks"
         expected_resolved = lexical_locks.resolve()
+    elif kind == "symlink":
+        lock_dir = tmp_path / "link" / "cache" / "locks"
+        expected_resolved = (other_sub / "cache" / "locks").resolve()
     else:
         lock_dir = tmp_path / "link" / ".." / "cache" / "locks"
-        expected_resolved = (tmp_path / "other" / "cache" / "locks").resolve()
+        expected_resolved = (
+            lexical_locks.resolve() if sys.platform == "win32" else (tmp_path / "other" / "cache" / "locks").resolve()
+        )
 
     with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, should_abort=lambda: True):
         owner = pyfltr.command.execution_slot.read_owner(lock_dir)
@@ -587,7 +597,7 @@ def test_hold_accepts_non_canonical_lock_dir(tmp_path: pathlib.Path, monkeypatch
         assert owner.pid == os.getpid()
         assert pyfltr.command.execution_slot.read_owner(expected_resolved) == owner
         assert (expected_resolved / "execution.owner.json").is_file()
-        if kind == "symlink-dotdot":
+        if kind == "symlink-dotdot" and sys.platform != "win32":
             assert not (lexical_locks / "execution.owner.json").exists()
     assert pyfltr.command.execution_slot.read_owner(expected_resolved) is None
     assert pyfltr.command.execution_slot.waiter_count(lock_dir) == 0
@@ -600,14 +610,21 @@ def test_hold_coordinates_same_resolved_lock_dir_across_spellings(
     other_sub.mkdir(parents=True)
     (tmp_path / "link").symlink_to(other_sub, target_is_directory=True)
     (tmp_path / "cache" / "locks").mkdir(parents=True)
-
-    canonical = tmp_path / "other" / "cache" / "locks"
-    symlink_dotdot = tmp_path / "link" / ".." / "cache" / "locks"
-    dotdot = tmp_path / "other" / "sub" / ".." / "cache" / "locks"
     monkeypatch.chdir(tmp_path)
-    relative = pathlib.Path("other") / "cache" / "locks"
 
-    with _holder(tmp_path, symlink_dotdot) as holder_pid:
+    if sys.platform == "win32":
+        (other_sub / "nested").mkdir()
+        canonical = other_sub / "cache" / "locks"
+        symlink_alias = tmp_path / "link" / "cache" / "locks"
+        dotdot = other_sub / "nested" / ".." / "cache" / "locks"
+        relative = pathlib.Path("other") / "sub" / "cache" / "locks"
+    else:
+        canonical = tmp_path / "other" / "cache" / "locks"
+        symlink_alias = tmp_path / "link" / ".." / "cache" / "locks"
+        dotdot = tmp_path / "other" / "sub" / ".." / "cache" / "locks"
+        relative = pathlib.Path("other") / "cache" / "locks"
+
+    with _holder(tmp_path, symlink_alias) as holder_pid:
         for alias in (canonical, dotdot, relative):
             owner = pyfltr.command.execution_slot.read_owner(alias)
             assert owner is not None
