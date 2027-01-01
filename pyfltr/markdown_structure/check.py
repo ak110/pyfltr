@@ -63,8 +63,7 @@ def _excluded_source(text: str) -> str:
     return _COMMENT.sub(lambda m: re.sub(r"[^\r\n]", " ", m[0]), source)
 
 
-def _sentence_breaks(text: str) -> list[int]:
-    masked = _mask(text)
+def _sentence_breaks(text: str, masked: str) -> list[int]:
     stack: list[str] = []
     pairs = {"（": "）", "(": ")", "「": "」", "『": "』"}
     breaks = []
@@ -252,7 +251,7 @@ def inspect(text: str, *, fix: bool = False) -> tuple[list[Issue], dict[int, str
         first_content = token.content.split("\n", maxsplit=1)[0]
         content_column = lines[start].rfind(first_content)
         indent = " " * content_column if lists and content_column >= 0 else (lists[-1] if lists else "")
-        for end in _sentence_breaks(raw):
+        for end in _sentence_breaks(raw, masked):
             position = offsets[start] + end
             if has_template:
                 issues.append(Issue(position - 1, "1文1行へ改行する（Jinja2構文を含むため、展開結果を確認して手動で改行する）"))

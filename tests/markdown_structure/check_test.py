@@ -6,6 +6,17 @@ import pytest
 from pyfltr.markdown_structure import check
 
 
+def test_masks_each_paragraph_once(mocker) -> None:
+    paragraphs = ["外（内（注））と`（無視。記号）`。次。\n", "**強調。**続き。\n", "[リンク。](doc.md)本文。\n"]
+    source = "\n".join(paragraphs)
+    mask = mocker.spy(check, "_mask")
+    issues, insertions = check.inspect(source)
+    assert [call.args[0] for call in mask.call_args_list] == paragraphs
+    breaks = [source.index(word) for word in ("次", "続き", "本文")]
+    assert [issue.offset for issue in issues] == [source.index("（注"), *(end - 1 for end in breaks)]
+    assert insertions == dict.fromkeys(breaks, "")
+
+
 def test_independent_blocks_do_not_require_full_parse_per_break(monkeypatch: pytest.MonkeyPatch) -> None:
     source = ("甲。乙。\n\n- 丙。丁。\n\n") * 200
     parsed_lengths: list[int] = []
