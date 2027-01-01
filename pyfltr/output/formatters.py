@@ -55,11 +55,6 @@ class OutputFormatter(typing.Protocol):
         pass
 
 
-def _configure_text_loggers() -> None:
-    pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)
-    pyfltr.output.logging_.configure_structured_output(None)
-
-
 def _finish_text_output(
     ctx: RunOutputContext,
     results: list[pyfltr.command.core_.CommandResult],
@@ -81,9 +76,12 @@ def _finish_text_output(
 
 
 class TextFormatter:
+    output_format = "text"
+
     def configure_loggers(self, ctx: RunOutputContext) -> None:
         del ctx
-        _configure_text_loggers()
+        pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)
+        pyfltr.output.logging_.configure_structured_output(None)
 
     def on_start(self, ctx: RunOutputContext) -> None:
         pass
@@ -98,38 +96,33 @@ class TextFormatter:
         exit_code: int,
         warnings: list[dict[str, typing.Any]],
     ) -> None:
-        _finish_text_output(ctx, results, warnings, "text", exit_code)
+        _finish_text_output(ctx, results, warnings, self.output_format, exit_code)
 
 
-class GitHubAnnotationsFormatter:
-    def configure_loggers(self, ctx: RunOutputContext) -> None:
-        del ctx
-        _configure_text_loggers()
-
-    def on_start(self, ctx: RunOutputContext) -> None:
-        pass
-
-    def on_result(self, ctx: RunOutputContext, result: pyfltr.command.core_.CommandResult) -> None:
-        pass
-
-    def on_finish(
-        self,
-        ctx: RunOutputContext,
-        results: list[pyfltr.command.core_.CommandResult],
-        exit_code: int,
-        warnings: list[dict[str, typing.Any]],
-    ) -> None:
-        _finish_text_output(ctx, results, warnings, "github-annotations", exit_code)
+class GitHubAnnotationsFormatter(TextFormatter):
+    output_format = "github-annotations"
 
 
-class JSONLFormatter:
+class _StructuredFormatter:
+    stderr_level = logging.INFO
+
     def configure_loggers(self, ctx: RunOutputContext) -> None:
         if ctx.output_file is None:
-            pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.WARNING)
+            pyfltr.output.logging_.configure_text_output(sys.stderr, level=self.stderr_level)
+            pyfltr.output.logging_.configure_structured_output(sys.stdout)
         else:
             pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)
-        destination: typing.TextIO | pathlib.Path = ctx.output_file if ctx.output_file is not None else sys.stdout
-        pyfltr.output.logging_.configure_structured_output(destination)
+            pyfltr.output.logging_.configure_structured_output(ctx.output_file)
+
+    def on_start(self, ctx: RunOutputContext) -> None:
+        pass
+
+    def on_result(self, ctx: RunOutputContext, result: pyfltr.command.core_.CommandResult) -> None:
+        pass
+
+
+class JSONLFormatter(_StructuredFormatter):
+    stderr_level = logging.WARNING
 
     def on_start(self, ctx: RunOutputContext) -> None:
         pyfltr.output.jsonl.write_jsonl_header(
@@ -166,21 +159,7 @@ class JSONLFormatter:
         _finish_text_output(ctx, results, warnings if ctx.output_file is not None else [], "jsonl", exit_code)
 
 
-class SARIFFormatter:
-    def configure_loggers(self, ctx: RunOutputContext) -> None:
-        if ctx.output_file is None:
-            pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.INFO)
-        else:
-            pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)
-        destination: typing.TextIO | pathlib.Path = ctx.output_file if ctx.output_file is not None else sys.stdout
-        pyfltr.output.logging_.configure_structured_output(destination)
-
-    def on_start(self, ctx: RunOutputContext) -> None:
-        pass
-
-    def on_result(self, ctx: RunOutputContext, result: pyfltr.command.core_.CommandResult) -> None:
-        pass
-
+class SARIFFormatter(_StructuredFormatter):
     def on_finish(
         self,
         ctx: RunOutputContext,
@@ -200,21 +179,7 @@ class SARIFFormatter:
         _finish_text_output(ctx, results, warnings, "sarif", exit_code)
 
 
-class CodeQualityFormatter:
-    def configure_loggers(self, ctx: RunOutputContext) -> None:
-        if ctx.output_file is None:
-            pyfltr.output.logging_.configure_text_output(sys.stderr, level=logging.INFO)
-        else:
-            pyfltr.output.logging_.configure_text_output(sys.stdout, level=logging.INFO)
-        destination: typing.TextIO | pathlib.Path = ctx.output_file if ctx.output_file is not None else sys.stdout
-        pyfltr.output.logging_.configure_structured_output(destination)
-
-    def on_start(self, ctx: RunOutputContext) -> None:
-        pass
-
-    def on_result(self, ctx: RunOutputContext, result: pyfltr.command.core_.CommandResult) -> None:
-        pass
-
+class CodeQualityFormatter(_StructuredFormatter):
     def on_finish(
         self,
         ctx: RunOutputContext,

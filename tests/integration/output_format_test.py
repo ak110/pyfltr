@@ -14,6 +14,7 @@ import pyfltr.command.mise
 import pyfltr.command.slow_tests
 import pyfltr.config.config
 import pyfltr.config.model
+import pyfltr.output.formatters
 import pyfltr.output.jsonl
 import pyfltr.output.logging_
 import pyfltr.state.archive
@@ -254,6 +255,37 @@ def test_calculate_returncode_matches_summary_exit(default_config):
     assert summary["exit"] == exit_code == 1
 
 
+@pytest.fixture
+def _isolated_output_loggers(monkeypatch, caplog):
+    for logger in (pyfltr.output.logging_.text_logger, pyfltr.output.logging_.structured_logger):
+        monkeypatch.setattr(logger, "handlers", [])
+        caplog.set_level(logger.level, logger=logger.name)
+
+
+@pytest.mark.parametrize("fmt", ["text", "github-annotations"])
+@pytest.mark.parametrize("exit_code", [0, 1])
+@pytest.mark.usefixtures("_isolated_output_loggers")
+def test_text_formatter_diagnostics_and_rewrite_notice(default_config, capsys, tmp_path, fmt, exit_code):
+    ctx = pyfltr.output.formatters.RunOutputContext(
+        config=default_config, start_cwd=tmp_path, output_file=None, subcommand="ci"
+    )
+    formatter = pyfltr.output.formatters.FORMATTERS[fmt]()
+    formatter.configure_loggers(ctx)
+    result = _make_result(
+        "ruff-format", returncode=1, command_type="formatter", errors=[_make_error("ruff-format", "src/a.py", 3, "issue")]
+    )
+    warnings = [{"source": "config", "message": "invalid setting", "hint": "check config"}]
+    formatter.on_finish(ctx, [result], exit_code, warnings)
+    captured = capsys.readouterr()
+    assert not captured.err
+    assert ("::warning file=src/a.py,line=3" in captured.out) == (fmt == "github-annotations")
+    assert "src/a.py:3: [ruff-format] issue" in captured.out
+    assert captured.out.count("invalid setting") == 1
+    assert "check config" in captured.out
+    assert f"pyfltr exit: {exit_code}" in captured.out
+    assert ("ci failed because files changed" if exit_code else "re-running is not required") in captured.out
+
+
 def test_run_cli_jsonl_stdout_suppresses_text(mocker, capsys):
     proc = subprocess.CompletedProcess(["mypy"], returncode=0, stdout="mypy ok")
     mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
@@ -291,6 +323,7 @@ def test_run_cli_output_file_keeps_text_stdout(mocker, capsys, tmp_path):
     )
     assert returncode == 0
     captured = capsys.readouterr()
+    assert "summary" not in captured.err
     assert "summary" in captured.out
     lines = destination.read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[-1])["kind"] == "summary"
@@ -674,14 +707,19 @@ def _configure_structured_stdout() -> None:
     pyfltr.output.logging_.configure_structured_output(sys.stdout)
 
 
-def test_write_jsonl_streaming(default_config, capsys):
-    _configure_structured_stdout()
+@pytest.mark.usefixtures("_isolated_output_loggers")
+def test_write_jsonl_streaming(default_config, capsys, tmp_path):
+    ctx = pyfltr.output.formatters.RunOutputContext(config=default_config, start_cwd=tmp_path, output_file=None)
+    formatter = pyfltr.output.formatters.FORMATTERS["jsonl"]()
+    formatter.configure_loggers(ctx)
+    pyfltr.output.logging_.text_logger.info("progress")
+    pyfltr.output.logging_.text_logger.warning("warning")
     errors = [_make_error("mypy", "src/a.py", 10, "bad type")]
     result = _make_result("mypy", returncode=1, errors=errors)
-    pyfltr.output.jsonl.write_jsonl_streaming(result, default_config)
+    formatter.on_result(ctx, result)
 
     captured = capsys.readouterr()
-    assert captured.err == ""
+    assert captured.err.strip() == "warning"
     parsed = [json.loads(line) for line in captured.out.splitlines()]
     assert len(parsed) == 2
     assert parsed[0]["kind"] == "diagnostic"
@@ -834,7 +872,8 @@ def test_run_cli_code_quality_stdout(mocker, capsys):
     assert "----- summary" in captured.err
 
 
-def test_run_cli_code_quality_output_file(mocker, capsys, tmp_path):
+@pytest.mark.parametrize("fmt", ["sarif", "code-quality"])
+def test_run_cli_json_output_file(mocker, capsys, tmp_path, fmt):
     proc = subprocess.CompletedProcess(["mypy"], returncode=0, stdout="mypy ok")
     mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
 
@@ -842,7 +881,7 @@ def test_run_cli_code_quality_output_file(mocker, capsys, tmp_path):
     returncode = pyfltr.cli.main.run(
         [
             "ci",
-            "--output-format=code-quality",
+            f"--output-format={fmt}",
             f"--output-file={destination}",
             "--commands=mypy",
             str(pathlib.Path(__file__).parents[2]),
@@ -852,7 +891,12 @@ def test_run_cli_code_quality_output_file(mocker, capsys, tmp_path):
     captured = capsys.readouterr()
     assert "summary" in captured.out
     payload = json.loads(destination.read_text(encoding="utf-8"))
-    assert isinstance(payload, list)
+    assert "summary" not in captured.err
+    if fmt == "sarif":
+        assert payload["version"] == "2.1.0"
+        assert not payload["runs"][0]["results"]
+    else:
+        assert payload == []
 
 
 def test_run_cli_code_quality_with_diagnostics(mocker, capsys):
