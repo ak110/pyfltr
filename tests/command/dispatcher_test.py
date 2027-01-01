@@ -19,6 +19,7 @@ import pyfltr.command.process
 import pyfltr.command.runner
 import pyfltr.command.tool_version
 import pyfltr.config.config
+import pyfltr.paths
 import pyfltr.run_options
 import pyfltr.state.cache
 import pyfltr.warnings_
@@ -300,6 +301,51 @@ def test_pass_filenames_true_includes_targets(mocker, tmp_path: pathlib.Path) ->
     cmdline = mock_run.call_args_list[0][0][0]
     assert str(target) in cmdline
     assert result.status == "succeeded"
+
+
+def test_textlint_file_arguments_for_execution_and_cache(tmp_path: pathlib.Path, mocker) -> None:
+    cwd = tmp_path / "sub"
+    cwd.mkdir()
+    targets = [pathlib.Path("sub", name) for name in ("a{b,c}.md", "-draft.md")]
+    for target in targets:
+        (tmp_path / target).write_text("## A", encoding="utf-8")
+    config = pyfltr.config.config.create_default_config()
+    config.values["textlint-path"] = sys.executable
+    base = pyfltr.command.core_.ExecutionBaseContext(
+        config=config,
+        cache_store=None,
+        cache_run_id=None,
+        start_cwd=tmp_path,
+        all_files=targets,
+        subproject_files={cwd: targets},
+    )
+    ctx = pyfltr.command.core_.ExecutionContext(base=base, subproject_cwd=cwd)
+    convert = mocker.spy(pyfltr.paths, "file_argument")
+    run = mocker.patch(
+        "pyfltr.command.process.run_process",
+        return_value=pyfltr.command.process.CompletedProcessWithTimeoutInfo(
+            args=[],
+            returncode=0,
+            stdout="[]",
+        ),
+    )
+    commands = []
+    for headings in ([], ["## A"], ["## A"]):
+        config.values["exclude-fence-under"] = headings
+        convert.reset_mock()
+        result = pyfltr.command.dispatcher.execute_command("textlint", _testconf.make_args(), ctx)
+        assert result.status == "succeeded"
+        assert [call.args[0] for call in convert.call_args_list] == sorted(targets)
+        params = run.call_args.args[0].params
+        assert params.cache_commandline[-2:] == ["./-draft.md", "a[z-${]b,c}.md"]
+        if headings:
+            assert params.commandline[-2].endswith("/sub/-draft.md")
+            assert params.commandline[-1].endswith("/sub/a[z-${]b,c}.md")
+        else:
+            assert params.commandline == params.cache_commandline
+        commands.append(params)
+    assert commands[0].cache_commandline == commands[1].cache_commandline == commands[2].cache_commandline
+    assert commands[1].commandline != commands[2].commandline
 
 
 def test_parallel_linters_read_independent_masked_files(tmp_path: pathlib.Path, mocker) -> None:

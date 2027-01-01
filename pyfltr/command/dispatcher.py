@@ -91,13 +91,15 @@ def _masked_markdown_arguments(
     start_cwd: pathlib.Path,
     subproject_cwd: pathlib.Path | None,
     temporary_dir: pathlib.Path | None,
-) -> tuple[list[str], dict[str, str] | None]:
+) -> tuple[list[str], list[str], dict[str, str] | None]:
+    original_args: list[str] = []
     file_args: list[str] = []
     remap: dict[str, str] = {}
     for target in targets:
         original_arg = pyfltr.paths.file_argument(
             target, cwd=subproject_cwd, start_cwd=start_cwd, glob_operands=glob_operands, textlint=command == "textlint"
         )
+        original_args.append(original_arg)
         if temporary_dir is None or target.suffix.lower() not in {".md", ".markdown"}:
             file_args.append(original_arg)
             continue
@@ -115,7 +117,7 @@ def _masked_markdown_arguments(
             else str(temporary_path)
         )
         remap[str(temporary_path)] = str(target)
-    return file_args, remap or None
+    return file_args, original_args, remap or None
 
 
 def _user_overrides_config(config_flag: str, *arg_lists: list[str]) -> bool:
@@ -279,7 +281,7 @@ def _prepare_execution_params(
 
     if pyfltr.config.model.command_setting(config.values, command, "pass-filenames", True):
         start_for_mask = start_cwd if start_cwd is not None else pathlib.Path.cwd()
-        file_args, file_path_remap = _masked_markdown_arguments(
+        file_args, original_args, file_path_remap = _masked_markdown_arguments(
             targets,
             command=command,
             glob_operands=command_info.glob_operands,
@@ -289,16 +291,7 @@ def _prepare_execution_params(
             temporary_dir=temporary_dir,
         )
         commandline.extend(file_args)
-        cache_commandline.extend(
-            pyfltr.paths.file_argument(
-                t,
-                cwd=subproject_cwd,
-                start_cwd=start_for_mask,
-                glob_operands=command_info.glob_operands,
-                textlint=command == "textlint",
-            )
-            for t in targets
-        )
+        cache_commandline.extend(original_args)
 
         if (
             os.name == "nt"
