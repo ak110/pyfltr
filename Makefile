@@ -76,7 +76,7 @@ update-docker-base:
 format: sync
 	env --unset=UV_PYTHON uv run pyfltr fast
 
-# 全チェック実行（これを通過すればコミット可能）
+# 全チェック実行
 test: sync
 	env --unset=UV_PYTHON uv run pyfltr run
 

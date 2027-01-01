@@ -590,7 +590,7 @@ setup:
 format:
 	uvx --from pyfltr2 pyfltr fast
 
-# 全チェック実行（これを通過すればコミット可能）
+# 全チェック実行
 test:
 	uvx --from pyfltr2 pyfltr run
 ```
@@ -626,7 +626,7 @@ setup: sync
 format: sync
 	env --unset=UV_PYTHON uvx --from pyfltr2 pyfltr fast
 
-# 全チェック実行（これを通過すればコミット可能）
+# 全チェック実行
 test: sync
 	env --unset=UV_PYTHON uvx --from pyfltr2 pyfltr run
 
@@ -660,7 +660,7 @@ update:
 format: sync
 	env --unset=UV_PYTHON uv run pyfltr fast
 
-# 全チェック実行（これを通過すればコミット可能）
+# 全チェック実行
 test: sync
 	env --unset=UV_PYTHON uv run pyfltr run
 
