@@ -165,7 +165,7 @@ src/app.min.js:1:20010:[+19909] ...(200文字のプレビュー)...
 pyfltr replace --dry-run "old_name" "new_name" src/
 # 実書き込み（履歴に保存される）
 pyfltr replace "old_name" "new_name" src/
-# 直前のreplaceを取り消す
+# 置換時に表示された履歴IDを指定して取り消す
 pyfltr replace --undo <replace_id>
 ```
 
@@ -191,7 +191,7 @@ JSON・JSONLで置換前後のファイルを比較するときは、目的に�
     - `-A`/`-B`/`-C N`: `--within`領域の前後幅（`--within`と併用必須）
     - `--exclude-file PATH`: 特定ファイルを置換対象から除外（複数指定可）
     - `--from-grep PATH`: grep出力JSONLを再入力し、対象ファイル集合を限定する
-    - `--undo [<replace_id>]`: 過去のreplaceを取り消す（`pattern`位置に履歴IDを渡す）
+    - `--undo`: 過去の置換を取り消す（履歴IDが必須）
     - `--force`: undo時のハッシュ不一致を無視して強制復元
     - `--list-history`: 保存済み履歴一覧を表示
     - `--show-history <id>`: 指定履歴の詳細を表示

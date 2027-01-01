@@ -375,19 +375,7 @@ lychee-extend-args = ["--exclude=github\\.com/owner/repo/actions"]
 
 pre-commit・prekの呼出しでどのファイルが対象になるかは[pyfltrからフックを実行する](usage.md#precommit-execution)を参照。
 
-カスタムコマンドでも同様に設定可能。
-
-```toml
-[tool.pyfltr]
-tsc = true
-# tsc は既定で pass-filenames = false のため明示不要
-
-[tool.pyfltr.custom-commands.commitlint]
-type = "linter"
-path = "commitlint"
-args = ["--from=HEAD~1"]
-pass-filenames = false
-```
+カスタムコマンドでファイル引数を渡さずに実行する設定は[commitlintの例](custom-commands.md#commitlint)を参照。
 
 ## severityによる失敗の警告化 {#severity}
 

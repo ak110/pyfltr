@@ -139,6 +139,7 @@ extend-exclude = [
 TypeScript/JS用の`.pre-commit-config.yaml`の例を以下に示す。
 
 ```yaml
+repos:
   - repo: local
     hooks:
       - id: pyfltr
@@ -240,6 +241,7 @@ PATH上のcargoを使いたい場合は`cargo-fmt-runner = "direct"`等を指定
 Rust用の`.pre-commit-config.yaml`の例を以下に示す。
 
 ```yaml
+repos:
   - repo: local
     hooks:
       - id: pyfltr
@@ -286,6 +288,7 @@ cargo系コマンドのON/OFF・除外設定はルート`pyproject.toml`の値�
 PythonとRustの両方を対象にする`.pre-commit-config.yaml`の例を以下に示す。
 
 ```yaml
+repos:
   - repo: local
     hooks:
       - id: pyfltr
@@ -344,6 +347,7 @@ extend-exclude = [
 .NET用の`.pre-commit-config.yaml`の例を以下に示す。
 
 ```yaml
+repos:
   - repo: local
     hooks:
       - id: pyfltr

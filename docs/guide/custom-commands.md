@@ -156,13 +156,16 @@ fast = true
 
 ### detect-secrets（シークレット検出）
 
+`detect-secrets`に含まれる`detect-secrets-hook`をPATHに用意する。
+対象のPythonファイルを調べ、シークレットの候補があればチェックが失敗する。
+`--no-verify`で候補が実際に使えるかどうかの検証を省く。
+
 ```toml
 [tool.pyfltr.custom-commands.detect-secrets]
 type = "linter"
-path = "detect-secrets"
-args = ["scan", "--list-all-plugins"]
+path = "detect-secrets-hook"
+args = ["--no-verify"]
 targets = "*.py"
-pass-filenames = false
 ```
 
 ## 汎用ツール
@@ -209,12 +212,20 @@ targets = "*.svelte"
 pass-filenames = false
 ```
 
-### commitlint（コミットメッセージチェック）
+### commitlint（コミットメッセージチェック） {#commitlint}
+
+`@commitlint/cli`の`commitlint`をPATHに用意し、プロジェクトのルールを設定する。
+次の例では`HEAD~1`を含めずに`HEAD`までのコミットメッセージを調べる。
+CIでも`HEAD~1`を参照できる深さまで履歴を取得する。
+
+`targets`はチェックを起動する条件で、コミットの範囲は`args`で指定する。
+`targets = "*"`なら、Pythonファイルがなくても対象ファイルが1つ以上あれば起動する。
 
 ```toml
 [tool.pyfltr.custom-commands.commitlint]
 type = "linter"
 path = "commitlint"
-args = ["--from=HEAD~1"]
+args = ["--from=HEAD~1", "--to=HEAD"]
+targets = "*"
 pass-filenames = false
 ```

@@ -4,6 +4,8 @@ import dataclasses
 import inspect
 import pathlib
 import re
+import subprocess
+import sys
 import textwrap
 import typing
 
@@ -29,12 +31,28 @@ import pyfltr.output.ui
 import pyfltr.parsing.common
 import pyfltr.tool_types
 import pyfltr.tools
+from scripts import check_doc_codeblocks
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _guide(name: str) -> str:
     return (ROOT / "docs/guide" / name).read_text(encoding="utf-8")
+
+
+def test_recommended_pre_commit_configs(tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("WARNING", logger="markdown_it")
+    configs: list[pathlib.Path] = []
+    for guide, minimum in (("recommended-nonpython.md", 4), ("recommended.md", 2), ("usage.md", 1)):
+        before = len(configs)
+        for language, line, body in check_doc_codeblocks.iter_code_blocks(_guide(guide)):
+            if language == "yaml" and re.search(r"(?m)^ *(?:repos:|- +repo:)", body):
+                config = tmp_path / f"{guide}-{line}.yaml"
+                config.write_text(body, encoding="utf-8")
+                configs.append(config)
+        assert len(configs) - before >= minimum, guide
+
+    subprocess.run([sys.executable, "-m", "pre_commit", "validate-config", *configs], cwd=tmp_path, check=True, timeout=10)
 
 
 def _between(source: str, start: str, end: str) -> str:
