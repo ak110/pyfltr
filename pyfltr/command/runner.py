@@ -300,47 +300,20 @@ def _resolve_direct_runner_commandline(
     *,
     cwd: pathlib.Path | None = None,
 ) -> ResolvedCommandline:
+    prefix: list[str] = []
     if command in PACKAGE_MANAGER_TOOL_BIN:
         executable = _resolve_direct_executable(PACKAGE_MANAGER_TOOL_BIN[command])
-        return ResolvedCommandline(
-            executable=executable,
-            prefix=[],
-            runner=runner,
-            runner_source=source,
-            effective_runner=effective,
-        )
-    if command in _BIN_TOOL_SPEC:
-        spec = _BIN_TOOL_SPEC[command]
-        executable = _resolve_direct_executable(spec.bin_name)
-        return ResolvedCommandline(
-            executable=executable,
-            prefix=[],
-            runner=runner,
-            runner_source=source,
-            effective_runner=effective,
-        )
-    if command in PYTHON_TOOL_BIN:
+    elif command in _BIN_TOOL_SPEC:
+        executable = _resolve_direct_executable(_BIN_TOOL_SPEC[command].bin_name)
+    elif command in PYTHON_TOOL_BIN:
         executable = _resolve_python_tool_direct(command)
-        return ResolvedCommandline(
-            executable=executable,
-            prefix=[],
-            runner=runner,
-            runner_source=source,
-            effective_runner=effective,
-        )
-    if command in JS_TOOL_BIN:
+    elif command in JS_TOOL_BIN:
         executable, prefix = _resolve_js_commandline(command, config, effective="direct", cwd=cwd)
-        return ResolvedCommandline(
-            executable=executable,
-            prefix=prefix,
-            runner=runner,
-            runner_source=source,
-            effective_runner=effective,
-        )
-    executable = _resolve_direct_executable(command)
+    else:
+        executable = _resolve_direct_executable(command)
     return ResolvedCommandline(
         executable=executable,
-        prefix=[],
+        prefix=prefix,
         runner=runner,
         runner_source=source,
         effective_runner=effective,

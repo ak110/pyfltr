@@ -157,13 +157,10 @@ def test_build_commandline_direct_missing_raises(tmp_path: pathlib.Path) -> None
     config = pyfltr.config.config.create_default_config()
     config.values["js-runner"] = "direct"
 
-    original_cwd = pathlib.Path.cwd()
-    try:
-        os.chdir(tmp_path)
-        with pytest.raises(FileNotFoundError):
-            pyfltr.command.runner.build_commandline("textlint", config)
-    finally:
-        os.chdir(original_cwd)
+    with pytest.raises(FileNotFoundError) as error:
+        pyfltr.command.runner.build_commandline("textlint", config, cwd=tmp_path)
+    name = "textlint.cmd" if os.name == "nt" else "textlint"
+    assert str(error.value) == str(tmp_path / "node_modules" / ".bin" / name)
 
 
 def test_build_commandline_direct_found(tmp_path: pathlib.Path) -> None:
@@ -260,6 +257,9 @@ def test_resolve_bin_commandline_direct_found(mocker) -> None:
 
     resolved = pyfltr.command.runner.build_commandline("shellcheck", config)
 
+    assert resolved.runner == "bin-runner"
+    assert resolved.runner_source == "default"
+    assert resolved.effective_runner == "direct"
     assert resolved.executable == "/usr/local/bin/shellcheck"
     assert not resolved.prefix
 
@@ -1187,6 +1187,7 @@ def test_build_commandline_python_runner_delegation_to_direct(monkeypatch: pytes
     config = pyfltr.config.config.create_default_config()
     config.values["python-runner"] = "direct"
     resolved = pyfltr.command.runner.build_commandline("mypy", config)
+    assert resolved.runner_source == "default"
     assert resolved.commandline == ["/fake/bin/mypy"]
     assert resolved.runner == "python-runner"
     assert resolved.effective_runner == "direct"
@@ -1228,6 +1229,8 @@ def test_build_commandline_direct_unregistered_falls_back_to_path_resolution(mon
     )
     config = pyfltr.config.config.create_default_config()
     resolved_typos = pyfltr.command.runner.build_commandline("typos", config)
+    assert resolved_typos.runner == "direct"
+    assert resolved_typos.runner_source == "default"
     assert resolved_typos.commandline == ["/usr/local/bin/typos"]
     assert resolved_typos.effective_runner == "direct"
     resolved_yamllint = pyfltr.command.runner.build_commandline("yamllint", config)
@@ -1273,4 +1276,7 @@ def test_build_commandline_direct_js_uses_explicit_cwd(tmp_path: pathlib.Path) -
 
     resolved = pyfltr.command.runner.build_commandline("textlint", config, cwd=work_dir)
 
+    assert resolved.runner == "direct"
+    assert resolved.runner_source == "explicit"
+    assert resolved.effective_runner == "direct"
     assert resolved.commandline == [str(local_bin)]
