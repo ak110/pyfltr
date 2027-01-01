@@ -543,3 +543,60 @@ def test_cli_without_candidate_targets_does_not_wait(tmp_path: pathlib.Path) -> 
     run_id = next(str(record["run_id"]) for record in records if record["kind"] == "header")
     timing = _show_run_timing(run_id, cwd=project)
     assert timing["slot_waits"] == [], timing
+
+
+@pytest.mark.timeout(120)
+@pytest.mark.parametrize("kind", ["dotdot", "relative", "symlink-dotdot"])
+def test_cli_run_accepts_non_canonical_cache_dir(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    log = tmp_path / "intervals.log"
+    project = helper.make_project(tmp_path, "a", log=log, release=None)
+    if kind == "dotdot":
+        (tmp_path / "sub").mkdir()
+        cache_dir = tmp_path / "sub" / ".." / "cache"
+    elif kind == "relative":
+        cache_dir = pathlib.Path("rel-cache")
+    else:
+        other_sub = tmp_path / "other" / "sub"
+        other_sub.mkdir(parents=True)
+        (tmp_path / "link").symlink_to(other_sub, target_is_directory=True)
+        (tmp_path / "cache" / "locks").mkdir(parents=True)
+        cache_dir = tmp_path / "link" / ".." / "cache"
+
+    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(cache_dir))
+    with helper.start(helper.pyfltr_argv("run", output_format="text"), project) as run_a:
+        assert run_a.wait(timeout=30) == 0, run_a.stderr
+        assert not helper.waiting_notified(run_a), run_a.stderr
+    assert helper.started(log, "a")
+
+
+@pytest.mark.timeout(240)
+def test_cli_runs_wait_across_different_cache_dir_spellings(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    log = tmp_path / "intervals.log"
+    release = tmp_path / "release-a"
+    project_a = helper.make_project(tmp_path, "a", log=log, release=release)
+    project_b = helper.make_project(tmp_path, "b", log=log, release=None)
+    other_sub = tmp_path / "other" / "sub"
+    other_sub.mkdir(parents=True)
+    (tmp_path / "link").symlink_to(other_sub, target_is_directory=True)
+    (tmp_path / "cache" / "locks").mkdir(parents=True)
+
+    canonical_cache = tmp_path / "other" / "cache"
+    alias_cache = tmp_path / "link" / ".." / "cache"
+
+    monkeypatch.setenv("PYFLTR_CACHE_DIR", str(canonical_cache))
+    with helper.start(helper.pyfltr_argv("run"), project_a) as run_a:
+        helper.wait_for(
+            lambda: helper.started(log, "a"), expected="Aがツールの区間を開始する", observed=lambda: helper.describe(log, run_a)
+        )
+        monkeypatch.setenv("PYFLTR_CACHE_DIR", str(alias_cache))
+        with helper.start(helper.pyfltr_argv("run", output_format="text"), project_b) as run_b:
+            helper.wait_for(
+                lambda: helper.waiting_notified(run_b),
+                expected="Bが実行枠の待機を通知する",
+                observed=lambda: helper.describe(log, run_a, run_b),
+            )
+            assert not helper.started(log, "b")
+            release.touch()
+            assert run_a.wait() == 0, run_a.stderr
+            assert run_b.wait() == 0, run_b.stderr
+    _assert_after(log, "a", "b")

@@ -81,7 +81,11 @@ class WaitAborted(Exception):
 
 
 def default_lock_dir() -> pathlib.Path:
-    return pyfltr.user_cache.default_cache_root() / "locks"
+    return (pyfltr.user_cache.default_cache_root() / "locks").resolve()
+
+
+def _resolve_lock_dir(lock_dir: pathlib.Path | None) -> pathlib.Path:
+    return default_lock_dir() if lock_dir is None else lock_dir.resolve()
 
 
 def slot_count() -> int:
@@ -123,7 +127,7 @@ def hold(
             _local.depth -= 1
         return
 
-    directory = lock_dir if lock_dir is not None else default_lock_dir()
+    directory = _resolve_lock_dir(lock_dir)
     slots = [_slot_paths(directory, index) for index in range(slot_count())]
     held: list[tuple[pyfltr.file_lock.FileLock, pathlib.Path]] = []
 
@@ -221,7 +225,7 @@ def _request(directory: pathlib.Path, *, priority: bool) -> collections.abc.Gene
         with tempfile.NamedTemporaryFile(
             prefix=f"execution.wait-{sequence:020d}-{marker}-", dir=directory, delete=False
         ) as file:
-            path = pathlib.Path(file.name)
+            path = directory / pathlib.Path(file.name).name
         request_lock = pyfltr.file_lock.FileLock(path)
         if not request_lock.try_acquire():
             raise RuntimeError(
@@ -248,7 +252,7 @@ def _eligible_slots(waiters: list[pathlib.Path], request: pathlib.Path, count: i
 
 
 def waiter_count(lock_dir: pathlib.Path | None = None) -> int:
-    directory = lock_dir if lock_dir is not None else default_lock_dir()
+    directory = _resolve_lock_dir(lock_dir)
     if not directory.is_dir():
         return 0
     with _queue_guard(directory):
@@ -261,7 +265,7 @@ def read_owner(lock_dir: pathlib.Path | None = None) -> SlotOwner | None:
 
 
 def read_owners(lock_dir: pathlib.Path | None = None) -> list[SlotOwner]:
-    directory = lock_dir if lock_dir is not None else default_lock_dir()
+    directory = _resolve_lock_dir(lock_dir)
     owners = []
     for index in range(DEFAULT_SLOTS):
         owner = _read_owner(_slot_paths(directory, index)[1])

@@ -559,3 +559,63 @@ def test_child_inherits_owner_of_second_slot(
         )
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout.strip() == "entered"
+
+
+@pytest.mark.parametrize("kind", ["dotdot", "relative", "symlink-dotdot"])
+def test_hold_accepts_non_canonical_lock_dir(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    (tmp_path / "sub").mkdir()
+    other_sub = tmp_path / "other" / "sub"
+    other_sub.mkdir(parents=True)
+    (tmp_path / "link").symlink_to(other_sub, target_is_directory=True)
+    lexical_locks = tmp_path / "cache" / "locks"
+    lexical_locks.mkdir(parents=True)
+
+    if kind == "dotdot":
+        lock_dir = tmp_path / "sub" / ".." / "cache" / "locks"
+        expected_resolved = lexical_locks.resolve()
+    elif kind == "relative":
+        monkeypatch.chdir(tmp_path)
+        lock_dir = pathlib.Path("cache") / "locks"
+        expected_resolved = lexical_locks.resolve()
+    else:
+        lock_dir = tmp_path / "link" / ".." / "cache" / "locks"
+        expected_resolved = (tmp_path / "other" / "cache" / "locks").resolve()
+
+    with pyfltr.command.execution_slot.hold(lock_dir=lock_dir, should_abort=lambda: True):
+        owner = pyfltr.command.execution_slot.read_owner(lock_dir)
+        assert owner is not None
+        assert owner.pid == os.getpid()
+        assert pyfltr.command.execution_slot.read_owner(expected_resolved) == owner
+        assert (expected_resolved / "execution.owner.json").is_file()
+        if kind == "symlink-dotdot":
+            assert not (lexical_locks / "execution.owner.json").exists()
+    assert pyfltr.command.execution_slot.read_owner(expected_resolved) is None
+    assert pyfltr.command.execution_slot.waiter_count(lock_dir) == 0
+
+
+def test_hold_coordinates_same_resolved_lock_dir_across_spellings(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other_sub = tmp_path / "other" / "sub"
+    other_sub.mkdir(parents=True)
+    (tmp_path / "link").symlink_to(other_sub, target_is_directory=True)
+    (tmp_path / "cache" / "locks").mkdir(parents=True)
+
+    canonical = tmp_path / "other" / "cache" / "locks"
+    symlink_dotdot = tmp_path / "link" / ".." / "cache" / "locks"
+    dotdot = tmp_path / "other" / "sub" / ".." / "cache" / "locks"
+    monkeypatch.chdir(tmp_path)
+    relative = pathlib.Path("other") / "cache" / "locks"
+
+    with _holder(tmp_path, symlink_dotdot) as holder_pid:
+        for alias in (canonical, dotdot, relative):
+            owner = pyfltr.command.execution_slot.read_owner(alias)
+            assert owner is not None
+            assert owner.pid == holder_pid
+            with (
+                pytest.raises(pyfltr.command.execution_slot.WaitAborted),
+                pyfltr.command.execution_slot.hold(lock_dir=alias, should_abort=lambda: True),
+            ):
+                pytest.fail(f"同じ解決先を指す別表記でも解放まで待機する: {alias}")
+    with pyfltr.command.execution_slot.hold(lock_dir=canonical, should_abort=lambda: True):
+        pass
