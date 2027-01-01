@@ -469,7 +469,7 @@ async def test_custom_command_tabs_keep_output_separate(tmp_path: pathlib.Path, 
     monkeypatch.chdir(tmp_path)
     sample = pathlib.Path("sample.py")
     sample.touch()
-    checks = {"check.py": ("DOT", 1), "check-py": ("DASH", 0), "lint:js[red]": ("COLON", 1)}
+    checks = {"check.py": ("DOT", 1), "check-py": ("DASH", 0), "service:validate.api[red]": ("COLON", 1)}
     commands = {
         name: {"type": "linter", "path": sys.executable, "args": ["-c", f"print('{token}');raise SystemExit({code})"]}
         for name, (token, code) in checks.items()
@@ -479,8 +479,9 @@ async def test_custom_command_tabs_keep_output_separate(tmp_path: pathlib.Path, 
     base = pyfltr.command.core_.ExecutionBaseContext(config=config, all_files=[sample], cache_store=None, cache_run_id=None)
     app = pyfltr.output.ui.UIApp(list(checks), pyfltr.run_options.RunOptions(keep_ui=True), base)
     monkeypatch.setattr(app, "_run_commands", lambda: None)
-    async with app.run_test():
+    async with app.run_test() as pilot:
         await _run_until_finished(app)
+        await pilot.pause()
         table = app.query_one(textual.widgets.DataTable)
         tabs = app.query_one(textual.widgets.TabbedContent)
         tokens = {token for token, _ in checks.values()}
@@ -488,7 +489,8 @@ async def test_custom_command_tabs_keep_output_separate(tmp_path: pathlib.Path, 
         for log in tabs.query(textual.widgets.Log):
             assert isinstance(log.parent, textual.widgets.TabPane)
             logs[str(tabs.get_tab(log.parent).label)] = tokens.intersection(log.lines)
-        assert logs == {"check.py *": {"DOT"}, "check-py": {"DASH"}, "lint:js[red] *": {"COLON"}}
-        for name, (_, code) in checks.items():
-            assert str(table.get_cell(name, "command")) == name
-            assert ("failed" if code else "done") in table.get_cell(name, "status")
+        assert logs == {"check.py *": {"DOT"}, "check-py": {"DASH"}, "service:validate.api[red] *": {"COLON"}}
+        for row, (name, (_, code)) in enumerate(checks.items(), start=1):
+            line = table.render_line(row).text
+            assert name in line
+            assert ("failed" if code else "done") in line
