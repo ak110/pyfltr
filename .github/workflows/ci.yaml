@@ -114,6 +114,8 @@ jobs:
             part: lint
     env:
       UV_PYTHON: ${{ matrix.python-version }}
+      # pyfltr自身の試験では、外部ツールのスモークテストとmiseキャッシュの復元を同じ基準バージョンに限る。
+      BASE_PYTHON: "3.15"
       # mise等がGitHub APIを呼び出す際のレート制限（403）回避
       # コンテナジョブでは明示しないとsecrets.GITHUB_TOKENがコンテナへ渡らない
       GITHUB_TOKEN: ${{ github.token }}
@@ -140,6 +142,7 @@ jobs:
       # pyfltrのバージョン表示を標準エラーへ書くイメージにも対応するため、両方を受け取る。
       - name: イメージ同梱のpyfltrのバージョン
         id: image
+        if: ${{ matrix.python-version == env.BASE_PYTHON }}
         run: |
           set -euo pipefail
           output="$(pyfltr --version 2>&1)"
@@ -158,6 +161,7 @@ jobs:
       # 内容はPythonのバージョンに依存しないため、保存は全検査を担うバージョンのジョブだけが行い、同じキーの保存の競合を避ける。
       - name: Restore /cache/mise
         id: mise-cache
+        if: ${{ matrix.python-version == env.BASE_PYTHON }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /cache/mise
@@ -177,7 +181,7 @@ jobs:
         # `CI=true` を明示し、スモークテストがツール不在時にスキップせず失敗扱いとなるようにする。
         env:
           CI: "true"
-          PYTEST_ARGS: ${{ matrix.python-version != '3.15' && '-m "not python_independent"' || '' }}
+          PYTEST_ARGS: ${{ matrix.python-version != env.BASE_PYTHON && '-m "not python_independent"' || '' }}
         run: uv run pyfltr ci --commands=pytest --output-format=github-annotations "--pytest-args=$PYTEST_ARGS"
 
       - name: Test with pyfltr (pytest以外)
@@ -188,7 +192,7 @@ jobs:
 
       # スモークテスト（pytest）がツールを導入するため、基準のバージョンのpytestジョブが保存する。
       - name: Save /cache/mise
-        if: ${{ matrix.python-version == '3.15' && matrix.part == 'pytest' && steps.mise-cache.outputs.cache-hit != 'true' }}
+        if: ${{ matrix.python-version == env.BASE_PYTHON && matrix.part == 'pytest' && steps.mise-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /cache/mise
