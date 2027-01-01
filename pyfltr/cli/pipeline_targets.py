@@ -99,7 +99,7 @@ def prepare_execution_targets(
             return TargetPreparationExit("invalid-config")
 
     fast_selected = is_fast_selection(args, config)
-    if fast_selected:
+    if fast_selected and not args.no_aliases:
         commands = add_subproject_fast_pytest(commands, args, config, subproject_configs)
     commands, only_failed_targets, only_failed_exit_early = pyfltr.state.only_failed.apply_filter(
         args,
@@ -126,8 +126,9 @@ def prepare_execution_targets(
     pyfltr.config.validation.warn_config_files(config, start_cwd_path, commands)
     unmet: list[str] = []
     if getattr(args, "commands", None) is not None:
+        tokens = [] if args.no_aliases else pyfltr.cli.command_selection.flatten_commands_arg(args.commands, config)
         unmet = pyfltr.cli.command_selection.compute_unmet_commands(
-            pyfltr.cli.command_selection.flatten_commands_arg(args.commands, config),
+            tokens,
             requested_commands,
             commands,
             config,
@@ -158,7 +159,7 @@ def is_fast_selection(args: pyfltr.run_options.RunOptions, config: pyfltr.config
     if getattr(args, "subcommand", None) == "fast":
         return True
     raw_commands = getattr(args, "commands", None)
-    if raw_commands is None:
+    if raw_commands is None or args.no_aliases:
         return False
     return "fast" in pyfltr.cli.command_selection.flatten_commands_arg(raw_commands, config)
 

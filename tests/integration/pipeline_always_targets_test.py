@@ -245,6 +245,7 @@ def _archived_input(cache_root: pathlib.Path) -> dict[str, object]:
         (["--pytest-args=--maxfail=1"], False, True),
         (["--ty-args=synthetic-ty-marker"], True, False),
         (["--no-exclude"], False, False),
+        (["--no-aliases"], False, False),
     ],
 )
 def test_show_run_distinguishes_non_pytest_options(

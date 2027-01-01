@@ -83,15 +83,19 @@ def _slot_progress_text_emit(message: str) -> None:
 
 def _make_attach_retry_command(
     *,
+    config: pyfltr.config.model.Config,
     retry_args_template: list[str],
     launcher_prefix: list[str],
     target_base_cwd: str,
 ) -> typing.Callable[[pyfltr.command.core_.CommandResult], None]:
 
     def _hook(result: pyfltr.command.core_.CommandResult) -> None:
+        template = retry_args_template
+        if result.command in config["aliases"] and "--no-aliases" not in template:
+            template = [*template, "--no-aliases"]
         pyfltr.state.retry.populate_retry_command(
             result,
-            retry_args_template=retry_args_template,
+            retry_args_template=template,
             launcher_prefix=launcher_prefix,
             target_base_cwd=target_base_cwd,
         )
@@ -258,6 +262,7 @@ def _run_pipeline(
             else None
         )
         attach_retry_command = _make_attach_retry_command(
+            config=config,
             retry_args_template=retry_args_template,
             launcher_prefix=launcher_prefix,
             target_base_cwd=str(start_cwd_path),
@@ -627,10 +632,12 @@ def prepare_run(
     if config is None:
         config = load_run_config(options.work_dir)
     pyfltr.cli.overrides.apply_cli_overrides(config, options)
-    commands = pyfltr.config.selection.resolve_aliases(
-        pyfltr.cli.command_selection.flatten_commands_arg(options.commands, config), config
-    )
+    commands = pyfltr.cli.command_selection.flatten_commands_arg(options.commands, config)
+    if options.commands is not None and not options.no_aliases:
+        commands = pyfltr.config.selection.resolve_aliases(commands, config)
     pyfltr.cli.command_selection.validate_commands(commands, config)
+    if options.no_aliases:
+        commands.sort(key=config.command_names.index)
     return config, commands
 
 

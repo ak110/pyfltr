@@ -633,6 +633,7 @@ pyfltr run --commands=mypy src/
 （誤入力を検知した場合は実行例付きのエラーメッセージが表示される）。
 
 JSONL出力に含まれる`command.retry_command`も同じ`--commands=<tool>`書式で生成される。
+エイリアスと同名のコマンドを再実行するときは、名前を展開せずにそのコマンドを選ぶため、`--no-aliases`が付く。
 失敗ツールだけを再実行したい場合は、該当`command`レコードの`retry_command`をそのまま貼り付けて実行できる。
 
 ## UI

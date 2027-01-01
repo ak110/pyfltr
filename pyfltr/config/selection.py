@@ -62,13 +62,16 @@ def filter_fix_commands(
 
 
 def resolve_aliases(commands: list[str], config: Config) -> list[str]:
+    fast_commands: list[str] = []
     result: list[str] = []
     for _ in range(10):
         result = []
         resolved: bool = False
         for command in commands:
             command = command.strip()
-            if command in config["aliases"]:
+            if command == "fast":
+                fast_commands = config["aliases"]["fast"]
+            elif command in config["aliases"]:
                 for c in config["aliases"][command]:
                     if c not in result:
                         result.append(c)
@@ -80,5 +83,6 @@ def resolve_aliases(commands: list[str], config: Config) -> list[str]:
             break
         commands = result
 
+    result = list(dict.fromkeys([*fast_commands, *result]))
     result.sort(key=lambda name: pyfltr.tools.command_index(config.command_names, name))
     return result

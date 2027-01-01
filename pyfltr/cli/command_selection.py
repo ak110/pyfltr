@@ -20,6 +20,7 @@ def apply_subcommand_defaults(args: argparse.Namespace | pyfltr.run_options.RunO
         args.exit_zero_even_if_formatted = True
     if subcommand == "fast" and args.commands is None:
         args.commands = ["fast"]
+        args.no_aliases = False
     if getattr(args, "quiet", None) is None:
         args.quiet = subcommand == "run-for-agent" or pyfltr.cli.output_format.detect_agent_indicator() is not None
 
@@ -30,7 +31,7 @@ def flatten_commands_arg(values: list[str] | None, config: pyfltr.config.model.C
     seen: set[str] = set()
     result: list[str] = []
     for raw in values:
-        for name in raw.split(","):
+        for name in map(str.strip, raw.split(",")):
             if name == "" or name in seen:
                 continue
             seen.add(name)

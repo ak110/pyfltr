@@ -975,30 +975,68 @@ def test_additional_args(mocker):
     assert "-v" in called_args
 
 
-class TestSubcommandIntegration:
-    def test_run_includes_custom_commands_by_default(self, mocker, tmp_path):
-        pyproject = """
-[tool.pyfltr]
+@pytest.mark.parametrize(
+    ("args", "expected", "failing"),
+    [
+        (["run"], ["my-linter", "slow", "test"], "test"),
+        (["ci"], ["my-linter", "slow", "test"], "test"),
+        (["run-for-agent"], ["my-linter", "slow", "test"], "slow"),
+        (["fast"], ["my-linter", "test"], "test"),
+        (["run", "--commands=fast"], ["my-linter", "test"], "test"),
+        (["run", "--commands=fast,my-linter"], ["my-linter", "test"], "test"),
+        (["fast"], ["my-linter", "test"], "my-linter"),
+        (["run", "--commands=test"], [], "test"),
+        (["run", "--commands=group"], ["my-linter"], "test"),
+    ],
+)
+def test_custom_commands_with_alias_names(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    expected: list[str],
+    failing: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "sample.txt").touch()
+    (tmp_path / "check.py").write_text(
+        "import sys\n"
+        "with open(sys.argv[1] + '.log', 'a') as f:\n"
+        "    print(sys.argv[1], file=f)\n"
+        f"raise SystemExit(sys.argv[1] == {failing!r})\n",
+        encoding="utf-8",
+    )
+    commands = {"my-linter": "linter", "test": "tester", "slow": "tester"}
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pyfltr.aliases]\nslow = ["test"]\ngroup = ["test", "my-linter"]\n'
+        + "".join(
+            f"[tool.pyfltr.custom-commands.{name}]\n"
+            f'type = "{kind}"\n'
+            f"path = {json.dumps(sys.executable, ensure_ascii=False)}\n"
+            f'args = ["check.py", "{name}"]\n'
+            'targets = "*.txt"\n'
+            f"fast = {str(name != 'slow').lower()}\n"
+            "pass-filenames = false\n"
+            for name, kind in commands.items()
+        ),
+        encoding="utf-8",
+    )
 
-[tool.pyfltr.custom-commands.my-linter]
-type = "linter"
-path = "my-linter-exe"
-targets = ["*.py"]
-pass-filenames = false
-"""
-        (tmp_path / "pyproject.toml").write_text(pyproject)
-        (tmp_path / "sample.py").write_text("x = 1\n")
+    rc = pyfltr.cli.main.run([*args, "--no-cache", "--output-format=jsonl", "--no-quiet", "sample.txt"])
 
-        proc = subprocess.CompletedProcess(["my-linter-exe"], returncode=0, stdout="")
-        mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
+    def invocations() -> list[str]:
+        return sorted(line for log in tmp_path.glob("*.log") for line in log.read_text(encoding="utf-8").splitlines())
 
-        returncode = pyfltr.cli.main.run(["run", "--work-dir", str(tmp_path), str(tmp_path)])
-        assert returncode == 0
-
-        invoked_binaries = {
-            call.args[0][0] for call in mock_run.call_args_list if call.args and isinstance(call.args[0], list) and call.args[0]
-        }
-        assert "my-linter-exe" in invoked_binaries
+    assert invocations() == expected
+    assert rc == (1 if failing in expected else 0)
+    if failing in expected:
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        retry = next(
+            record["retry_command"] for record in records if record.get("command") == failing and "retry_command" in record
+        )
+        argv = shlex.split(retry)
+        assert pyfltr.cli.main.run(argv[argv.index(args[0]) :]) == 1
+        assert invocations() == sorted([*expected, failing])
 
 
 @pytest.mark.parametrize("name", ["my_lint", "my-lint", "my_own-lint"])

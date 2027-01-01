@@ -98,6 +98,11 @@ def make_common_parent(custom_commands: collections.abc.Iterable[str] = ()) -> "
         " --commands=mypy,pyright,ruff-check と同等です。",
     )
     common.add_argument(
+        "--no-aliases",
+        action="store_true",
+        help="--commands に指定した名前をエイリアスとして展開せず、同名のコマンドを選びます。",
+    )
+    common.add_argument(
         "--enable",
         default=None,
         action="append",

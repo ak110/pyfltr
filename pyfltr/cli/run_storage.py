@@ -116,6 +116,7 @@ def _verification_input(
         "non_pytest_tool_options_supplied": any(name != "pytest" for name in args.command_arguments),
         "additional_options_known": (
             not args.exclude_fence_under
+            and not args.no_aliases
             and args.short_static is None
             and not args.no_exclude
             and not args.no_gitignore
