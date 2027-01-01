@@ -7,6 +7,7 @@ import time
 import pyfltr.command.core_
 import pyfltr.command.execution_slot
 import pyfltr.command.executor
+import pyfltr.command.precommit_guidance
 import pyfltr.command.process
 import pyfltr.config.model
 import pyfltr.timestamps
@@ -165,6 +166,8 @@ def _is_short_static_command(command: str, base_ctx: pyfltr.command.core_.Execut
         info = config.commands[command]
         if info.type == "tester":
             return False
+        if info.execution_kind == "precommit" and pyfltr.command.precommit_guidance.is_running_under_precommit():
+            continue
         configured = bool(pyfltr.config.model.command_setting(config.values, command, "short-static", info.short_static))
         if info.builtin:
             if not configured:

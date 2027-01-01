@@ -197,11 +197,13 @@ def test_short_static_runs_fast_automatically_and_waits_when_out_of_scope(
         release=None,
         extra_config={
             "textlint": True,
+            "prek": True,
             "textlint-path": str(textlint_stub),
             "markdownlint": True,
             "markdownlint-path": str(markdownlint_stub),
         },
     )
+    (sample / ".pre-commit-config.yaml").write_text("repos: []\n", encoding="utf-8")
     docs = [sample / f"doc{i}.md" for i in range(9)]
     for index, doc in enumerate(docs):
         doc.write_text("# NG\n" if index == 0 else "# ok\n", encoding="utf-8")
@@ -212,6 +214,7 @@ def test_short_static_runs_fast_automatically_and_waits_when_out_of_scope(
         "pyfltr",
         "fast",
         "--output-format=jsonl",
+        "--no-quiet",
         "--no-ui",
         "--no-fix",
         "--no-always-targets",
@@ -241,13 +244,17 @@ def test_short_static_runs_fast_automatically_and_waits_when_out_of_scope(
                 expected="共有枠を2つとも保持する",
                 observed=lambda: helper.describe(log, a, b),
             )
+            monkeypatch.setenv("PRE_COMMIT", "1")
             with helper.start(fast_argv, sample) as short_run:
                 short_rc = short_run.wait(timeout=30)
                 assert short_rc == 1, short_run.stdout + short_run.stderr
+                assert any(r.get("command") == "prek" and r.get("status") == "skipped" for r in short_run.records())
                 short_diags = _diagnostics(short_run)
                 assert [cmd for cmd, _, _ in short_diags] == ["markdownlint", "textlint"]
 
+            monkeypatch.delenv("PRE_COMMIT")
             for label, waiting_argv in (
+                ("フック外のprek", fast_argv),
                 ("対象9件", nine_files_argv),
                 ("ディレクトリ指定", dir_argv),
             ):

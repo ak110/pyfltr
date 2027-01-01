@@ -307,6 +307,7 @@ path = "uv"
 args = ["run", "--frozen", "arid", "--project-root", ".", "--min-lines", "15"]
 targets = "tests/*.py"
 fast = true
+short-static = true
 
 [tool.arid]
 min-lines = 10

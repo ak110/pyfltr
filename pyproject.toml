@@ -177,6 +177,7 @@ path = "uv"
 args = ["run", "--frozen", "arid", "--project-root", ".", "--min-lines", "15"]
 targets = ["tests/*.py", "tests/*/*.py", "tests/*/*/*.py"]
 fast = true
+short-static = true
 
 # 利用者がそのまま写す前提のドキュメント内コード例が、その言語として解析できることを検査する。
 # 組み込みのtaploとpre-commitのcheck-tomlはいずれも`*.toml`ファイルのみを対象とし、
