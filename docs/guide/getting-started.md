@@ -91,10 +91,9 @@ gh run view RUN_ID --json headSha --jq .headSha --repo ak110/pyfltr
 
 コミットの取得や検証に失敗した場合、来歴は確認できていない。
 
-## 設定
+## 設定 {#setup}
 
-pyfltrの実行内容は`pyproject.toml`の`[tool.pyfltr]`セクションで指定する。
-プリセットと言語カテゴリキーの2行で設定が完結する。
+Pythonの推奨ツールを使うには、`pyproject.toml`に次の設定を書く。
 
 ```toml
 [tool.pyfltr]
@@ -106,8 +105,8 @@ python = true
 
 - `preset = "latest"`: 各時点での推奨ツール構成のスナップショット。
   Python系一式（ruff-format / ruff-check / mypy / pylint / pyright / pytest / uv-sortなど）を取り込む
-- `python = true`: 言語カテゴリ`python`に属するPython系ツールを有効化の対象にする。
-  プリセットで`true`になっているツールのうち、言語カテゴリキーが`true`の言語に属するものだけが実際に有効化される
+- `python = true`: プリセットのPython系ツールを有効にする。
+  `pylint-args`などで引数を指定するだけでは、そのツールは有効にならない
 
 JS/TS・Rust・.NETを併用する場合は対応する言語カテゴリキー（`javascript` / `rust` / `dotnet`）を追加する。
 
@@ -131,7 +130,21 @@ pre-commitを使う場合の設定はプリセットによって異なる。
 
 ## 実行
 
-カレントディレクトリ配下のファイルを対象にチェックを実行する。
+空のディレクトリに最初の設定例を保存した`pyproject.toml`と、`print(missing)`と書いた`example.py`を置く。
+そのディレクトリで次を実行すると、`ruff-check`が未定義の名前`missing`を報告する。
+このコマンドは`ruff-check`だけを実行し、ファイルを書き換えない。
+
+```shell
+uvx --from pyfltr2 pyfltr run --no-fix --commands=ruff-check example.py
+```
+
+この例では`uvx`が用意した環境のRuffを使う。
+一方、`uv.lock`があり`uv`が使えるプロジェクトでは、既定の設定では`uv run --frozen`を通してプロジェクトの環境でPython系ツールを起動する。
+ツールをまとめて導入するには`uv add --dev "pyfltr2[python]"`を使う。
+
+パスと`--commands`を省くと、カレントディレクトリ配下のファイルに対して推奨構成のチェックを実行する。
+`README.md`も対象になる場合は、既定の設定ではmarkdownlintとtextlintの起動に`pnpm`、リンクを調べるlycheeの起動に`mise`を使う。
+textlintのルールやprekのフックを用意していない場合は、使わないツールを`[tool.pyfltr]`で`textlint = false`や`prek = false`に設定する。
 
 ```shell
 # ローカル開発用：自動修正あり、formatter差分は成功扱い

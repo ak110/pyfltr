@@ -1,18 +1,7 @@
 # 設定項目
 
-`pyproject.toml`で設定する。
-このページは設定項目のリファレンスで、最小例 → プリセット設定 → 言語カテゴリによる有効化の限定 → 設定項目一覧 →
-グローバル設定 → ツール別除外・自動オプション・並列実行などの補助機能、の順に並ぶ。
-導入手順は[はじめに](getting-started.md)を参照。
-
-## 例
-
-```toml
-[tool.pyfltr]
-preset = "latest"
-pylint-args = ["--jobs=4"]
-extend-exclude = ["foo", "bar.py"]
-```
+`pyproject.toml`の`[tool.pyfltr]`で設定する。
+Pythonの最小設定と実行手順は[はじめに](getting-started.md#setup)を参照。
 
 ## プリセット設定 {#preset}
 
