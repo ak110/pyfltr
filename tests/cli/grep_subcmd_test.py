@@ -28,6 +28,27 @@ def test_grep_text_basic(
     assert "match(es)" in out
 
 
+@pytest.mark.parametrize("options", [["-e", "TODO"], ["-f", "patterns"]])
+def test_grep_pattern_options_preserve_paths(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], options: list[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "src").mkdir()
+    for name in ("src/a.py", "other.py", "patterns"):
+        (tmp_path / name).write_bytes(b"TODO\n")
+    (tmp_path / "src/b.py").write_bytes(b"FIXME\n")
+
+    def search(*args: str) -> set[str]:
+        assert pyfltr.cli.main.run(["grep", "--output-format=jsonl", *args]) == 0
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        return {record["file"] for record in records if record["kind"] == "match"}
+
+    assert search(*options, "src/") == {"src/a.py"}
+    assert search(*options, "src/", "other.py") == {"src/a.py", "other.py"}
+    assert search(*options) == {"src/a.py", "other.py", "patterns"}
+    assert search("FIXME", *options, "src/") == {"src/a.py", "src/b.py"}
+
+
 def test_grep_jsonl_records(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -232,14 +253,16 @@ def test_grep_notifies_excluded_explicit_file(
 
 
 @pytest.mark.parametrize("output_format", ["jsonl", "json"])
+@pytest.mark.parametrize("pattern", [["foo"], ["-e", "foo"]])
 def test_grep_notifies_missing_explicit_file(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     output_format: str,
+    pattern: list[str],
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    rc = pyfltr.cli.main.run(["grep", "foo", f"--output-format={output_format}", str(tmp_path / "nope.py")])
+    rc = pyfltr.cli.main.run(["grep", *pattern, f"--output-format={output_format}", str(tmp_path / "nope.py")])
     assert rc == 1
     out = capsys.readouterr().out
     if output_format == "jsonl":

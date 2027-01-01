@@ -171,8 +171,6 @@ def _scan_text(
     multiline: bool,
 ) -> collections.abc.Iterator[MatchRecord]:
     lines = text.splitlines()
-    if not lines:
-        return
     if multiline:
         yield from _scan_multiline(
             file=file,

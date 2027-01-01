@@ -9,7 +9,7 @@ pyfltrの`grep`/`replace`サブコマンドの使い方を扱う。
 - `pyfltr replace`: 横断置換する。
   書き込みが既定の動作であり、世代管理付きの`--undo`で取り消せる
 - 両者は共通オプション名（`-i`/`-w`/`-x`/`-F`/`--type`/`-g`等）を共有し、
-  `grep`で誤爆ゼロを確認した引数列をそのまま`replace`へ切り替えられる
+  `grep`で一致箇所を確認した後、同じパターンと共通オプションで`replace`を実行できる
 
 ## grep
 
@@ -26,9 +26,18 @@ pyfltr grep -i "deprecated" .
 pyfltr grep -F "exact_string" docs/
 ```
 
+`-e`や`-f`を最初の位置引数より前に書くと、位置引数はすべて検索先になる。
+位置引数で指定したパターンに検索条件を追加するには、パターンの後に`-e`や`-f`を書く。
+次の例では、どちらも`src/`だけを検索し、後者は`FIXME`も探す。
+
+```shell
+pyfltr grep -e TODO src/
+pyfltr grep FIXME -e TODO src/
+```
+
 ### grepオプション
 
-- `-e/--regexp PATTERN`: 追加パターン（複数指定可、OR結合）
+- `-e/--regexp PATTERN`: 検索パターン（複数指定可、OR結合）
 - `-f/--file PATH`: パターンファイル（1行1パターン）
 - `-F/--fixed-strings`: 固定文字列モード
 - `-i/--ignore-case`: 大文字小文字を区別しない

@@ -19,20 +19,35 @@ import pyfltr.paths
 import pyfltr.warnings_
 
 
+class _PatternOrPath(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: typing.Any,
+        option_string: str | None = None,
+    ) -> None:
+        if values is not None and (namespace.regexp or namespace.file is not None):
+            namespace.paths = [pathlib.Path(values)]
+        else:
+            namespace.pattern = values
+
+
 def register_subparsers(subparsers: typing.Any) -> None:
     parser = subparsers.add_parser(
         "grep",
-        help="<pattern> [paths...] ignore 設定に従い、正規表現に一致する行を検索する。",
+        help="ignore 設定に従い、正規表現に一致する行を検索する。",
     )
     parser.add_argument(
         "pattern",
         nargs="?",
-        default=None,
-        help="検索パターン（正規表現）。`-e`/`-f`で複数指定する場合は省略可。",
+        action=_PatternOrPath,
+        help="検索パターン（正規表現）。-e または -f を先に書くと位置引数はすべて検索先。条件を追加するには pattern を先に書く。",
     )
     parser.add_argument(
         "paths",
         nargs="*",
+        action="extend",
         type=pathlib.Path,
         help="検索対象のファイルまたはディレクトリ（既定: カレントディレクトリ）。",
     )
@@ -43,7 +58,7 @@ def register_subparsers(subparsers: typing.Any) -> None:
         action="append",
         default=[],
         metavar="PATTERN",
-        help="追加の検索パターン（複数指定可、`|`連結）。",
+        help="検索パターン（複数指定可、OR検索）。",
     )
     parser.add_argument(
         "-f",
