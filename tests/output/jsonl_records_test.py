@@ -20,6 +20,49 @@ def _parse_command_record(result: pyfltr.command.core_.CommandResult) -> dict:
     return json.loads(lines[-1])
 
 
+def _parse_summary_record(lines: list[str]) -> dict:
+    return next(record for line in lines if (record := json.loads(line)).get("kind") == "summary")
+
+
+def _mypy_result(*, returncode: int, files: int = 1, elapsed: float = 0.1) -> pyfltr.command.core_.CommandResult:
+    return pyfltr.command.core_.CommandResult(
+        command="mypy",
+        command_type="linter",
+        commandline=["mypy"],
+        returncode=returncode,
+        files=files,
+        output="",
+        elapsed=elapsed,
+    )
+
+
+def _formatted_result() -> pyfltr.command.core_.CommandResult:
+    return pyfltr.command.core_.CommandResult(
+        command="ruff-format",
+        command_type="formatter",
+        commandline=["ruff", "format"],
+        returncode=1,
+        formatter_failed=False,
+        files=1,
+        output="",
+        elapsed=0.1,
+        fixed_files=["src/a.py"],
+    )
+
+
+def _warning_result() -> pyfltr.command.core_.CommandResult:
+    return pyfltr.command.core_.CommandResult(
+        command="colloquial",
+        command_type="linter",
+        commandline=["uv"],
+        returncode=1,
+        files=1,
+        output="",
+        elapsed=0.1,
+        severity="warning",
+    )
+
+
 def test_build_message_dict_with_rule_severity_fix() -> None:
     error = pyfltr.diagnostics.ErrorLocation(
         file="src/foo.py",
@@ -157,16 +200,7 @@ def test_build_command_record_includes_hint_urls_when_provided() -> None:
 
 
 def test_build_command_record_omits_hint_urls_when_empty() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     record = _parse_command_record(result)
     assert "hint_urls" not in record
 
@@ -187,16 +221,7 @@ def test_build_command_record_retry_command_included() -> None:
 
 
 def test_build_command_record_retry_command_omitted() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     record = _parse_command_record(result)
     assert "retry_command" not in record
 
@@ -218,16 +243,7 @@ def test_build_command_record_retry_count_included() -> None:
 
 
 def test_build_command_record_retry_count_omitted_when_zero() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     record = _parse_command_record(result)
     assert "retry_count" not in record
 
@@ -295,16 +311,7 @@ def test_build_command_record_runner_info_emitted_on_mise_fallback() -> None:
 
 
 def test_build_command_record_omits_runner_info_when_none() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     record = _parse_command_record(result)
     assert "effective_runner" not in record
     assert "runner_source" not in record
@@ -554,15 +561,7 @@ def test_collect_mise_active_tools_for_header_propagates_error_status(monkeypatc
 
 
 def test_build_summary_record_emits_guidance_on_failure() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=1,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=1)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines(
         [result],
@@ -571,8 +570,7 @@ def test_build_summary_record_emits_guidance_on_failure() -> None:
         run_id="01JABCDEFGH",
         launcher_prefix=["uvx", "pyfltr"],
     )
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     guidance = record.get("guidance")
     assert isinstance(guidance, list)
     assert guidance
@@ -597,26 +595,17 @@ def test_build_summary_record_guidance_leads_with_resolution_failure_action() ->
     )
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=1, run_id="01JABCDEFGH")
-    record = json.loads(next(line for line in lines if json.loads(line).get("kind") == "summary"))
+    record = _parse_summary_record(lines)
     assert "tool-resolve" in record["guidance"][0]
     assert "command.message" in record["guidance"][0]
     assert "diagnostic.fix" not in " ".join(record["guidance"])
 
 
 def test_build_summary_record_guidance_without_archive() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=1,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=1)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=1)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     guidance = record.get("guidance")
     assert isinstance(guidance, list)
     joined = " ".join(guidance)
@@ -628,15 +617,7 @@ def test_build_summary_record_guidance_without_archive() -> None:
 
 
 def test_build_summary_record_guidance_uses_given_subcommand() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=1,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=1)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines(
         [result],
@@ -646,8 +627,7 @@ def test_build_summary_record_guidance_uses_given_subcommand() -> None:
         subcommand="ci",
         run_id="01JARCHIVE",
     )
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    joined = " ".join(json.loads(summary_line)["guidance"])
+    joined = " ".join(_parse_summary_record(lines)["guidance"])
     assert "uvx pyfltr ci --only-failed" in joined
 
 
@@ -664,8 +644,7 @@ def test_build_summary_record_counts_resolution_failed() -> None:
     )
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=1)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     assert record["commands_summary"]["needs_action"]["failed"] == 0
     assert record["commands_summary"]["needs_action"]["resolution_failed"] == 1
     assert "guidance" in record
@@ -727,8 +706,7 @@ def test_build_summary_record_groups_statuses_into_no_issues_and_needs_action() 
         config,
         exit_code=1,
     )
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     commands_summary = record["commands_summary"]
     assert commands_summary["no_issues"] == {"succeeded": 1, "formatted": 1, "skipped": 1}
     assert commands_summary["needs_action"]["failed"] == 1
@@ -743,15 +721,7 @@ def test_build_summary_record_groups_statuses_into_no_issues_and_needs_action() 
 
 
 def test_build_summary_record_field_order_and_total_under_commands_summary() -> None:
-    failed = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=1,
-        files=1,
-        output="",
-        elapsed=0.0,
-    )
+    failed = _mypy_result(returncode=1, elapsed=0.0)
     succeeded = pyfltr.command.core_.CommandResult(
         command="ruff-check",
         command_type="linter",
@@ -764,8 +734,7 @@ def test_build_summary_record_field_order_and_total_under_commands_summary() -> 
     )
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([failed, succeeded], config, exit_code=1)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     keys = list(record.keys())
     assert keys.index("kind") < keys.index("exit") < keys.index("commands_summary") < keys.index("diagnostics")
     assert "total" not in record
@@ -776,58 +745,28 @@ def test_build_summary_record_field_order_and_total_under_commands_summary() -> 
 
 
 def test_build_summary_record_omits_resolution_failed_when_zero() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=1,
-        files=1,
-        output="",
-        elapsed=0.0,
-    )
+    result = _mypy_result(returncode=1, elapsed=0.0)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=1)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     needs_action = record["commands_summary"]["needs_action"]
     assert needs_action["failed"] == 1
     assert "resolution_failed" not in needs_action
 
 
 def test_build_summary_record_no_guidance_on_success() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=0)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     assert "guidance" not in record
 
 
 def test_build_summary_record_guidance_emits_formatter_notice_only() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="ruff-format",
-        command_type="formatter",
-        commandline=["ruff", "format"],
-        returncode=1,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-        fixed_files=["src/a.py"],
-    )
+    result = _formatted_result()
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=0)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     guidance = record.get("guidance")
     assert isinstance(guidance, list)
     assert len(guidance) == 1
@@ -836,26 +775,8 @@ def test_build_summary_record_guidance_emits_formatter_notice_only() -> None:
 
 
 def test_build_summary_record_guidance_combines_failure_and_formatter_notice() -> None:
-    failed = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=1,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
-    formatted = pyfltr.command.core_.CommandResult(
-        command="ruff-format",
-        command_type="formatter",
-        commandline=["ruff", "format"],
-        returncode=1,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-        fixed_files=["src/a.py"],
-    )
+    failed = _mypy_result(returncode=1)
+    formatted = _formatted_result()
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines(
         [failed, formatted],
@@ -864,8 +785,7 @@ def test_build_summary_record_guidance_combines_failure_and_formatter_notice() -
         run_id="01JABCDEFGH",
         launcher_prefix=["pyfltr"],
     )
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     guidance = record.get("guidance")
     assert isinstance(guidance, list)
     assert len(guidance) == 4
@@ -875,16 +795,7 @@ def test_build_summary_record_guidance_combines_failure_and_formatter_notice() -
 
 
 def test_build_summary_record_includes_fully_excluded_files() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=0,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0, files=0)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines(
         [result],
@@ -892,42 +803,22 @@ def test_build_summary_record_includes_fully_excluded_files() -> None:
         exit_code=0,
         fully_excluded_files=["docs/ignored.md", "src/also.py"],
     )
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     assert record["fully_excluded_files"] == ["docs/ignored.md", "src/also.py"]
 
 
 def test_build_summary_record_omits_fully_excluded_files_when_empty() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=0,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0, files=0)
     config = pyfltr.config.config.create_default_config()
     values: list[list[str] | None] = [None, []]
     for value in values:
         lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=0, fully_excluded_files=value)
-        summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-        record = json.loads(summary_line)
+        record = _parse_summary_record(lines)
         assert "fully_excluded_files" not in record
 
 
 def test_build_summary_record_includes_missing_targets() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=0,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0, files=0)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines(
         [result],
@@ -936,29 +827,18 @@ def test_build_summary_record_includes_missing_targets() -> None:
         missing_targets=["does_not_exist.py", "also_missing.md"],
         fully_excluded_files=["docs/excluded.md"],
     )
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     assert record["missing_targets"] == ["does_not_exist.py", "also_missing.md"]
     assert record["fully_excluded_files"] == ["docs/excluded.md"]
 
 
 def test_build_summary_record_omits_missing_targets_when_empty() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=0,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0, files=0)
     config = pyfltr.config.config.create_default_config()
     values: list[list[str] | None] = [None, []]
     for value in values:
         lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=0, missing_targets=value)
-        summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-        record = json.loads(summary_line)
+        record = _parse_summary_record(lines)
         assert "missing_targets" not in record
 
 
@@ -1074,16 +954,7 @@ def test_build_command_record_hints_key_present_when_hints_given() -> None:
 
 
 def test_build_command_record_hints_key_omitted_when_empty() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     record = _parse_command_record(result)
     assert "hints" not in record
 
@@ -1158,8 +1029,7 @@ def test_build_summary_record_includes_applied_fixes() -> None:
     )
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result_a, result_b], config, exit_code=0)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     assert record["applied_fixes"] == ["src/a.py", "src/b.py", "src/c.py"]
 
 
@@ -1180,65 +1050,34 @@ def test_build_summary_record_normalizes_applied_fixes_separators() -> None:
 
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=0)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
 
     assert record["applied_fixes"] == ["src/nested/fixed.py"]
 
 
 def test_build_summary_record_omits_applied_fixes_when_empty() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=0)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     assert "applied_fixes" not in record
 
 
 def test_build_summary_record_counts_warning() -> None:
-    warning_result = pyfltr.command.core_.CommandResult(
-        command="colloquial",
-        command_type="linter",
-        commandline=["uv"],
-        returncode=1,
-        files=1,
-        output="",
-        elapsed=0.1,
-        severity="warning",
-    )
+    warning_result = _warning_result()
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([warning_result], config, exit_code=0)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     needs_action = record["commands_summary"]["needs_action"]
     assert needs_action["failed"] == 0
     assert needs_action["warning"] == 1
 
 
 def test_build_summary_record_warning_count_always_present() -> None:
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([result], config, exit_code=0)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     needs_action = record["commands_summary"]["needs_action"]
     assert needs_action["failed"] == 0
     assert needs_action["warning"] == 0
@@ -1247,20 +1086,10 @@ def test_build_summary_record_warning_count_always_present() -> None:
 
 
 def test_build_summary_record_no_failure_guidance_when_only_warning() -> None:
-    warning_result = pyfltr.command.core_.CommandResult(
-        command="colloquial",
-        command_type="linter",
-        commandline=["uv"],
-        returncode=1,
-        files=1,
-        output="",
-        elapsed=0.1,
-        severity="warning",
-    )
+    warning_result = _warning_result()
     config = pyfltr.config.config.create_default_config()
     lines = pyfltr.output.jsonl.build_lines([warning_result], config, exit_code=0)
-    summary_line = next(line for line in lines if json.loads(line).get("kind") == "summary")
-    record = json.loads(summary_line)
+    record = _parse_summary_record(lines)
     assert "guidance" not in record
 
 
@@ -1294,16 +1123,7 @@ def test_build_command_record_includes_user_hints_when_diagnostics_present() -> 
 def test_build_command_record_omits_user_hints_when_no_diagnostics() -> None:
     config = pyfltr.config.config.create_default_config()
     config.values["mypy-hints"] = ["This must not be emitted."]
-    result = pyfltr.command.core_.CommandResult(
-        command="mypy",
-        command_type="linter",
-        commandline=["mypy"],
-        returncode=0,
-        formatter_failed=False,
-        files=1,
-        output="",
-        elapsed=0.1,
-    )
+    result = _mypy_result(returncode=0)
     lines = pyfltr.output.jsonl.build_command_lines(result, config)
     record = json.loads(lines[-1])
     hints = record.get("hints", {})
