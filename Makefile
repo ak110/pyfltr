@@ -33,11 +33,19 @@ setup: sync
 # 依存パッケージ・prekのフック・GitHub Actionsのピン・Dockerベースイメージを更新する（lintとテストはCIで判定する）
 update:
 	$(MAKE) clean-stale-dist-info
-	env --unset UV_FROZEN uv sync --upgrade --all-groups --all-extras
-	mise exec -- prek --config=.pre-commit-config.yaml autoupdate
-	$(MAKE) update-actions
-	$(MAKE) update-docker-base
-	$(MAKE) update-pnpm-reference-time
+	@set -eu; \
+	git rev-parse --is-inside-work-tree >/dev/null; \
+	before_diff=$$(git diff --no-ext-diff | git hash-object --stdin); \
+	before_status=$$(git status --porcelain | git hash-object --stdin); \
+	env --unset UV_FROZEN uv sync --upgrade --all-groups --all-extras; \
+	mise exec -- prek --config=.pre-commit-config.yaml autoupdate; \
+	$(MAKE) update-actions; \
+	$(MAKE) update-docker-base; \
+	after_diff=$$(git diff --no-ext-diff | git hash-object --stdin); \
+	after_status=$$(git status --porcelain | git hash-object --stdin); \
+	if [ "$$before_diff" != "$$after_diff" ] || [ "$$before_status" != "$$after_status" ]; then \
+		$(MAKE) update-pnpm-reference-time; \
+	fi
 
 update-pnpm-reference-time:
 	@set -eu; files=".github/workflows/ci.yaml .gitlab-ci.yml"; \
