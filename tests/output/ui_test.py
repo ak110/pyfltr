@@ -479,7 +479,7 @@ async def test_custom_command_tabs_keep_output_separate(tmp_path: pathlib.Path, 
     base = pyfltr.command.core_.ExecutionBaseContext(config=config, all_files=[sample], cache_store=None, cache_run_id=None)
     app = pyfltr.output.ui.UIApp(list(checks), pyfltr.run_options.RunOptions(keep_ui=True), base)
     monkeypatch.setattr(app, "_run_commands", lambda: None)
-    async with app.run_test() as pilot:
+    async with app.run_test(size=(60, 6)) as pilot:
         await _run_until_finished(app)
         await pilot.pause()
         table = app.query_one(textual.widgets.DataTable)
@@ -490,7 +490,11 @@ async def test_custom_command_tabs_keep_output_separate(tmp_path: pathlib.Path, 
             assert isinstance(log.parent, textual.widgets.TabPane)
             logs[str(tabs.get_tab(log.parent).label)] = tokens.intersection(log.lines)
         assert logs == {"check.py *": {"DOT"}, "check-py": {"DASH"}, "service:validate.api[red] *": {"COLON"}}
+        assert table.show_vertical_scrollbar
+        assert "Time" in table.render_line(0).text
         for row, (name, (_, code)) in enumerate(checks.items(), start=1):
             line = table.render_line(row).text
-            assert name in line
+            assert name.split("[")[0] in line
             assert ("failed" if code else "done") in line
+            assert line.rstrip().endswith("s")
+        assert "[red]" in table.render_line(4).text

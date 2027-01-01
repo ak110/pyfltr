@@ -176,16 +176,14 @@ class UIApp(App):
 
     def on_ready(self) -> None:
         table = self.query_one("#summary-table", DataTable)
-        names = {command: Content(command) for command in self._command_panes}
-        longest = max((name.cell_length for name in names.values()), default=0)
-        command_width = max(20, min(longest, 32))
+        command_width = 20
         table.add_column("Command", key="command", width=command_width)
         table.add_column("Status", key="status", width=16)
         table.add_column("Errors", key="errors", width=8)
         table.add_column("Time", key="time", width=10)
 
-        for command, name in names.items():
-            lines = name.fold(command_width)
+        for command in self._command_panes:
+            lines = Content(command).fold(command_width)
             table.add_row(
                 Content("\n").join(lines),
                 _STATUS_DISPLAY["waiting"],
