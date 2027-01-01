@@ -13,14 +13,13 @@ description: >
 
 下の共通の注意を読み、次の条件に当たる資料をすべて読む。
 作業が広がったら、追加の変更をどう進めるか決める前に条件を見直す。
-資料のパスは`.claude/skills/implementation-test-constraints/`からの相対パスである。
 
-- Pythonの実装を変えるときや、テストでTOML、実行内キャッシュ、import、依存を扱うときは、`references/python.md`で設定と依存の扱いを確認する
-- ツールの追加・変更、サブプロジェクト、cwdに依存する処理、外部コマンド、対象ファイル集合を扱うときは、`references/runtime.md`で実行の分離と対象の決め方を確認する
-- 診断、成否や再実行の判定、実行アーカイブ、`show-run`を扱うときも、`references/runtime.md`で結果の記録・表示の条件を確認する
-- テストや試験環境を変えるときは、`references/tests.md`でテストの配置と隔離、OS差、実行条件を確認する
-- ユーザー単位の保存先や上書き用の環境変数を設けるとき、公開値の生成を変えるとき、実装をリファクタリングするとき（移動・改名を含む）も、`references/tests.md`で既存テストの参照と期待値、追加する試験を確認する
-- pre-commit設定を変えるとき、`[tool.pyfltr]`でツールを有効にするとき、`fast`の対象を変えるときは、`references/pre-commit.md`でロックとフックの対象種別を確認する
+- Pythonの実装を変えるときや、テストでTOML、実行内キャッシュ、import、依存を扱うときは、`.claude/skills/implementation-test-constraints/references/python.md`で設定と依存の扱いを確認する
+- ツールの追加・変更、サブプロジェクト、cwdに依存する処理、外部コマンド、対象ファイル集合を扱うときは、`.claude/skills/implementation-test-constraints/references/runtime.md`で実行の分離と対象の決め方を確認する
+- 診断、成否や再実行の判定、実行アーカイブ、`show-run`を扱うときも、`.claude/skills/implementation-test-constraints/references/runtime.md`で結果の記録・表示の条件を確認する
+- テストや試験環境を変えるときは、`.claude/skills/implementation-test-constraints/references/tests.md`でテストの配置と隔離、OS差、実行条件を確認する
+- ユーザー単位の保存先や上書き用の環境変数の新設、公開値の生成処理の変更、リファクタリング（移動・改名を含む）も、`.claude/skills/implementation-test-constraints/references/tests.md`で既存試験の参照・期待値と追加試験を確認する
+- pre-commit設定を変えるとき、`[tool.pyfltr]`でツールを有効にするとき、`fast`の対象を変えるときは、`.claude/skills/implementation-test-constraints/references/pre-commit.md`でロックとフックの対象種別を確認する
 
 ## 共通の注意
 
