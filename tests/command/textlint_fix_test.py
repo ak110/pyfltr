@@ -3,6 +3,7 @@ import os
 import pathlib
 import subprocess
 
+import pyfltr.command.core_
 import pyfltr.command.dispatcher
 import pyfltr.config.config
 import pyfltr.paths
@@ -32,20 +33,36 @@ def test_textlint_lint_mode_adds_lint_args(mocker, tmp_path: pathlib.Path) -> No
     assert cmdline[fmt_idx + 1] == "json"
 
 
-def test_textlint_fix_mode_skips_lint_step_when_fix_succeeds(mocker, tmp_path: pathlib.Path) -> None:
+def _make_target(tmp_path: pathlib.Path, content: str = "# title\n") -> pathlib.Path:
     target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target.write_text(content)
+    return target
+
+
+def _run_textlint_fix(
+    target: pathlib.Path,
+    *,
+    fail_fast: bool,
+    args: list[str] | None = None,
+    protected_identifiers: list[str] | None = None,
+) -> pyfltr.command.core_.CommandResult:
+    config = pyfltr.config.config.create_default_config()
+    config.values["textlint"] = True
+    if args is not None:
+        config.values["textlint-args"] = args
+    if protected_identifiers is not None:
+        config.values["textlint-protected-identifiers"] = protected_identifiers
+    ctx = _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=target.parent, fail_fast=fail_fast)
+    return pyfltr.command.dispatcher.execute_command("textlint", _testconf.make_args(), ctx)
+
+
+def test_textlint_fix_mode_skips_lint_step_when_fix_succeeds(mocker, tmp_path: pathlib.Path) -> None:
+    target = _make_target(tmp_path)
 
     proc = subprocess.CompletedProcess(["textlint"], returncode=0, stdout="")
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path, fail_fast=True),
-    )
+    result = _run_textlint_fix(target, fail_fast=True)
 
     assert mock_run.call_count == 1
     step1_cmdline = mock_run.call_args_list[0][0][0]
@@ -61,18 +78,11 @@ def _fail_fix_step(cmdline, env, on_output, **_kwargs):
 
 
 def test_textlint_fix_mode_two_step_execution_when_fix_fails_with_fail_fast(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
 
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=_fail_fix_step)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path, fail_fast=True),
-    )
+    _run_textlint_fix(target, fail_fast=True)
 
     assert mock_run.call_count == 2
     step2_cmdline = mock_run.call_args_list[1][0][0]
@@ -82,8 +92,7 @@ def test_textlint_fix_mode_two_step_execution_when_fix_fails_with_fail_fast(mock
 
 
 def test_textlint_fix_mode_skips_lint_step_when_fix_fails_without_fail_fast(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
 
     def fake_run(cmdline, env, on_output, **_kwargs):
         del env, on_output
@@ -91,13 +100,7 @@ def test_textlint_fix_mode_skips_lint_step_when_fix_fails_without_fail_fast(mock
 
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path),
-    )
+    result = _run_textlint_fix(target, fail_fast=False)
 
     assert mock_run.call_count == 1
     assert "--fix" in mock_run.call_args_list[0][0][0]
@@ -109,20 +112,12 @@ def test_textlint_fix_mode_skips_lint_step_when_fix_fails_without_fail_fast(mock
 
 
 def test_textlint_fix_mode_strips_user_format_from_step1(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
 
     proc = subprocess.CompletedProcess(["textlint"], returncode=0, stdout="")
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", return_value=proc)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    config.values["textlint-args"] = ["--format", "compact"]
-    pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path),
-    )
+    _run_textlint_fix(target, fail_fast=False, args=["--format", "compact"])
 
     assert mock_run.call_count == 1
     step1_cmdline = mock_run.call_args_list[0][0][0]
@@ -133,19 +128,11 @@ def test_textlint_fix_mode_strips_user_format_from_step1(mocker, tmp_path: pathl
 
 
 def test_textlint_fix_mode_preserves_non_format_user_args(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
 
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=_fail_fix_step)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    config.values["textlint-args"] = ["--quiet"]
-    pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path, fail_fast=True),
-    )
+    _run_textlint_fix(target, fail_fast=True, args=["--quiet"])
 
     step1_cmdline = mock_run.call_args_list[0][0][0]
     step2_cmdline = mock_run.call_args_list[1][0][0]
@@ -154,8 +141,7 @@ def test_textlint_fix_mode_preserves_non_format_user_args(mocker, tmp_path: path
 
 
 def test_textlint_fix_mode_touch_without_content_change_marks_succeeded(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
     os.utime(target, (1000000000, 1000000000))
 
     def fake_run(cmdline, env, on_output, **_kwargs):
@@ -167,21 +153,14 @@ def test_textlint_fix_mode_touch_without_content_change_marks_succeeded(mocker, 
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path),
-    )
+    result = _run_textlint_fix(target, fail_fast=False)
 
     assert result.status == "succeeded"
     assert result.formatter_failed is False
 
 
 def test_textlint_fix_mode_all_fixed_marks_formatted(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
     os.utime(target, (1000000000, 1000000000))
 
     call_count = [0]
@@ -197,21 +176,14 @@ def test_textlint_fix_mode_all_fixed_marks_formatted(mocker, tmp_path: pathlib.P
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path),
-    )
+    result = _run_textlint_fix(target, fail_fast=False)
 
     assert result.status == "formatted"
     assert result.formatter_failed is False
 
 
 def test_textlint_fix_mode_emits_warning_when_protected_identifier_corrupted(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("本文で.NET系の話題を扱う。\n")
+    target = _make_target(tmp_path, "本文で.NET系の話題を扱う。\n")
 
     def fake_run(cmdline, env, on_output, **_kwargs):
         del env, on_output
@@ -222,13 +194,7 @@ def test_textlint_fix_mode_emits_warning_when_protected_identifier_corrupted(moc
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path),
-    )
+    _run_textlint_fix(target, fail_fast=False)
 
     entries = [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "textlint-identifier-corruption"]
     assert len(entries) == 1
@@ -239,8 +205,7 @@ def test_textlint_fix_mode_emits_warning_when_protected_identifier_corrupted(moc
 
 
 def test_textlint_fix_mode_no_warning_when_protected_identifiers_empty(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("本文で.NET系の話題を扱う。\n")
+    target = _make_target(tmp_path, "本文で.NET系の話題を扱う。\n")
 
     def fake_run(cmdline, env, on_output, **_kwargs):
         del env, on_output
@@ -251,22 +216,14 @@ def test_textlint_fix_mode_no_warning_when_protected_identifiers_empty(mocker, t
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    config.values["textlint-protected-identifiers"] = []
-    pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path),
-    )
+    _run_textlint_fix(target, fail_fast=False, protected_identifiers=[])
 
     entries = [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "textlint-identifier-corruption"]
     assert not entries
 
 
 def test_textlint_fix_mode_no_warning_when_identifier_intact(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n\n本文.NETと普通の文.\n")
+    target = _make_target(tmp_path, "# title\n\n本文.NETと普通の文.\n")
 
     def fake_run(cmdline, env, on_output, **_kwargs):
         del env, on_output
@@ -277,21 +234,14 @@ def test_textlint_fix_mode_no_warning_when_identifier_intact(mocker, tmp_path: p
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path),
-    )
+    _run_textlint_fix(target, fail_fast=False)
 
     entries = [w for w in pyfltr.warnings_.collected_warnings() if w["source"] == "textlint-identifier-corruption"]
     assert not entries
 
 
 def test_textlint_fix_mode_residual_violations_mark_failed(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
 
     violation_file = str(target)
     violation_output = f"{violation_file}: line 3, col 5, Error - No mixed period (ja-no-mixed-period)"
@@ -304,13 +254,7 @@ def test_textlint_fix_mode_residual_violations_mark_failed(mocker, tmp_path: pat
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path, fail_fast=True),
-    )
+    result = _run_textlint_fix(target, fail_fast=True)
 
     assert result.status == "failed"
     assert result.failed is True
@@ -321,8 +265,7 @@ def test_textlint_fix_mode_residual_violations_mark_failed(mocker, tmp_path: pat
 
 
 def test_textlint_fix_mode_step1_fatal_error_fails(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
 
     def fake_run(cmdline, env, on_output, **_kwargs):
         del env, on_output
@@ -332,21 +275,14 @@ def test_textlint_fix_mode_step1_fatal_error_fails(mocker, tmp_path: pathlib.Pat
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path),
-    )
+    result = _run_textlint_fix(target, fail_fast=False)
 
     assert result.status == "failed"
     assert result.failed is True
 
 
 def test_textlint_fix_mode_step1_exit1_with_clean_lint_fails(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
 
     def fake_run(cmdline, env, on_output, **_kwargs):
         del env, on_output
@@ -356,13 +292,7 @@ def test_textlint_fix_mode_step1_exit1_with_clean_lint_fails(mocker, tmp_path: p
 
     mocker.patch("pyfltr.command.process.run_subprocess", side_effect=fake_run)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    result = pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path, fail_fast=True),
-    )
+    result = _run_textlint_fix(target, fail_fast=True)
 
     assert result.status == "failed"
     assert result.returncode == 1
@@ -371,19 +301,11 @@ def test_textlint_fix_mode_step1_exit1_with_clean_lint_fails(mocker, tmp_path: p
 
 
 def test_textlint_fix_mode_disables_cache_only_in_fix_step(mocker, tmp_path: pathlib.Path) -> None:
-    target = tmp_path / "sample.md"
-    target.write_text("# title\n")
+    target = _make_target(tmp_path)
 
     mock_run = mocker.patch("pyfltr.command.process.run_subprocess", side_effect=_fail_fix_step)
 
-    config = pyfltr.config.config.create_default_config()
-    config.values["textlint"] = True
-    config.values["textlint-args"] = ["--cache"]
-    pyfltr.command.dispatcher.execute_command(
-        "textlint",
-        _testconf.make_args(),
-        _testconf.make_execution_context(config, [target], fix_stage=True, start_cwd=tmp_path, fail_fast=True),
-    )
+    _run_textlint_fix(target, fail_fast=True, args=["--cache"])
 
     step1_cmdline = mock_run.call_args_list[0][0][0]
     step2_cmdline = mock_run.call_args_list[1][0][0]
