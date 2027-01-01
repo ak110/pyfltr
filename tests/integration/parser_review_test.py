@@ -155,7 +155,7 @@ def test_timeout_stops_descendants_and_keeps_partial_output(
 ) -> None:
     clock = _ClockHeldUntilRegistered(tmp_path / "out.txt", registration_watch)
     monkeypatch.setattr(process_tree, "time", clock)
-    result = _run_spawner(tmp_path, "wait", timeout=5)
+    result = _run_spawner(tmp_path, "wait", timeout=0.1)
 
     assert not clock.failures, clock.failures
     assert result.outcome == "timeout"
