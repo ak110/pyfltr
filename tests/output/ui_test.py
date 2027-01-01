@@ -1,6 +1,7 @@
 import asyncio
 import inspect
 import pathlib
+import sys
 import time
 import typing
 import unittest.mock
@@ -13,6 +14,7 @@ import pyfltr.command.process
 import pyfltr.command.slow_tests
 import pyfltr.command.stage_runner
 import pyfltr.config.config
+import pyfltr.config.validation
 import pyfltr.diagnostics
 import pyfltr.output.render
 import pyfltr.output.ui
@@ -252,7 +254,7 @@ def test_tester_failure_writes_raw_output_in_addition_to_diagnostics(monkeypatch
         return result
 
     monkeypatch.setattr(app, "call_from_thread", _call_from_thread)
-    monkeypatch.setattr(app, "_write_log", lambda log_id, text: written.append((log_id, text)))
+    monkeypatch.setattr(app, "_write_log", lambda command, text: written.append((command, text)))
 
     error = pyfltr.diagnostics.ErrorLocation(file="tests/a.py", line=0, col=None, command="pytest", message="test_a: crashed")
 
@@ -273,7 +275,7 @@ def test_tester_failure_writes_raw_output_in_addition_to_diagnostics(monkeypatch
     monkeypatch.setattr("pyfltr.command.dispatcher.execute_command", _fake_execute_command)
     app._run_in_background()  # pylint: disable=protected-access  # タイミング制御困難
 
-    log_texts = [text for log_id, text in written if log_id == "#output-pytest"]
+    log_texts = [text for command, text in written if command == "pytest"]
     assert any("RAW CRASH OUTPUT" in t for t in log_texts)
     assert any("test_a: crashed" in t for t in log_texts)
     assert any("1.50s call tests/a.py::test_a" in t for t in log_texts)
@@ -292,7 +294,7 @@ def test_tester_success_writes_slow_tests(monkeypatch) -> None:
     written: list[tuple[str, str]] = []
 
     monkeypatch.setattr(app, "call_from_thread", lambda fn, *args, **kwargs: fn(*args, **kwargs))
-    monkeypatch.setattr(app, "_write_log", lambda log_id, text: written.append((log_id, text)))
+    monkeypatch.setattr(app, "_write_log", lambda command, text: written.append((command, text)))
     result = pyfltr.command.core_.CommandResult(
         command="pytest",
         command_type="tester",
@@ -308,7 +310,7 @@ def test_tester_success_writes_slow_tests(monkeypatch) -> None:
 
     app._run_in_background()  # pylint: disable=protected-access  # Textual起動無しで完了表示を検証する
 
-    log_texts = [text for log_id, text in written if log_id == "#output-pytest"]
+    log_texts = [text for command, text in written if command == "pytest"]
     assert any("1.50s call tests/a.py::test_a" in text for text in log_texts)
 
 
@@ -451,10 +453,42 @@ async def test_fix_stage_displays_final_result(
         assert ("failed" if failed else "done") in table.get_cell(command, "status")
         assert table.get_cell(command, "errors") == str(int(failed))
         tabs = app.query_one(textual.widgets.TabbedContent)
-        assert str(tabs.get_tab(f"command-{command}").label) == (f"{command} *" if failed else command)
+        pane = tabs.query_one(textual.widgets.Log).parent
+        assert isinstance(pane, textual.widgets.TabPane)
+        assert str(tabs.get_tab(pane).label) == (f"{command} *" if failed else command)
         if failed:
             assert str(tabs.get_tab("tab-errors").label) == "Errors (1)"
             lines = str(app.query_one("#errors-log", textual.widgets.Static).content).splitlines()
             assert len(lines) == 1 and "F821" in lines[0]
         else:
             assert not app.query("#errors-log")
+
+
+@pytest.mark.asyncio
+async def test_custom_command_tabs_keep_output_separate(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    sample = pathlib.Path("sample.py")
+    sample.touch()
+    checks = {"check.py": ("DOT", 1), "check-py": ("DASH", 0), "lint:js[red]": ("COLON", 1)}
+    commands = {
+        name: {"type": "linter", "path": sys.executable, "args": ["-c", f"print('{token}');raise SystemExit({code})"]}
+        for name, (token, code) in checks.items()
+    }
+    config = pyfltr.config.config.create_default_config()
+    pyfltr.config.validation.register_custom_commands(config, {"custom-commands": commands}, unittest.mock.Mock())
+    base = pyfltr.command.core_.ExecutionBaseContext(config=config, all_files=[sample], cache_store=None, cache_run_id=None)
+    app = pyfltr.output.ui.UIApp(list(checks), pyfltr.run_options.RunOptions(keep_ui=True), base)
+    monkeypatch.setattr(app, "_run_commands", lambda: None)
+    async with app.run_test():
+        await _run_until_finished(app)
+        table = app.query_one(textual.widgets.DataTable)
+        tabs = app.query_one(textual.widgets.TabbedContent)
+        tokens = {token for token, _ in checks.values()}
+        logs = {}
+        for log in tabs.query(textual.widgets.Log):
+            assert isinstance(log.parent, textual.widgets.TabPane)
+            logs[str(tabs.get_tab(log.parent).label)] = tokens.intersection(log.lines)
+        assert logs == {"check.py *": {"DOT"}, "check-py": {"DASH"}, "lint:js[red] *": {"COLON"}}
+        for name, (_, code) in checks.items():
+            assert str(table.get_cell(name, "command")) == name
+            assert ("failed" if code else "done") in table.get_cell(name, "status")

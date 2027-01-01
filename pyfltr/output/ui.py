@@ -8,6 +8,7 @@ import typing
 
 from textual.app import App, ComposeResult
 from textual.containers import VerticalScroll
+from textual.content import Content
 from textual.widgets import DataTable, Log, Static, TabbedContent, TabPane
 
 import pyfltr.command.core_
@@ -154,6 +155,7 @@ class UIApp(App):
         self._start_times: dict[str, float] = {}
         self._phase: _Running | _Stopping | _Exited = _Running()
         self._errors_tab_exists = False
+        self._command_panes: dict[str, TabPane] = {}
 
     def _enabled_commands(self) -> list[str]:
         return [
@@ -168,8 +170,9 @@ class UIApp(App):
                 yield DataTable(id="summary-table")
 
             for command in self._enabled_commands():
-                with TabPane(command, id=f"command-{command}"):
-                    yield Log(id=f"output-{command}", classes="output")
+                pane = TabPane(Content(command), Log(classes="output"))
+                self._command_panes[command] = pane
+                yield pane
 
     def on_ready(self) -> None:
         table = self.query_one("#summary-table", DataTable)
@@ -178,9 +181,9 @@ class UIApp(App):
         table.add_column("Errors", key="errors", width=8)
         table.add_column("Time", key="time", width=10)
 
-        for command in self._enabled_commands():
+        for command in self._command_panes:
             table.add_row(
-                command,
+                Content(command),
                 _STATUS_DISPLAY["waiting"],
                 "-",
                 "-",
@@ -377,7 +380,7 @@ class UIApp(App):
 
             self._safe_call_from_thread(
                 self._write_log,
-                f"#output-{command}",
+                command,
                 f"{command} を実行中です...\n",
             )
 
@@ -386,7 +389,7 @@ class UIApp(App):
             if not has_custom_parser:
 
                 def _on_output(line: str) -> None:
-                    self._safe_call_from_thread(self._write_log, f"#output-{command}", line.removesuffix("\n"))
+                    self._safe_call_from_thread(self._write_log, command, line.removesuffix("\n"))
 
                 callback = _on_output
 
@@ -430,29 +433,25 @@ class UIApp(App):
         )
 
         if command in pyfltr.parsing.entry.get_custom_parser_commands():
-            self._safe_call_from_thread(self._clear_log, f"#output-{command}")
+            self._safe_call_from_thread(self._clear_log, command)
             if result.errors:
                 lines = [pyfltr.output.diagnostics.format_error(e) for e in result.errors]
-                self._safe_call_from_thread(self._write_log, f"#output-{command}", "\n".join(lines))
+                self._safe_call_from_thread(self._write_log, command, "\n".join(lines))
                 # TUIはGitHub Actions注釈記法を使わないためstop-commands保護は不要。
                 if result.command_type == "tester" and result.alerted:
-                    self._safe_call_from_thread(self._write_log, f"#output-{command}", result.output)
+                    self._safe_call_from_thread(self._write_log, command, result.output)
             elif result.alerted:
-                self._safe_call_from_thread(self._write_log, f"#output-{command}", result.output)
+                self._safe_call_from_thread(self._write_log, command, result.output)
             else:
                 summary = pyfltr.parsing.entry.parse_summary(command, result.output)
                 if summary:
-                    self._safe_call_from_thread(self._write_log, f"#output-{command}", summary)
+                    self._safe_call_from_thread(self._write_log, command, summary)
             slow_lines = pyfltr.command.slow_tests.format_slow_tests(result.slow_tests)
             if slow_lines:
-                self._safe_call_from_thread(self._write_log, f"#output-{command}", "\n".join(slow_lines))
+                self._safe_call_from_thread(self._write_log, command, "\n".join(slow_lines))
 
         footer = f"{'-' * 40}\n終了コード: {result.returncode}\nステータス: {result.get_status_text()}\n"
-        self._safe_call_from_thread(
-            self._write_log,
-            f"#output-{result.command}",
-            footer,
-        )
+        self._safe_call_from_thread(self._write_log, command, footer)
         if result.failed:
             self._safe_call_from_thread(self._update_tab_title, result.command)
 
@@ -491,25 +490,25 @@ class UIApp(App):
             tab = tc.get_tab("tab-errors")
             tab.label = label  # type: ignore[assignment]
 
-    def _clear_log(self, widget_id: str) -> None:
+    def _clear_log(self, command: str) -> None:
         try:
-            widget = self.query_one(widget_id, Log)
+            widget = self._command_panes[command].query_one(Log)
             widget.clear()
         except Exception:
-            logging.error(f"UIエラー: {widget_id}", exc_info=True)
+            logging.error(f"UIエラー: {command}", exc_info=True)
 
-    def _write_log(self, widget_id: str, content: str) -> None:
+    def _write_log(self, command: str, content: str) -> None:
         try:
-            widget = self.query_one(widget_id, Log)
+            widget = self._command_panes[command].query_one(Log)
             widget.write_lines([("\n" if len(line) == 0 else line) for line in (content + "\n").splitlines(keepends=True)])
         except Exception:
-            logging.error(f"UIエラー: {widget_id}", exc_info=True)
+            logging.error(f"UIエラー: {command}", exc_info=True)
 
     def _update_tab_title(self, command: str) -> None:
         try:
             tc = self.query_one(TabbedContent)
-            tab = tc.get_tab(f"command-{command}")
-            tab.label = f"{command} *"  # type: ignore[assignment]
+            tab = tc.get_tab(self._command_panes[command])
+            tab.label = Content(f"{command} *")
         except Exception:
             logging.warning(f"タブタイトル更新失敗: {command}", exc_info=True)
 
