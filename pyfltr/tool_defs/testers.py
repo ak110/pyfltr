@@ -1,5 +1,5 @@
 from pyfltr.diagnostics import ErrorLocation
-from pyfltr.tool_defs.common import CARGO_SHORT_OUTPUT
+from pyfltr.tool_defs.common import CARGO_SHORT_OUTPUT, DOTNET_COMMON_TARGETS
 from pyfltr.tool_types import BinToolSpec, CommandInfo, FunctionRef, StructuredOutputSpec
 
 COMMANDS: dict[str, CommandInfo] = {
@@ -97,7 +97,7 @@ COMMANDS: dict[str, CommandInfo] = {
     "dotnet-test": CommandInfo(
         parser=FunctionRef[[str], list[ErrorLocation]]("pyfltr.parsing.native", "parse_dotnet_test"),
         type="tester",
-        targets=["*.cs", "*.csproj", "*.sln", "*.slnx", "Directory.Build.props"],
+        targets=list(DOTNET_COMMON_TARGETS),
         serial_group="dotnet",
         fixed_cost=5.0,
         allows_external_paths=False,

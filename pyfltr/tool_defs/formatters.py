@@ -1,4 +1,4 @@
-from pyfltr.tool_defs.common import JS_COMMON_TARGETS
+from pyfltr.tool_defs.common import DOTNET_COMMON_TARGETS, JS_COMMON_TARGETS
 from pyfltr.tool_types import BinToolSpec, CommandInfo
 
 COMMANDS: dict[str, CommandInfo] = {
@@ -127,7 +127,7 @@ COMMANDS: dict[str, CommandInfo] = {
     ),
     "dotnet-format": CommandInfo(
         type="formatter",
-        targets=["*.cs", "*.csproj", "*.sln", "*.slnx", "Directory.Build.props", ".editorconfig"],
+        targets=[*DOTNET_COMMON_TARGETS, ".editorconfig"],
         serial_group="dotnet",
         fixed_cost=2.0,
         bin_spec=BinToolSpec(bin_name="dotnet", mise_backend="dotnet"),
