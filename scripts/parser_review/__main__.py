@@ -50,7 +50,7 @@ def _finish(collector: collect.Collector, records: list[dict]) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m scripts.parser_review",
-        description="エラーパーサーの網羅レビューと互換性確認で使う採取・比較の開発用コマンド",
+        description="エラーパーサーの網羅レビューで使う採取・比較の開発用コマンド",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 

@@ -49,7 +49,7 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
 - 終了位置を出力するツールでは、終了行が範囲の最終行を指すか範囲末尾の次の位置を指すかを公式仕様で確認する
   - `ErrorLocation.end_line`は最終行を含む値として扱う
   - `parsing/common.py`の`to_inclusive_end_position`へ開始行・終了行・終了列を渡し、返る組をそのまま格納する
-- 依存追加は `uv add` を使う（`uv.lock` の直接編集はPreToolUseフックでブロックされる）
+- 依存追加は `uv add` を使う
 - 記号を含む名前（`(app)/page.md`・`[id].md`・`a{b,c}.md`・`!x.md`・`#x.md`）のファイルを1つずつ渡し、違反が見つかることを確かめる。
   引数をglobとして読むツールは、対象が0件でも成功することがある。
   見つからない名前があれば`glob_operands=True`を指定する
@@ -95,7 +95,7 @@ description: pyfltrにformatter・linter・testerを追加するときに使う�
 uv run pyfltr run <変更したファイルと利用側のテスト>
 ```
 
-解析処理・解析定義を変更したら、コミット前に`AGENTS.md`「解析変更のコミット条件」に従う。
+解析処理・解析定義を変更したら、統合先へ渡す前に`AGENTS.md`「解析変更を渡す条件」に従う。
 対象の警告ゼロかつテスト全件成功で完了とし、全体のlintとテストはプッシュ後のCIの結果で判定する（`AGENTS.md`「検証」）。
 
 ## fast 判定の計測手順
